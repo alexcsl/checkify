@@ -1,0 +1,341 @@
+import type { Band, MarketSnapshot, Policy, Sample, Signal, SignalId, Source, Status } from "./types.ts";
+
+export const ENDPOINTS = {
+  trades: "/onchain/networks/solana/pools/{pool_address}/trades",
+  topTraders: "/onchain/networks/solana/tokens/{token_address}/top_traders",
+  pools: "/onchain/networks/solana/tokens/{token_address}/pools",
+  tokenInfo: "/onchain/networks/solana/tokens/{token_address}/info",
+  topHolders: "/onchain/networks/solana/tokens/{token_address}/top_holders",
+  jupiterQuote: "jupiter quote",
+  rpcAccount: "solana rpc getAccountInfo",
+} as const;
+
+export const SIZE_BUCKET_TOLERANCE = 0.01;
+export const MIN_SIZE_USD = 1;
+export const MIN_POOL_RESERVE_USD = 1000;
+
+export function band(value: number, b: Band): Status {
+  if (value <= b.pass) return "pass";
+  if (value > b.fail) return "fail";
+  return "caution";
+}
+
+export const round1 = (x: number): number => Math.round(x * 10) / 10;
+const pct = (x: number): string => `${round1(x)}%`;
+const usd = (x: number): string => "$" + String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const bandText = (b: Band, unit: string): string => `pass <= ${b.pass}${unit}, fail > ${b.fail}${unit}`;
+const short = (addr: string): string => (addr.length > 10 ? `${addr.slice(0, 4)}...${addr.slice(-4)}` : addr);
+
+function make(
+  id: SignalId,
+  status: Status,
+  value: number | null,
+  threshold: string,
+  reason: string,
+  source: Source,
+  endpoint: string,
+): Signal {
+  return { id, status, value, threshold, reason, source, endpoint };
+}
+
+interface WalletFlow {
+  wallet: string;
+  buyUsd: number;
+  sellUsd: number;
+}
+
+interface Flows {
+  flows: WalletFlow[];
+  total: number;
+  fromTrades: boolean;
+}
+
+function walletFlows(s: MarketSnapshot): Flows | null {
+  let flows: WalletFlow[];
+  let fromTrades: boolean;
+  if (s.trades && s.trades.length > 0) {
+    const byWallet = new Map<string, WalletFlow>();
+    for (const t of s.trades) {
+      const f = byWallet.get(t.wallet) ?? { wallet: t.wallet, buyUsd: 0, sellUsd: 0 };
+      if (t.kind === "buy") f.buyUsd += t.volumeUsd;
+      else f.sellUsd += t.volumeUsd;
+      byWallet.set(t.wallet, f);
+    }
+    flows = [...byWallet.values()];
+    fromTrades = true;
+  } else if (s.topTraders && s.topTraders.length > 0) {
+    flows = s.topTraders.map((t) => ({ wallet: t.wallet, buyUsd: t.buyUsd, sellUsd: t.sellUsd }));
+    fromTrades = false;
+  } else {
+    return null;
+  }
+  flows.sort((a, b) => b.buyUsd + b.sellUsd - (a.buyUsd + a.sellUsd) || (a.wallet < b.wallet ? -1 : a.wallet > b.wallet ? 1 : 0));
+  const total = flows.reduce((sum, f) => sum + f.buyUsd + f.sellUsd, 0);
+  if (total <= 0) return null;
+  return { flows, total, fromTrades };
+}
+
+function volumeConcentration(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.volumeConcentrationTop5Pct;
+  const threshold = bandText(b, "%");
+  const data = walletFlows(s);
+  if (!data) {
+    return make("volume_concentration", "insufficient", null, threshold,
+      "No trades or top-trader data were available to measure volume concentration.", "coingecko", ENDPOINTS.trades);
+  }
+  const top = data.flows.slice(0, 5).reduce((sum, f) => sum + f.buyUsd + f.sellUsd, 0);
+  const v = (top * 100) / data.total;
+  const scope = data.fromTrades
+    ? `sampled volume across ${data.flows.length} wallets`
+    : `volume among ${data.flows.length} listed top traders`;
+  return make("volume_concentration", band(v, b), round1(v), threshold,
+    `Top 5 wallets produced ${pct(v)} of ${scope} (limit ${b.pass}%).`,
+    "coingecko", data.fromTrades ? ENDPOINTS.trades : ENDPOINTS.topTraders);
+}
+
+function roundTripWallets(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.roundTripVolumePct;
+  const threshold = bandText(b, "%");
+  const data = walletFlows(s);
+  if (!data) {
+    return make("round_trip_wallets", "insufficient", null, threshold,
+      "No trades or top-trader data were available to measure round-trip volume.", "coingecko", ENDPOINTS.trades);
+  }
+  let rt = 0;
+  let wallets = 0;
+  for (const f of data.flows) {
+    const m = Math.min(f.buyUsd, f.sellUsd);
+    if (m > 0) wallets++;
+    rt += 2 * m;
+  }
+  const v = (rt * 100) / data.total;
+  return make("round_trip_wallets", band(v, b), round1(v), threshold,
+    `${wallets} wallets that both bought and sold account for ${pct(v)} of ${data.fromTrades ? "sampled" : "top-trader"} volume (limit ${b.pass}%).`,
+    "coingecko", data.fromTrades ? ENDPOINTS.trades : ENDPOINTS.topTraders);
+}
+
+function sizeUniformity(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.sizeClusterPct;
+  const threshold = bandText(b, "% of trades in one size bucket");
+  const sizes = (s.trades ?? []).map((t) => t.volumeUsd).filter((v) => v >= MIN_SIZE_USD).sort((x, y) => x - y);
+  if (sizes.length === 0) {
+    return make("size_uniformity", "insufficient", null, threshold,
+      `No trades of at least ${usd(MIN_SIZE_USD)} were available to check trade-size uniformity.`, "coingecko", ENDPOINTS.trades);
+  }
+  let best = 0;
+  let bestAnchor = sizes[0] ?? 0;
+  let i = 0;
+  while (i < sizes.length) {
+    const anchor = sizes[i] ?? 0;
+    let j = i;
+    while (j < sizes.length && (sizes[j] ?? 0) <= anchor * (1 + SIZE_BUCKET_TOLERANCE)) j++;
+    if (j - i > best) {
+      best = j - i;
+      bestAnchor = anchor;
+    }
+    i = j;
+  }
+  const v = (best * 100) / sizes.length;
+  return make("size_uniformity", band(v, b), round1(v), threshold,
+    `${best} of ${sizes.length} sampled trades (${pct(v)}) fall in one size bucket near ${usd(bestAnchor)} (limit ${b.pass}%).`,
+    "coingecko", ENDPOINTS.trades);
+}
+
+function turnover(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.turnoverRatio;
+  const threshold = bandText(b, "x");
+  const reserve = s.pools.reduce((sum, pl) => sum + pl.reserveUsd, 0);
+  const volume = s.pools.reduce((sum, pl) => sum + pl.volume24hUsd, 0);
+  if (s.pools.length === 0 || reserve <= 0) {
+    return make("turnover", "insufficient", null, threshold,
+      "No pool reserves were available to compare against 24h volume.", "coingecko", ENDPOINTS.pools);
+  }
+  const v = volume / reserve;
+  return make("turnover", band(v, b), round1(v), threshold,
+    `24h volume of ${usd(volume)} is ${round1(v)}x total pool reserves of ${usd(reserve)} (limit ${b.pass}x).`,
+    "coingecko", ENDPOINTS.pools);
+}
+
+function poolDivergence(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.poolDivergencePct;
+  const threshold = bandText(b, "%");
+  const totalReserve = s.pools.reduce((sum, pl) => sum + pl.reserveUsd, 0);
+  const minReserve = Math.max(MIN_POOL_RESERVE_USD, totalReserve * p.divergenceMinPoolShare);
+  const pools = s.pools
+    .filter((pl) => pl.reserveUsd >= minReserve && pl.priceUsd > 0 && !p.divergenceExcludedDexes.includes(pl.dex))
+    .sort((x, y) => x.priceUsd - y.priceUsd || (x.address < y.address ? -1 : x.address > y.address ? 1 : 0));
+  if (pools.length < 2) {
+    return make("pool_divergence", "pass", null, threshold,
+      `${pools.length === 0 ? "No" : "Only one"} pool has at least ${usd(minReserve)} in reserves (single pool), so there is no cross-pool price to compare.`,
+      "coingecko", ENDPOINTS.pools);
+  }
+  const half = pools.reduce((sum, pl) => sum + pl.reserveUsd, 0) / 2;
+  let cum = 0;
+  let median = pools[pools.length - 1]?.priceUsd ?? 0;
+  for (const pl of pools) {
+    cum += pl.reserveUsd;
+    if (cum >= half) {
+      median = pl.priceUsd;
+      break;
+    }
+  }
+  let worst = pools[0]!;
+  let v = -1;
+  for (const pl of pools) {
+    const d = (Math.abs(pl.priceUsd - median) * 100) / median;
+    if (d > v) {
+      v = d;
+      worst = pl;
+    }
+  }
+  return make("pool_divergence", band(v, b), round1(v), threshold,
+    `Pool ${short(worst.address)} on ${worst.dex} is priced ${pct(v)} away from the reserve-weighted median across ${pools.length} pools (limit ${b.pass}%).`,
+    "coingecko", ENDPOINTS.pools);
+}
+
+function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.holderTop10Pct;
+  const threshold = bandText(b, "% held by top 10");
+  const holders = (s.topHolders ?? [])
+    .filter((h) => !h.isPool)
+    .sort((x, y) => y.pct - x.pct || (x.address < y.address ? -1 : x.address > y.address ? 1 : 0));
+  if (holders.length > 0) {
+    const top = holders.slice(0, 10);
+    const v = top.reduce((sum, h) => sum + h.pct, 0);
+    return make("holder_concentration", band(v, b), round1(v), threshold,
+      `Top ${top.length} non-pool holders own ${pct(v)} of supply (limit ${b.pass}%).`,
+      "coingecko", ENDPOINTS.topHolders);
+  }
+  const fallback = s.token?.top10HolderPct;
+  if (fallback != null) {
+    const raw = band(fallback, b);
+    return make("holder_concentration", raw === "pass" ? "caution" : raw, round1(fallback), threshold,
+      `Top 10 holders own ${pct(fallback)} of supply per token info, which may include pool accounts, so this cannot fully pass (limit ${b.pass}%).`,
+      "coingecko", ENDPOINTS.tokenInfo);
+  }
+  return make("holder_concentration", "insufficient", null, threshold,
+    "No holder distribution data were available.", "coingecko", ENDPOINTS.topHolders);
+}
+
+const normalizeExt = (e: string): string => e.toLowerCase().replace(/[^a-z]/g, "");
+
+function authorities(s: MarketSnapshot): Signal {
+  const threshold = "mint and freeze revoked, no transfer fee or hook; fail if freeze active";
+  const t = s.token;
+  if (!t) {
+    return make("authorities", "insufficient", null, threshold,
+      "Mint account data were unavailable, so authorities and extensions could not be checked.", "solana_rpc", ENDPOINTS.rpcAccount);
+  }
+  if (typeof t.freezeAuthority === "string" && t.freezeAuthority !== "unknown") {
+    return make("authorities", "fail", 1, threshold,
+      `Freeze authority ${short(t.freezeAuthority)} is active, so holder accounts can be frozen.`, "solana_rpc", ENDPOINTS.rpcAccount);
+  }
+  const issues: string[] = [];
+  if (t.mintAuthority === "unknown") issues.push("mint authority could not be read");
+  else if (typeof t.mintAuthority === "string") issues.push(`mint authority ${short(t.mintAuthority)} is active`);
+  if (t.freezeAuthority === "unknown") issues.push("freeze authority could not be read");
+  const exts = t.extensions.map(normalizeExt);
+  if (exts.some((e) => e.includes("transferfee"))) issues.push("Token-2022 transfer fee extension is set");
+  if (exts.some((e) => e.includes("transferhook"))) issues.push("Token-2022 transfer hook extension is set");
+  if (issues.length === 0) {
+    return make("authorities", "pass", 0, threshold,
+      "Mint and freeze authorities are revoked and no transfer fee or transfer hook extension is set.", "solana_rpc", ENDPOINTS.rpcAccount);
+  }
+  const text = issues.join("; ");
+  return make("authorities", "caution", issues.length, threshold,
+    `${issues.length} authority issue${issues.length === 1 ? "" : "s"}: ${text}.`, "solana_rpc", ENDPOINTS.rpcAccount);
+}
+
+function liquidityAge(s: MarketSnapshot, sizeUsd: number, p: Policy): Signal {
+  const required = Math.max(p.minReserveUsd, p.minReserveSizeMultiple * sizeUsd);
+  const failAt = p.failReserveSizeMultiple * sizeUsd;
+  const threshold = `reserve >= ${usd(required)} and age >= ${p.minAgeHours}h; fail if reserve < ${usd(failAt)}`;
+  if (s.pools.length === 0) {
+    return make("liquidity_age", "insufficient", null, threshold,
+      "No pools were found, so liquidity and age could not be measured.", "coingecko", ENDPOINTS.pools);
+  }
+  const reserve = s.pools.reduce((sum, pl) => sum + pl.reserveUsd, 0);
+  if (reserve < failAt) {
+    return make("liquidity_age", "fail", Math.round(reserve), threshold,
+      `Pools hold ${usd(reserve)} in reserves, under ${p.failReserveSizeMultiple}x the ${usd(sizeUsd)} trade size (${usd(failAt)}).`,
+      "coingecko", ENDPOINTS.pools);
+  }
+  const now = Date.parse(s.fetchedAt);
+  const poolTimes = s.pools.map((pl) => (pl.createdAt ? Date.parse(pl.createdAt) : NaN)).filter((x) => !Number.isNaN(x));
+  const births: number[] = [];
+  if (poolTimes.length > 0) births.push(Math.min(...poolTimes));
+  const tokenTime = s.token?.createdAt ? Date.parse(s.token.createdAt) : NaN;
+  if (!Number.isNaN(tokenTime)) births.push(tokenTime);
+  if (births.length === 0 || Number.isNaN(now)) {
+    return make("liquidity_age", "insufficient", Math.round(reserve), threshold,
+      `Pools hold ${usd(reserve)} in reserves, but no creation time was available to measure age.`, "coingecko", ENDPOINTS.pools);
+  }
+  const ageHours = Math.max(0, (now - Math.max(...births)) / 3_600_000);
+  const status: Status = reserve < required || ageHours < p.minAgeHours ? "caution" : "pass";
+  return make("liquidity_age", status, Math.round(reserve), threshold,
+    `Pools hold ${usd(reserve)} in reserves against ${usd(required)} required for a ${usd(sizeUsd)} trade, and liquidity is ${round1(ageHours)}h old (minimum ${p.minAgeHours}h).`,
+    "coingecko", ENDPOINTS.pools);
+}
+
+export function measureSample(s: MarketSnapshot): Sample {
+  const trades = s.trades ?? [];
+  const times = trades.map((t) => Date.parse(t.blockTime)).filter((x) => !Number.isNaN(x));
+  const spanMinutes = times.length > 1 ? (Math.max(...times) - Math.min(...times)) / 60_000 : 0;
+  return { trades: trades.length, spanMinutes, wallets: new Set(trades.map((t) => t.wallet)).size };
+}
+
+function sampleSufficiency(s: MarketSnapshot, sample: Sample, p: Policy): Signal {
+  const threshold = `>= ${p.minTrades} trades, >= ${p.minSpanMinutes} min span, >= ${p.minWallets} wallets`;
+  if (!s.trades) {
+    return make("sample_sufficiency", "insufficient", null, threshold,
+      "No trade sample was available.", "coingecko", ENDPOINTS.trades);
+  }
+  const ok = sample.trades >= p.minTrades && sample.spanMinutes >= p.minSpanMinutes && sample.wallets >= p.minWallets;
+  return make("sample_sufficiency", ok ? "pass" : "insufficient", sample.trades, threshold,
+    `Sample has ${sample.trades} trades over ${round1(sample.spanMinutes)} minutes from ${sample.wallets} wallets (minimum ${p.minTrades} trades, ${p.minSpanMinutes} minutes, ${p.minWallets} wallets).`,
+    "coingecko", ENDPOINTS.trades);
+}
+
+function exitTest(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.exitLossPct1x;
+  const threshold = `loss <= ${b.pass}% at 1x and <= ${p.exitLossPct3x}% at 3x; fail > ${b.fail}% at 1x`;
+  const one = s.roundTrips?.find((r) => r.multiplier === 1);
+  if (!one) {
+    return make("exit_test", "insufficient", null, threshold,
+      "No round-trip quote at 1x trade size was available.", "jupiter", ENDPOINTS.jupiterQuote);
+  }
+  const three = s.roundTrips?.find((r) => r.multiplier === 3);
+  let status: Status;
+  if (one.lossPct > b.fail) status = "fail";
+  else if (one.lossPct <= b.pass && three !== undefined && three.lossPct <= p.exitLossPct3x) status = "pass";
+  else status = "caution";
+  const threeText = three ? `${pct(three.lossPct)} at 3x` : "no quote at 3x";
+  return make("exit_test", status, round1(one.lossPct), threshold,
+    `Buying then selling ${usd(one.inUsd)} loses ${pct(one.lossPct)} at 1x and ${threeText} (limits ${b.pass}% and ${p.exitLossPct3x}%).`,
+    "jupiter", ENDPOINTS.jupiterQuote);
+}
+
+const CONTEXT_NOTE = " Arbitrage and market-making bots also produce this pattern, so on its own it can raise caution but not fail a token.";
+
+export function capContextOnly(signals: Signal[], p: Policy): Signal[] {
+  return signals.map((sg) =>
+    p.contextOnlySignals.includes(sg.id) && sg.status === "fail"
+      ? { ...sg, status: "caution", reason: sg.reason + CONTEXT_NOTE }
+      : sg,
+  );
+}
+
+export function computeSignals(s: MarketSnapshot, sizeUsd: number, p: Policy, sample: Sample): Signal[] {
+  return capContextOnly([
+    volumeConcentration(s, p),
+    roundTripWallets(s, p),
+    sizeUniformity(s, p),
+    turnover(s, p),
+    poolDivergence(s, p),
+    holderConcentration(s, p),
+    authorities(s),
+    liquidityAge(s, sizeUsd, p),
+    sampleSufficiency(s, sample, p),
+    exitTest(s, p),
+  ], p);
+}

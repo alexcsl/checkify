@@ -132,6 +132,9 @@ export interface Policy {
   minWallets: number;
   exitLossPct1x: Band;
   exitLossPct3x: number;
+  contextOnlySignals: SignalId[];
+  divergenceMinPoolShare: number;
+  divergenceExcludedDexes: string[];
 }
 
 export interface DataDeps {
