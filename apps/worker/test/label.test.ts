@@ -92,7 +92,19 @@ describe("runLabelling", () => {
     expect(repo.labels).toHaveLength(0);
   });
 
-  it("caps work per run and handles oldest first", async () => {
+  it("labels one check per mint, ignoring repeat checks of a labelled mint", async () => {
+    const repo = memoryRepo();
+    for (const age of [40, 35, 30]) await repo.insertCheck(check("spam", age));
+    await repo.insertCheck(check("other", 30));
+    const ok: Scenario = { lowPrice: 0.9, reserve: 95_000, roundTripOut: 490 };
+    const run = await runLabelling({ env, repo, now: () => NOW, fetch: fakeFetch({ spam: ok, other: ok }) });
+    expect(run.considered).toBe(2);
+    expect(repo.labels.map((l) => l.checkId).sort()).toEqual([1, 4]);
+    const again = await runLabelling({ env, repo, now: () => NOW, fetch: fakeFetch({ spam: ok, other: ok }) });
+    expect(again.considered).toBe(0);
+  });
+
+  it("caps work per run", async () => {
     const repo = memoryRepo();
     const scenarios: Record<string, Scenario> = {};
     for (let i = 0; i < MAX_LABELS_PER_RUN + 5; i++) {
@@ -102,6 +114,6 @@ describe("runLabelling", () => {
     }
     const run = await runLabelling({ env, repo, now: () => NOW, fetch: fakeFetch(scenarios) });
     expect(run.considered).toBe(MAX_LABELS_PER_RUN);
-    expect(repo.labels.map((l) => l.checkId)).toEqual(Array.from({ length: MAX_LABELS_PER_RUN }, (_, i) => i + 1));
+    expect(repo.labels).toHaveLength(MAX_LABELS_PER_RUN);
   });
 });

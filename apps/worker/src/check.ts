@@ -10,7 +10,19 @@ export const MAX_SIZE_USD = 100_000;
 export const MAX_SAMPLE_TRADES = 300;
 export const CACHE_TTL_MS = 60_000;
 export const RATE_LIMIT_PER_MINUTE = 20;
+export const GLOBAL_LIMIT_PER_MINUTE = 30;
+export const GLOBAL_LIMIT_PER_DAY = 1500;
 const RATE_WINDOW_SEC = 60;
+const WINDOWS_PER_DAY = 1440;
+
+export function rateLimitKey(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail = ""] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...left, ...Array(8 - left.length - right.length).fill("0"), ...right] : left;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
 
 export const ATTRIBUTION = { text: "Powered by CoinGecko", url: "https://www.coingecko.com/en/api" } as const;
 
@@ -60,9 +72,13 @@ export async function performCheck(ctx: CheckContext, mint: string, sizeUsd: num
   if (cached) return { status: "ok", body: JSON.parse(cached) as CheckResponse, cached: true };
 
   const window = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC);
-  const hits = await repo.countHit(await sha256Hex(ip), window);
-  if (hits > RATE_LIMIT_PER_MINUTE) {
-    return { status: "rate_limited", retryAfterSec: (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000) };
+  const retryAfterSec = (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000);
+  const hits = await repo.countHit(await sha256Hex(rateLimitKey(ip)), window);
+  if (hits > RATE_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
+  if ((await repo.countHit("global", window)) > GLOBAL_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
+  const day = Math.floor(window / WINDOWS_PER_DAY);
+  if ((await repo.countHit(`global-day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > GLOBAL_LIMIT_PER_DAY) {
+    return { status: "rate_limited", retryAfterSec: (day + 1) * 86_400 - Math.floor(nowMs / 1000) };
   }
 
   const deps: DataDeps = {

@@ -105,9 +105,10 @@ export function d1Repo(db: D1Database): Repo {
       const res = await db
         .prepare(
           "SELECT c.id, c.mint, c.size_usd, c.price_usd, c.top_pool_address, c.top_pool_reserve_usd, c.created_at " +
-            "FROM checks c LEFT JOIN outcome_labels l ON l.check_id = c.id " +
-            "WHERE l.check_id IS NULL AND c.created_at <= ? AND c.created_at > ? " +
-            "ORDER BY c.created_at ASC LIMIT ?",
+            "FROM checks c WHERE c.id IN (" +
+            "SELECT MIN(id) FROM checks WHERE created_at <= ? AND created_at > ? GROUP BY mint) " +
+            "AND NOT EXISTS (SELECT 1 FROM outcome_labels l JOIN checks c2 ON c2.id = l.check_id WHERE c2.mint = c.mint) " +
+            "ORDER BY RANDOM() LIMIT ?",
         )
         .bind(olderThanIso, newerThanIso, limit)
         .all<{

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DataDeps, MarketSnapshot } from "@checkify/core";
 import { fetchSnapshot as fetchReplay } from "@checkify/data/node";
 import { createApp } from "../src/app.ts";
+import { GLOBAL_LIMIT_PER_MINUTE, rateLimitKey } from "../src/check.ts";
 import { BONK, fixtureDir, memoryRepo, recorded, testEnv } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -156,5 +157,31 @@ describe("rate limit", () => {
 
     expect((await get(`/check?mint=${BONK}&size=100`)).status).toBe(200);
     expect((await get(`/check?mint=${BONK}&size=999`, "2.2.2.2")).status).toBe(200);
+  });
+
+  it("counts every address in one IPv6 /64 together", async () => {
+    const { get } = setup();
+    for (let i = 0; i < 20; i++) {
+      expect((await get(`/check?mint=${BONK}&size=${100 + i}`, `2001:db8:1:2::${i + 1}`)).status).toBe(200);
+    }
+    expect((await get(`/check?mint=${BONK}&size=999`, "2001:db8:1:2:ffff::9")).status).toBe(429);
+    expect((await get(`/check?mint=${BONK}&size=999`, "2001:db8:1:3::1")).status).toBe(200);
+  });
+
+  it("caps uncached checks across all IPs per minute", async () => {
+    const { get } = setup();
+    for (let i = 0; i < GLOBAL_LIMIT_PER_MINUTE; i++) {
+      expect((await get(`/check?mint=${BONK}&size=${100 + i}`, `10.0.0.${i}`)).status).toBe(200);
+    }
+    expect((await get(`/check?mint=${BONK}&size=999`, "10.0.1.1")).status).toBe(429);
+  });
+});
+
+describe("rateLimitKey", () => {
+  it("keeps IPv4 and reduces IPv6 to its /64", () => {
+    expect(rateLimitKey("1.2.3.4")).toBe("1.2.3.4");
+    expect(rateLimitKey("2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
+    expect(rateLimitKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(rateLimitKey("::1")).toBe("0:0:0:0::/64");
   });
 });

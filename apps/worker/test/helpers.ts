@@ -48,10 +48,13 @@ export function memoryRepo(): MemoryRepo {
       return id;
     },
     async listUnlabelled(olderThanIso, newerThanIso, limit): Promise<PendingCheck[]> {
-      const labelled = new Set(labels.map((l) => l.checkId));
+      const labelledIds = new Set(labels.map((l) => l.checkId));
+      const labelledMints = new Set(checks.filter((c) => labelledIds.has(c.id)).map((c) => c.mint));
+      const seen = new Set<string>();
       return checks
-        .filter((c) => !labelled.has(c.id) && c.createdAt <= olderThanIso && c.createdAt > newerThanIso)
+        .filter((c) => c.createdAt <= olderThanIso && c.createdAt > newerThanIso)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .filter((c) => !labelledMints.has(c.mint) && !seen.has(c.mint) && seen.add(c.mint))
         .slice(0, limit)
         .map((c) => ({
           id: c.id, mint: c.mint, sizeUsd: c.sizeUsd, priceUsd: c.priceUsd,
