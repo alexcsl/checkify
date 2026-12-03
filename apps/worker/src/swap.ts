@@ -98,8 +98,8 @@ interface BuildResponse {
 }
 
 class Upstream extends Error {
-  constructor(readonly status: number) {
-    super(`upstream ${status}`);
+  constructor(readonly status: number, readonly source: string) {
+    super(`${source} ${status}`);
   }
 }
 
@@ -178,7 +178,7 @@ async function jupiter<T>(ctx: SwapContext, path: string, params: Record<string,
   const headers: Record<string, string> = { accept: "application/json" };
   if (ctx.env.JUPITER_API_KEY) headers["x-api-key"] = ctx.env.JUPITER_API_KEY;
   const res = await f(`${JUPITER_BASE}${path}?${new URLSearchParams(params)}`, { headers });
-  if (!res.ok) throw new Upstream(res.status);
+  if (!res.ok) throw new Upstream(res.status, `jupiter${path}`);
   return (await res.json()) as T;
 }
 
@@ -189,9 +189,9 @@ async function rpc<T>(ctx: SwapContext, method: string, params: unknown[]): Prom
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
-  if (!res.ok) throw new Upstream(res.status);
+  if (!res.ok) throw new Upstream(res.status, `rpc:${method}`);
   const json = (await res.json()) as { result?: T; error?: unknown };
-  if (json.error !== undefined) throw new Upstream(502);
+  if (json.error !== undefined) throw new Upstream(502, `rpc:${method}`);
   return json.result as T;
 }
 
@@ -281,6 +281,7 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string): Pr
       },
     };
   } catch (err) {
+    console.error("swap build failed", err instanceof Error ? err.message : String(err));
     if (err instanceof Upstream) {
       if (err.status === 400 || err.status === 404) return { status: "no_route" };
       return { status: "error", busy: err.status === 429 };
