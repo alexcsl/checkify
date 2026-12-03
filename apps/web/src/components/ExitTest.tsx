@@ -27,6 +27,20 @@ export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | nu
   const maxLoss = Math.max(...rows.map((r) => r.lossPct), 0);
   const scaleMax = Math.max(band.fail + 5, Math.ceil(maxLoss / 5) * 5 + 5);
   const at = (pct: number) => `${(Math.min(Math.max(pct, 0), scaleMax) / scaleMax) * 100}%`;
+  const labels = new Map<number, string>();
+  let cluster: RoundTrip[] = [];
+  const flush = () => {
+    if (cluster.length === 0) return;
+    const lead = cluster.find((r) => r.multiplier === 1) ?? cluster[0]!;
+    labels.set(lead.multiplier, cluster.map((r) => `${r.multiplier}x`).join(", "));
+    cluster = [];
+  };
+  for (const r of rows) {
+    const last = cluster[cluster.length - 1];
+    if (last && ((Math.min(r.lossPct, scaleMax) - Math.min(last.lossPct, scaleMax)) / scaleMax) * 100 > 8) flush();
+    cluster.push(r);
+  }
+  flush();
   const ticks = Array.from({ length: scaleMax / 5 + 1 }, (_, i) => i * 5);
 
   return (
@@ -48,7 +62,7 @@ export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | nu
               className={`ruler-pin pin-${String(r.multiplier).replace(".", "")}`}
               style={{ left: at(r.lossPct) }}
             >
-              <span className="pin-label">{r.multiplier}x</span>
+              {labels.has(r.multiplier) && <span className="pin-label">{labels.get(r.multiplier)}</span>}
             </span>
           ))}
         </div>

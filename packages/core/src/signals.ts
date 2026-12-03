@@ -340,8 +340,13 @@ function liquidityAge(s: MarketSnapshot, sizeUsd: number, p: Policy): Signal {
   }
   const status: Status = reserve < required || ageHours < p.minAgeHours ? "caution" : "pass";
   return make("liquidity_age", status, Math.round(reserve), threshold,
-    `Pools hold ${usd(reserve)} in reserves against ${usd(required)} required for a ${usd(sizeUsd)} trade, and liquidity is ${round1(ageHours)}h old (minimum ${p.minAgeHours}h).`,
+    `Pools hold ${usd(reserve)} in reserves against ${usd(required)} required for a ${usd(sizeUsd)} trade, and liquidity is ${formatAge(ageHours)} old (minimum ${p.minAgeHours}h).`,
     "coingecko", ENDPOINTS.pools);
+}
+
+function formatAge(hours: number): string {
+  if (hours > 48) return `${Math.floor(hours / 24)} days`;
+  return `${round1(hours)}h`;
 }
 
 export function measureSample(s: MarketSnapshot): Sample {

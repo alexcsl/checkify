@@ -49,8 +49,8 @@ export function Signals({ signals }: { signals: Signal[] }) {
         <>
           <h3 className="subsection-title">Context only</h3>
           <p className="section-note">
-            These can raise Caution but never fail a token. Arbitrage and market-making bots trade the same way wash traders
-            do, so wallet patterns alone cannot tell them apart.
+            Shown for context. They do not change the verdict, because arbitrage and market-making bots trade the same way
+            wash traders do.
           </p>
           <ul className="signal-list">
             {context.map((s) => <SignalRow key={s.id} s={s} />)}

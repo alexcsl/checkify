@@ -25,7 +25,7 @@ export function HowPage() {
         missing data can only lower it.
       </p>
 
-      <h2>Why wallet patterns are context only</h2>
+      <h2>Why volume concentration is context only</h2>
       <p>
         Wash trading means a few wallets buying and selling to each other to fake volume. The obvious test is to look for
         wallets on both sides of the book. On large, healthy tokens such as BONK, JUP and WIF, arbitrage and market-making
@@ -33,10 +33,11 @@ export function HowPage() {
         volume from the top five wallets.
       </p>
       <p>
-        Those numbers cannot separate a wash ring from a busy arbitrage desk, so volume concentration and round-trip wallets
-        can raise Caution but never fail a token. They stay on screen because they are still worth seeing. A sharper test,
-        same-pool round trips by wallets that end with almost no position, will only decide verdicts once the benchmark shows
-        it works.
+        Those numbers cannot separate a wash ring from a busy arbitrage desk, so volume concentration is shown for context and
+        does not change the verdict. Round-trip wallets is a sharper test and does decide: it counts only wallets that trade
+        a single pool, make at least four trades after same-second buy and sell pairs are dropped, and end with almost no
+        position. Large healthy tokens score under 4% on it, while fake markets score 100%. The benchmark checks whether its
+        bands hold.
       </p>
 
       <p>

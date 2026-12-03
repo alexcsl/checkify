@@ -4,7 +4,7 @@ import { ExitTest } from "../components/ExitTest.tsx";
 import { Signals } from "../components/Signals.tsx";
 import { WalletChart } from "../components/WalletChart.tsx";
 import { BuyLink } from "../components/BuyLink.tsx";
-import type { Status } from "@checkify/core";
+import { defaultPolicy, type Status } from "@checkify/core";
 import { duration, shortAddress, signalLabel, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
 
 const DEFAULT_SIZE = 500;
@@ -100,7 +100,7 @@ export function CheckPage() {
       </form>
 
       <div className="examples">
-        <span id="examples-label">Recorded examples</span>
+        <span id="examples-label">{usingMocks ? "Recorded examples" : "Examples"}</span>
         <ul aria-labelledby="examples-label">
           {examples.map((ex) => (
             <li key={ex.mint}>
@@ -135,7 +135,7 @@ export function CheckPage() {
 
 function Result({ result, requestedSize }: { result: CheckResponse; requestedSize: number }) {
   const worst: Record<CheckResponse["verdict"], Status | null> = { holds: null, caution: "caution", fails: "fail", insufficient: "insufficient" };
-  const decidedBy = result.signals.filter((s) => s.status === worst[result.verdict]);
+  const decidedBy = result.signals.filter((s) => s.status === worst[result.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id));
   const name = result.token ? `${result.token.name} (${result.token.symbol.replace(/^\$/, "")})` : shortAddress(result.mint);
   return (
     <>
