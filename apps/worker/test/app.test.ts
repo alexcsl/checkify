@@ -92,7 +92,7 @@ describe("GET /check", () => {
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     const body = await res.json<any>();
     expect(Object.keys(body).sort()).toEqual(
-      ["asOf", "attribution", "confidence", "engineVersion", "mint", "policyVersion", "roundTrips", "sample",
+      ["asOf", "attribution", "confidence", "engineVersion", "insider", "mint", "policyVersion", "roundTrips", "sample",
         "signals", "sizeUsd", "token", "trades", "verdict"].sort(),
     );
     expect(body.mint).toBe(BONK);

@@ -30,6 +30,15 @@ export function memoryRepo(): MemoryRepo {
     labels,
     cache,
     hits,
+    async latestVerdicts(mints, sinceIso) {
+      const latest = new Map<string, CheckRow & { id: number }>();
+      for (const c of checks) {
+        if (!mints.includes(c.mint) || c.createdAt < sinceIso) continue;
+        const prev = latest.get(c.mint);
+        if (!prev || c.id > prev.id) latest.set(c.mint, c);
+      }
+      return [...latest.values()].map((c) => ({ mint: c.mint, verdict: c.verdict, sizeUsd: c.sizeUsd, createdAt: c.createdAt }));
+    },
     async getCachedResponse(key, nowMs) {
       const hit = cache.get(key);
       return hit && hit.expiresAt > nowMs ? hit.body : null;

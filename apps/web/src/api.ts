@@ -145,6 +145,54 @@ export async function checkToken(mint: string, sizeUsd: number): Promise<CheckRe
   return (await res.json()) as CheckResponse;
 }
 
+export type ExitStatus = "quoted" | "stable" | "no_route" | "not_quoted" | "quote_failed";
+
+export interface PortfolioRow {
+  mint: string;
+  symbol: string | null;
+  name: string | null;
+  amount: number;
+  priceUsd: number;
+  valueUsd: number;
+  exit: { status: ExitStatus; returnUsd: number | null; lossPct: number | null; priceImpactPct: number | null };
+  flag: "loss" | "cannot_sell" | null;
+  lastCheck: { verdict: Verdict; sizeUsd: number; checkedAt: string } | null;
+}
+
+export interface PortfolioResponse {
+  owner: string;
+  asOf: string;
+  totals: { quotedValueUsd: number; exitUsd: number; lossPct: number | null; notQuotedValueUsd: number; notQuotedCount: number };
+  sol: { amount: number; priceUsd: number | null; valueUsd: number | null } | null;
+  rows: PortfolioRow[];
+  others: { count: number; valueUsd: number };
+  unpriced: { count: number; beyondPriceCap: number; mints: { mint: string; amount: number }[] };
+  dustCount: number;
+}
+
+export const portfolioAvailable = !!API_URL;
+
+export async function getPortfolio(owner: string): Promise<PortfolioResponse> {
+  if (!isMint(owner)) {
+    throw new CheckError("invalid", "That is not a Solana wallet address. Paste the 32 to 44 character address.");
+  }
+  if (!API_URL) throw new CheckError("server", "The portfolio check needs the live API. Run with VITE_API_URL set.");
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/portfolio?owner=${encodeURIComponent(owner)}`, { headers: { accept: "application/json" } });
+  } catch {
+    throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
+  }
+  if (res.status === 400) throw new CheckError("invalid", "That is not a valid Solana wallet address.");
+  if (res.status === 429) {
+    const wait = Number(res.headers.get("retry-after"));
+    const when = Number.isFinite(wait) && wait > 0 && wait < 120 ? `in ${wait} seconds` : "tomorrow";
+    throw new CheckError("server", `Too many wallet checks from your connection. Try again ${when}.`);
+  }
+  if (!res.ok) throw new CheckError("server", "Could not load holdings or prices right now. Try again in a minute.");
+  return (await res.json()) as PortfolioResponse;
+}
+
 const EMPTY_BENCHMARK: BenchmarkReport = {
   cohorts: 0,
   labelled: 0,

@@ -3,14 +3,16 @@ import { Mark } from "./components/Mark.tsx";
 import { CheckPage } from "./pages/CheckPage.tsx";
 import { BenchmarkPage } from "./pages/BenchmarkPage.tsx";
 import { HowPage } from "./pages/HowPage.tsx";
+import { PortfolioPage } from "./pages/PortfolioPage.tsx";
 
-type Route = "check" | "benchmark" | "how";
+type Route = "check" | "portfolio" | "benchmark" | "how";
 type Theme = "light" | "dark";
 
 function readRoute(): Route {
   const path = window.location.hash.replace(/^#/, "").split("?")[0];
   if (path === "/benchmark") return "benchmark";
   if (path === "/how") return "how";
+  if (path === "/portfolio") return "portfolio";
   return "check";
 }
 
@@ -24,6 +26,7 @@ function readTheme(): Theme {
 
 const nav: { route: Route; href: string; label: string }[] = [
   { route: "check", href: "#/", label: "Check" },
+  { route: "portfolio", href: "#/portfolio", label: "Portfolio" },
   { route: "how", href: "#/how", label: "How it works" },
   { route: "benchmark", href: "#/benchmark", label: "Benchmark" },
 ];
@@ -51,7 +54,7 @@ export function App() {
   }
 
   useEffect(() => {
-    const titles: Record<Route, string> = { check: "Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify" };
+    const titles: Record<Route, string> = { check: "Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify" };
     document.title = titles[route];
   }, [route]);
 
@@ -87,6 +90,7 @@ export function App() {
 
       <main id="main" tabIndex={-1}>
         {route === "check" && <CheckPage />}
+        {route === "portfolio" && <PortfolioPage />}
         {route === "how" && <HowPage />}
         {route === "benchmark" && <BenchmarkPage />}
       </main>

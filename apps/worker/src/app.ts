@@ -8,6 +8,7 @@ import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
 import { buildSwap } from "./swap.ts";
 import { buildMcpServer } from "./mcp.ts";
+import { performPortfolio } from "./portfolio.ts";
 import { d1Repo } from "./repo.ts";
 import type { Repo } from "./repo.ts";
 
@@ -35,6 +36,7 @@ export function createApp(options: AppOptions = {}) {
   app.use("/health", publicCors);
   app.use("/check", publicCors);
   app.use("/benchmark", publicCors);
+  app.use("/portfolio", publicCors);
   app.use("/swap/build", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], allowHeaders: ["content-type"] }));
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -52,6 +54,23 @@ export function createApp(options: AppOptions = {}) {
         return c.json(outcome.body);
       case "not_found":
         return c.json({ error: "not_found" }, 404);
+      case "rate_limited":
+        c.header("retry-after", String(outcome.retryAfterSec));
+        return c.json({ error: "rate_limited" }, 429);
+      default:
+        return c.json({ error: "upstream_error" }, 502);
+    }
+  });
+
+  app.get("/portfolio", async (c) => {
+    const owner = c.req.query("owner") ?? "";
+    const outcome = await performPortfolio({ env: c.env, repo: repoFor(c.env), now, fetch: options.fetch }, owner, ipOf(c.req.raw));
+    switch (outcome.status) {
+      case "ok":
+        c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
+        return c.json(outcome.body);
+      case "invalid":
+        return c.json({ error: "invalid_owner" }, 400);
       case "rate_limited":
         c.header("retry-after", String(outcome.retryAfterSec));
         return c.json({ error: "rate_limited" }, 429);

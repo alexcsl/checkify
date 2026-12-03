@@ -49,7 +49,15 @@ export interface CheckStats {
   visitorChecks: number;
 }
 
+export interface LatestVerdict {
+  mint: string;
+  verdict: string;
+  sizeUsd: number;
+  createdAt: string;
+}
+
 export interface Repo {
+  latestVerdicts(mints: string[], sinceIso: string): Promise<LatestVerdict[]>;
   getCachedResponse(key: string, nowMs: number): Promise<string | null>;
   putCachedResponse(key: string, body: string, expiresAtMs: number): Promise<void>;
   countHit(ipHash: string, window: number): Promise<number>;
@@ -64,6 +72,18 @@ export interface Repo {
 
 export function d1Repo(db: D1Database): Repo {
   return {
+    async latestVerdicts(mints, sinceIso) {
+      if (mints.length === 0) return [];
+      const res = await db
+        .prepare(
+          "SELECT mint, verdict, size_usd, created_at FROM checks WHERE id IN (" +
+            `SELECT MAX(id) FROM checks WHERE mint IN (${mints.map(() => "?").join(", ")}) AND created_at >= ? GROUP BY mint)`,
+        )
+        .bind(...mints, sinceIso)
+        .all<{ mint: string; verdict: string; size_usd: number; created_at: string }>();
+      return res.results.map((r) => ({ mint: r.mint, verdict: r.verdict, sizeUsd: r.size_usd, createdAt: r.created_at }));
+    },
+
     async getCachedResponse(key, nowMs) {
       const row = await db
         .prepare("SELECT body FROM response_cache WHERE cache_key = ? AND expires_at > ?")
