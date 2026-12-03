@@ -2,7 +2,7 @@
   "sizeUsd": 500,
   "snapshot": {
     "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
-    "fetchedAt": "2026-12-03T04:58:17.957Z",
+    "fetchedAt": "2026-12-03T05:22:10.238Z",
     "token": {
       "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
       "symbol": "$WIF",
@@ -14,31 +14,33 @@
       "isToken2022": false,
       "extensions": [],
       "gtScore": 84.00000000000001,
-      "top10HolderPct": 45.3944,
-      "holderCount": 264887
+      "top10HolderPct": 45.3939,
+      "holderCount": 264887,
+      "coingeckoId": "dogwifcoin",
+      "rwaAssetType": null
     },
     "pools": [
       {
         "address": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "dex": "raydium",
-        "priceUsd": 0.1384855404,
-        "reserveUsd": 3959399.3324,
-        "volume24hUsd": 208361.632092109,
+        "priceUsd": 0.1383378893,
+        "reserveUsd": 3934033.5405,
+        "volume24hUsd": 206542.60469604,
         "createdAt": "2023-11-20T20:10:04Z"
       },
       {
         "address": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
         "dex": "orca",
-        "priceUsd": 0.1386375897,
-        "reserveUsd": 100482.3768,
-        "volume24hUsd": 60010.0942241847,
+        "priceUsd": 0.1372033573,
+        "reserveUsd": 99303.0833,
+        "volume24hUsd": 61460.7676508973,
         "createdAt": "2026-05-01T00:00:06Z"
       },
       {
         "address": "6YxMPqMWHVq6NNdfH2cgJFWjK6fwa5KUbixgszauenbP",
         "dex": "raydium",
         "priceUsd": 0.13937548300910504,
-        "reserveUsd": 22402.3573,
+        "reserveUsd": 22202.0681,
         "volume24hUsd": 3376.6483325442,
         "createdAt": "2026-09-15T14:20:58Z"
       },
@@ -46,31 +48,31 @@
         "address": "ADEjbFryutjfrJTpZfFPRMFhF7XBisPY63Awe79EVhe9",
         "dex": "meteora",
         "priceUsd": 0.1410028621,
-        "reserveUsd": 14222.37,
+        "reserveUsd": 14130.7307,
         "volume24hUsd": 63.2142049315,
         "createdAt": "2024-07-18T20:36:01Z"
       },
       {
         "address": "6qgyDW4fHvpTAmfNZvPAuETEbVwRKFVAuuHfNzvEmPkY",
         "dex": "orca",
-        "priceUsd": 0.1395330575,
-        "reserveUsd": 12886.4346,
-        "volume24hUsd": 181.5940685129,
+        "priceUsd": 0.1373634317,
+        "reserveUsd": 12700.5074,
+        "volume24hUsd": 189.0057943249,
         "createdAt": "2023-12-11T23:23:03Z"
       },
       {
         "address": "CN8M75cH57DuZNzW5wSUpTXtMrSfXBFScJoQxVCgAXes",
         "dex": "orca",
-        "priceUsd": 0.1384551528,
-        "reserveUsd": 7403.5236,
-        "volume24hUsd": 388.0693156911,
+        "priceUsd": 0.1370012291,
+        "reserveUsd": 7374.8333,
+        "volume24hUsd": 405.4540643807,
         "createdAt": "2023-12-10T19:43:03Z"
       },
       {
         "address": "8Ve9KtGNtLRxCQNAVfkHEP5GRZHjdj6BjB1RQFZewG6V",
         "dex": "meteora",
         "priceUsd": 0.1396539993,
-        "reserveUsd": 4521.1045,
+        "reserveUsd": 4504.8798,
         "volume24hUsd": 33.9310777819,
         "createdAt": "2024-03-19T03:11:43Z"
       },
@@ -78,39 +80,39 @@
         "address": "58oVxJHmvQoxL2GTCP9JrAYQt3PLJ8ApQwkZcjgmmSco",
         "dex": "meteora",
         "priceUsd": 0.1395926132,
-        "reserveUsd": 3187.9589,
+        "reserveUsd": 3157.7215,
         "volume24hUsd": 41.8157967767,
         "createdAt": "2024-03-20T03:23:17Z"
       },
       {
         "address": "FiPv5JSMvzYHWVtShPcUj9C9oAN4BFrBy1yFzHo2f1M",
         "dex": "orca",
-        "priceUsd": 0.13880100321769692,
-        "reserveUsd": 3129.4802,
-        "volume24hUsd": 19.2837000377,
+        "priceUsd": 0.13901915343105734,
+        "reserveUsd": 3106.2275,
+        "volume24hUsd": 21.2254720377,
         "createdAt": "2025-11-21T11:47:41Z"
       },
       {
         "address": "4mMDQ5kG9fFrBSQeedErsUoTBhY5KKnsKWGvenXRTwSy",
         "dex": "raydium-clmm",
-        "priceUsd": 0.1395370207,
-        "reserveUsd": 2972.6305,
-        "volume24hUsd": 1280.8146488342,
+        "priceUsd": 0.138552974,
+        "reserveUsd": 2940.2273,
+        "volume24hUsd": 1286.9112377461,
         "createdAt": "2024-02-08T02:04:35Z"
       },
       {
         "address": "A6cVoMU1Z7oRi9R774QarVxHUmHPQkxQfYVFGNQuAx2b",
         "dex": "orca",
-        "priceUsd": 0.1395019104,
-        "reserveUsd": 2946.8599,
-        "volume24hUsd": 384.5733311065,
+        "priceUsd": 0.1373420313,
+        "reserveUsd": 2904.8569,
+        "volume24hUsd": 377.5893342778,
         "createdAt": "2023-12-15T11:43:02Z"
       },
       {
         "address": "EYDevwLR1wbMc76SnLpwKZ8qzAHtXwizwMiPe4PQhing",
         "dex": "raydium",
         "priceUsd": 0.1398649095,
-        "reserveUsd": 2827.8453,
+        "reserveUsd": 2812.3533,
         "volume24hUsd": 109.0251560039,
         "createdAt": "2026-09-17T06:23:32Z"
       },
@@ -118,7 +120,7 @@
         "address": "7oJz8yxabBRHrKDqa3NBtZKVie8MKAZvBGb3kr8LBZDu",
         "dex": "pump-fun",
         "priceUsd": 0.13951809365568416,
-        "reserveUsd": 2470.5534,
+        "reserveUsd": 2444.5726,
         "volume24hUsd": 612.8526846945,
         "createdAt": "2026-12-02T13:49:20Z"
       },
@@ -126,7 +128,7 @@
         "address": "9fz8NFYni2zjVA8dW2QZm8LpvgK9JAKwPncyfR1vnQwb",
         "dex": "pump-fun",
         "priceUsd": 0.1387166924333612,
-        "reserveUsd": 2430.8916,
+        "reserveUsd": 2406.8767,
         "volume24hUsd": 165.5235849994,
         "createdAt": "2026-12-02T11:16:44Z"
       },
@@ -134,7 +136,7 @@
         "address": "Dnqn3oX7RebBstC4u8dbecdP8kB8cY3KUT4Um5NwQqhp",
         "dex": "pump-fun",
         "priceUsd": 0.13963209460472292,
-        "reserveUsd": 2420.1832,
+        "reserveUsd": 2394.7322,
         "volume24hUsd": 1271.5457016859,
         "createdAt": "2026-12-02T13:18:36Z"
       },
@@ -142,7 +144,7 @@
         "address": "91Z3pbmx3o9vgPhFa7SpJCitm8GG5ieGxhMZvSNEhBW8",
         "dex": "pump-fun",
         "priceUsd": 0.1366311188501232,
-        "reserveUsd": 2377.7763,
+        "reserveUsd": 2353.108,
         "volume24hUsd": 14.0002200706,
         "createdAt": "2026-12-02T09:50:27Z"
       },
@@ -150,36 +152,1500 @@
         "address": "48MAQdZ8Ba11vD7HDMXwzcEKCLaSDxTyh6tyoADutqSw",
         "dex": "pump-fun",
         "priceUsd": 0.13695179154371223,
-        "reserveUsd": 2258.4167,
+        "reserveUsd": 2244.0754,
         "volume24hUsd": 64.6816811729,
         "createdAt": "2026-09-20T04:56:03Z"
       },
       {
         "address": "56Ekyu6uBpTna3LR2qkjHjNbDNkCLWK2Lt3uWh7J2R8Z",
         "dex": "orca",
-        "priceUsd": 0.13881412929220535,
-        "reserveUsd": 1809.8244,
-        "volume24hUsd": 197.8571759686,
+        "priceUsd": 0.13901915343105734,
+        "reserveUsd": 1798.4407,
+        "volume24hUsd": 192.2200711415,
         "createdAt": "2026-05-01T00:45:07Z"
       },
       {
         "address": "AHHyKvih6HEwSXyp4955CKKfcxd2kCS2dZSJyRPUbMQL",
         "dex": "raydium-clmm",
-        "priceUsd": 0.13962332222171325,
-        "reserveUsd": 1096.5041,
-        "volume24hUsd": 88.4657665391,
+        "priceUsd": 0.13716468169489018,
+        "reserveUsd": 1089.0392,
+        "volume24hUsd": 93.4589117939,
         "createdAt": "2026-11-17T05:52:00Z"
       },
       {
         "address": "6SaMkkU1keE64sGWERDsJ84TZLqVCw2J22rzc7n21yzB",
         "dex": "orca",
-        "priceUsd": 0.13869401423658403,
-        "reserveUsd": 763.7503,
-        "volume24hUsd": 56.7353659405,
+        "priceUsd": 0.13736454163853354,
+        "reserveUsd": 756.3802,
+        "volume24hUsd": 56.1012630581,
         "createdAt": "2026-04-03T20:34:00Z"
       }
     ],
     "trades": [
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 15.206716201542504,
+        "blockTime": "2026-12-03T05:22:03Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
+        "kind": "buy",
+        "volumeUsd": 6.968427143870871,
+        "blockTime": "2026-12-03T05:22:03Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 6.247649743962922,
+        "blockTime": "2026-12-03T05:22:03Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+        "kind": "buy",
+        "volumeUsd": 1.5297657942616925,
+        "blockTime": "2026-12-03T05:21:53Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "B4C2aE62yCygv3rCZ4i2v4AJ9THoUFwjb2V2EFTMtfqj",
+        "kind": "buy",
+        "volumeUsd": 1.2742053536405282,
+        "blockTime": "2026-12-03T05:21:52Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
+        "kind": "buy",
+        "volumeUsd": 0.8980709363575199,
+        "blockTime": "2026-12-03T05:21:38Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 12.271800907646883,
+        "blockTime": "2026-12-03T05:21:37Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3h6YdBTBztxsaudkiJn1apo2RYpNMgyedjXPFZ87wAhx",
+        "kind": "buy",
+        "volumeUsd": 0.6800017100941422,
+        "blockTime": "2026-12-03T05:21:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 8.70590323452464,
+        "blockTime": "2026-12-03T05:21:32Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HAWK3BVnwptKRFYfVoVGhBc2TYxpyG9jmAbkHeW9tyKE",
+        "kind": "buy",
+        "volumeUsd": 0.5012587116824708,
+        "blockTime": "2026-12-03T05:21:32Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
+        "kind": "buy",
+        "volumeUsd": 1.089779458520874,
+        "blockTime": "2026-12-03T05:21:30Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 3.529843804693,
+        "blockTime": "2026-12-03T05:21:30Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "BfyUFsfq4fyZWQoDUc5VC2JL9goHSUt3zeJWG8ibg5Vu",
+        "kind": "buy",
+        "volumeUsd": 0.7222712075954957,
+        "blockTime": "2026-12-03T05:21:26Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 6.854738318467108,
+        "blockTime": "2026-12-03T05:21:23Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MoSteYX9cA88KzDukgxVTcbXcP18bMh6JzVsx3qXr6m",
+        "kind": "buy",
+        "volumeUsd": 0.19474810737124645,
+        "blockTime": "2026-12-03T05:21:23Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 11.497228796023274,
+        "blockTime": "2026-12-03T05:21:23Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
+        "kind": "buy",
+        "volumeUsd": 1.07921740121278,
+        "blockTime": "2026-12-03T05:21:16Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 4.629088691324532,
+        "blockTime": "2026-12-03T05:21:13Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 3.302023533615995,
+        "blockTime": "2026-12-03T05:21:08Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "DhNUu2rwxnsmwaLrdh6p9GoYD1Uj8YyiukZbLA2H4juy",
+        "kind": "buy",
+        "volumeUsd": 2.1354907221715487,
+        "blockTime": "2026-12-03T05:21:05Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 16.42916346148923,
+        "blockTime": "2026-12-03T05:21:05Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "sell",
+        "volumeUsd": 33.98360962295431,
+        "blockTime": "2026-12-03T05:21:05Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
+        "kind": "sell",
+        "volumeUsd": 2.2987876833911027,
+        "blockTime": "2026-12-03T05:20:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
+        "kind": "sell",
+        "volumeUsd": 2.650195638015435,
+        "blockTime": "2026-12-03T05:20:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+        "kind": "buy",
+        "volumeUsd": 24.98414280041497,
+        "blockTime": "2026-12-03T05:20:58Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 30.80093262104451,
+        "blockTime": "2026-12-03T05:20:58Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 54.15334624528535,
+        "blockTime": "2026-12-03T05:20:56Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 0.9166218259262767,
+        "blockTime": "2026-12-03T05:20:02Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "PnLgG6aFD44ABbwHVwzezd533zb3gbTTU86EELNua2Q",
+        "kind": "buy",
+        "volumeUsd": 0.09643360143636429,
+        "blockTime": "2026-12-03T05:20:01Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "GGEZ2xUH1LYH4WUgXNWoxTeUdeJt7iPRB5hdj9t4aDAY",
+        "kind": "sell",
+        "volumeUsd": 0.34232755351740984,
+        "blockTime": "2026-12-03T05:20:01Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+        "kind": "buy",
+        "volumeUsd": 0.1704194016086357,
+        "blockTime": "2026-12-03T05:19:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "2EAub5gkMK61AzhnGUeNsuaaFc8sUUjDVKKNoMdtm1jt",
+        "kind": "buy",
+        "volumeUsd": 0.134140988405766,
+        "blockTime": "2026-12-03T05:19:58Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "sell",
+        "volumeUsd": 57.756760252954784,
+        "blockTime": "2026-12-03T05:19:56Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 6.576468105995131,
+        "blockTime": "2026-12-03T05:19:43Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "objU12a99hKf4hXkkG8PfNXoSVLrcVcFvtEFEtgYKUF",
+        "kind": "sell",
+        "volumeUsd": 0.1262550290858787,
+        "blockTime": "2026-12-03T05:19:43Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
+        "kind": "sell",
+        "volumeUsd": 24.97449283742493,
+        "blockTime": "2026-12-03T05:19:30Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
+        "kind": "sell",
+        "volumeUsd": 6.996382816842356,
+        "blockTime": "2026-12-03T05:19:30Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 7.892846530817777,
+        "blockTime": "2026-12-03T05:19:29Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 0.3710040838797101,
+        "blockTime": "2026-12-03T05:19:27Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
+        "kind": "sell",
+        "volumeUsd": 0.014098895096414401,
+        "blockTime": "2026-12-03T05:19:17Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 8.717797689648815,
+        "blockTime": "2026-12-03T05:18:31Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "BJcxXxr2mSr71SVJaqvHHmdxHUrYRvC4sct1wMNZxirK",
+        "kind": "sell",
+        "volumeUsd": 0.014966712871261154,
+        "blockTime": "2026-12-03T05:18:18Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 50.68182342276282,
+        "blockTime": "2026-12-03T05:18:17Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 51.048604388726666,
+        "blockTime": "2026-12-03T05:18:08Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 16.59214566222548,
+        "blockTime": "2026-12-03T05:18:00Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 8.642409016382826,
+        "blockTime": "2026-12-03T05:17:56Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 7.922877262710021,
+        "blockTime": "2026-12-03T05:17:54Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 0.3840686512254382,
+        "blockTime": "2026-12-03T05:17:51Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 4.017674749929626,
+        "blockTime": "2026-12-03T05:17:51Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 0.8553332386775002,
+        "blockTime": "2026-12-03T05:17:42Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "GgGap6tiUKhD8XeUZaHpVB3rerb3zKWNouWQJHozDujt",
+        "kind": "buy",
+        "volumeUsd": 1.6055950904387892,
+        "blockTime": "2026-12-03T05:17:40Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 39.72242235822844,
+        "blockTime": "2026-12-03T05:17:40Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 10.084353367673101,
+        "blockTime": "2026-12-03T05:17:39Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "5AnZqDuXabLjEgWKymzWHHokJYHBFqFyJDZPBAyKWCjV",
+        "kind": "buy",
+        "volumeUsd": 2.4397447864094,
+        "blockTime": "2026-12-03T05:17:39Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
+        "kind": "buy",
+        "volumeUsd": 0.9301923199092061,
+        "blockTime": "2026-12-03T05:17:37Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 0.6263656584454156,
+        "blockTime": "2026-12-03T05:17:26Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 1.601803724567311,
+        "blockTime": "2026-12-03T05:17:25Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 2.1365200304594323,
+        "blockTime": "2026-12-03T05:17:20Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MoSteYX9cA88KzDukgxVTcbXcP18bMh6JzVsx3qXr6m",
+        "kind": "buy",
+        "volumeUsd": 0.24609349191368876,
+        "blockTime": "2026-12-03T05:17:08Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "sell",
+        "volumeUsd": 51.10513108654193,
+        "blockTime": "2026-12-03T05:17:08Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
+        "kind": "buy",
+        "volumeUsd": 7.023248535242251,
+        "blockTime": "2026-12-03T05:16:16Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 23.723081818589215,
+        "blockTime": "2026-12-03T05:16:10Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 7.904553388555384,
+        "blockTime": "2026-12-03T05:15:47Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 5.639544315080579,
+        "blockTime": "2026-12-03T05:15:42Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+        "kind": "sell",
+        "volumeUsd": 3.53097216808158,
+        "blockTime": "2026-12-03T05:15:32Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 10.484528593382668,
+        "blockTime": "2026-12-03T05:15:23Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 7.902012972067213,
+        "blockTime": "2026-12-03T05:15:17Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 22.322197243120307,
+        "blockTime": "2026-12-03T05:15:11Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
+        "kind": "buy",
+        "volumeUsd": 7.0347941836284535,
+        "blockTime": "2026-12-03T05:15:00Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 117.91145191767487,
+        "blockTime": "2026-12-03T05:14:49Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "5YLFVGUQBFhfVxMJkfKiNPrkAp7kBC6h3qRb7TFyRRjR",
+        "kind": "sell",
+        "volumeUsd": 140.6390946900581,
+        "blockTime": "2026-12-03T05:14:49Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "DAqCpTpQN1JNCDYLXWir28q1J2eXSufiNNADsSnUQTBZ",
+        "kind": "buy",
+        "volumeUsd": 69.01297294770224,
+        "blockTime": "2026-12-03T05:14:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "SAT8g2xU7AFy7eUmNJ9SNrM6yYo7LDCi13GXJ8Ez9kC",
+        "kind": "buy",
+        "volumeUsd": 0.2737444038918025,
+        "blockTime": "2026-12-03T05:14:24Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "79y8jiudqYGEVFqguGxHqjGeg9uJAaRkZHzW1FCLEaur",
+        "kind": "buy",
+        "volumeUsd": 0.15065520478266325,
+        "blockTime": "2026-12-03T05:14:22Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "5BEXTv5KN2zXnXfUfMXkKjHu3LH38QBvizFKGXf9Zor6",
+        "kind": "buy",
+        "volumeUsd": 0.13326495601864494,
+        "blockTime": "2026-12-03T05:14:21Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 50.75246511505055,
+        "blockTime": "2026-12-03T05:13:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "8psNvWTrdNTiVRNzAgsou9kETXNJm2SXZyaKuJraVRtf",
+        "kind": "sell",
+        "volumeUsd": 10.028966546779593,
+        "blockTime": "2026-12-03T05:13:20Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "smeB6z7JcUCQWmLcucry7G1zXy2p9H8siwGRXs6Fyo1",
+        "kind": "buy",
+        "volumeUsd": 2.3597265757110253,
+        "blockTime": "2026-12-03T05:12:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 7.889726877558399,
+        "blockTime": "2026-12-03T05:12:22Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 0.7980424444986501,
+        "blockTime": "2026-12-03T05:12:21Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 2.0518718156765994,
+        "blockTime": "2026-12-03T05:12:20Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 24.444906548503077,
+        "blockTime": "2026-12-03T05:12:18Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 1.9659243564025948,
+        "blockTime": "2026-12-03T05:11:36Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 5.15284837056606,
+        "blockTime": "2026-12-03T05:11:32Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3v9vmfMW7UiLXmBKbXAcDwruUtLoqGteF1c7QK26ZXWA",
+        "kind": "sell",
+        "volumeUsd": 24.539733540741747,
+        "blockTime": "2026-12-03T05:11:25Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "sell",
+        "volumeUsd": 58.176968626118125,
+        "blockTime": "2026-12-03T05:10:47Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
+        "kind": "sell",
+        "volumeUsd": 0.04478796941788958,
+        "blockTime": "2026-12-03T05:10:31Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
+        "kind": "sell",
+        "volumeUsd": 1.0672474958035847,
+        "blockTime": "2026-12-03T05:10:28Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "h2vYi3x3d5ziXH9fr4shJvy1JdWBSS18DKinSQ6mqPp",
+        "kind": "sell",
+        "volumeUsd": 0.0033155902304396376,
+        "blockTime": "2026-12-03T05:10:07Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "ALVMJ9bny8tFT7AapoVbbzrgCYzrjy8iHw6EHFaehgZZ",
+        "kind": "sell",
+        "volumeUsd": 1.04253336354317,
+        "blockTime": "2026-12-03T05:10:02Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "h2vYi3x3d5ziXH9fr4shJvy1JdWBSS18DKinSQ6mqPp",
+        "kind": "sell",
+        "volumeUsd": 0.0033161732626186334,
+        "blockTime": "2026-12-03T05:10:00Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "h2vYi3x3d5ziXH9fr4shJvy1JdWBSS18DKinSQ6mqPp",
+        "kind": "sell",
+        "volumeUsd": 0.003316439352169229,
+        "blockTime": "2026-12-03T05:09:49Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "EqyZ1CYhXNZrCeaFf3GCCBcb7B1mgKePMiGD5F5TbDUC",
+        "kind": "sell",
+        "volumeUsd": 0.2910379061454925,
+        "blockTime": "2026-12-03T05:09:46Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "h2vYi3x3d5ziXH9fr4shJvy1JdWBSS18DKinSQ6mqPp",
+        "kind": "sell",
+        "volumeUsd": 0.0033197418197413284,
+        "blockTime": "2026-12-03T05:09:42Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "33hrqXHtF5scaT7MJVN5yLKDhVhV269f6W9wxA6vZFqF",
+        "kind": "sell",
+        "volumeUsd": 0.34920737833075616,
+        "blockTime": "2026-12-03T05:09:36Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "9PX8iMVcviZV6uW6PfFWkuzXaQgesWxXiVTE5NMvGmbf",
+        "kind": "sell",
+        "volumeUsd": 0.5583679049228666,
+        "blockTime": "2026-12-03T05:09:36Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "7oixa4KhTWufxtETrRRGwgKCJp37jmva8ANd39hUGNNy",
+        "kind": "sell",
+        "volumeUsd": 0.8079301623215503,
+        "blockTime": "2026-12-03T05:09:36Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 305.6135616497661,
+        "blockTime": "2026-12-03T05:09:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 386.54942177710467,
+        "blockTime": "2026-12-03T05:09:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "GoGoGo6N99mpyB7rfzhw2R4fXmaFctURXHaHMoGCyoLD",
+        "kind": "sell",
+        "volumeUsd": 2.0209144503062237,
+        "blockTime": "2026-12-03T05:09:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "78Bo7xxGWBEvqbh3VMKvkFG4Z63cXKSJ2LCEXAanhN7a",
+        "kind": "sell",
+        "volumeUsd": 0.9892285246208602,
+        "blockTime": "2026-12-03T05:09:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "Bq1pvmrs49ks4DTy7ts5HDGoALaGhC81upSyZ9YttMLu",
+        "kind": "sell",
+        "volumeUsd": 2.6955319919093332,
+        "blockTime": "2026-12-03T05:09:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "A5vwMZVPTEJ31HHpWRAhKAxyoM2SQqbzAnYHbfsbCm7x",
+        "kind": "sell",
+        "volumeUsd": 3.4667113163780385,
+        "blockTime": "2026-12-03T05:09:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 32.17743407006608,
+        "blockTime": "2026-12-03T05:09:33Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "h2vYi3x3d5ziXH9fr4shJvy1JdWBSS18DKinSQ6mqPp",
+        "kind": "sell",
+        "volumeUsd": 0.003304813936745453,
+        "blockTime": "2026-12-03T05:09:30Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "52Arz5vJ21EQe6QYokuPNBvr3beMgDuPBS3wVWQz32RK",
+        "kind": "sell",
+        "volumeUsd": 0.08124654294682447,
+        "blockTime": "2026-12-03T05:09:30Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "DeRhv5ZXMfZATWiUgkQ9MMiDrXLSUYQiiukS72S6Nug4",
+        "kind": "sell",
+        "volumeUsd": 0.00648297295445107,
+        "blockTime": "2026-12-03T05:09:28Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FGTgLWtUsgenkDxV6oCHhdo8gkthMS9ZzpFfknRCR8Tx",
+        "kind": "sell",
+        "volumeUsd": 0.2538848130189979,
+        "blockTime": "2026-12-03T05:09:27Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "5Y5z7UeYuLPvgSmXL4PdZqNwJNtgw8qnHT92tLjUixVK",
+        "kind": "sell",
+        "volumeUsd": 0.012095646589841962,
+        "blockTime": "2026-12-03T05:09:25Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 0.414832733232779,
+        "blockTime": "2026-12-03T05:09:13Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3U2tSmABCEnt9ePiRf2kyqgja3Bh58gtHjHvdWrZv7QF",
+        "kind": "sell",
+        "volumeUsd": 0.5894817955267762,
+        "blockTime": "2026-12-03T05:09:12Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 0.37706195273467297,
+        "blockTime": "2026-12-03T05:09:12Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "52Arz5vJ21EQe6QYokuPNBvr3beMgDuPBS3wVWQz32RK",
+        "kind": "sell",
+        "volumeUsd": 0.37691099987664534,
+        "blockTime": "2026-12-03T05:09:12Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 91.57096037890211,
+        "blockTime": "2026-12-03T05:09:03Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 152.49614560454094,
+        "blockTime": "2026-12-03T05:09:03Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 9.115716992041378,
+        "blockTime": "2026-12-03T05:09:03Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "h2vYi3x3d5ziXH9fr4shJvy1JdWBSS18DKinSQ6mqPp",
+        "kind": "sell",
+        "volumeUsd": 0.003314536366493413,
+        "blockTime": "2026-12-03T05:09:00Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "E6BjSn4LxeC2jEwyHBoaeMVmPyjSNyMJES5SjayfJXCX",
+        "kind": "sell",
+        "volumeUsd": 0.03694718542055378,
+        "blockTime": "2026-12-03T05:08:50Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
+        "kind": "sell",
+        "volumeUsd": 0.025506882231241784,
+        "blockTime": "2026-12-03T05:08:50Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "52Arz5vJ21EQe6QYokuPNBvr3beMgDuPBS3wVWQz32RK",
+        "kind": "sell",
+        "volumeUsd": 0.0501719910838252,
+        "blockTime": "2026-12-03T05:08:41Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "9Ti9wTXmGgGianTXHxzqefEZT8H6kCDjdJ6RoPuu74o2",
+        "kind": "sell",
+        "volumeUsd": 0.03210734812897356,
+        "blockTime": "2026-12-03T05:08:39Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "2cmVfB2N2gY7PNvxapkhiJjpzKiy2ovPqvwBFGigBBK9",
+        "kind": "sell",
+        "volumeUsd": 0.755813525636857,
+        "blockTime": "2026-12-03T05:08:38Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "DiBHgqzKFaWGsTYGeCptKXcv1C3p5E16RzmippqcyeNb",
+        "kind": "sell",
+        "volumeUsd": 0.6894410615901341,
+        "blockTime": "2026-12-03T05:08:37Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 50.51328176572979,
+        "blockTime": "2026-12-03T05:08:35Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "4ePQH6SgrvgQroLnw1c6AJVY2Y2xLi1AWMyZEAX8HG1q",
+        "kind": "buy",
+        "volumeUsd": 7.879872735983176,
+        "blockTime": "2026-12-03T05:08:19Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 23.92153523387444,
+        "blockTime": "2026-12-03T05:08:01Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FXYbTC1ZVrzZQgV1tKzVpoD1gaxvKVESEpbywqRKDWSH",
+        "kind": "buy",
+        "volumeUsd": 0.04027239441213992,
+        "blockTime": "2026-12-03T05:07:16Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 7.908058096509812,
+        "blockTime": "2026-12-03T05:05:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 1.5708488684618516,
+        "blockTime": "2026-12-03T05:05:57Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "5NaX2CHrvpUThHCbHLrugaiq5TkZn5PVL3SMdgQWwY28",
+        "kind": "sell",
+        "volumeUsd": 0.8055475978497205,
+        "blockTime": "2026-12-03T05:05:54Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 7.876624947565449,
+        "blockTime": "2026-12-03T05:05:37Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 7.878467111084329,
+        "blockTime": "2026-12-03T05:05:26Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 3.0063989443568016,
+        "blockTime": "2026-12-03T05:05:22Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 9.34713798703818,
+        "blockTime": "2026-12-03T05:05:09Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 7.827736450524737,
+        "blockTime": "2026-12-03T05:05:06Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "sell",
+        "volumeUsd": 6.425687605588674,
+        "blockTime": "2026-12-03T05:05:05Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "GgGap6tiUKhD8XeUZaHpVB3rerb3zKWNouWQJHozDujt",
+        "kind": "sell",
+        "volumeUsd": 0.07616473915465023,
+        "blockTime": "2026-12-03T05:05:03Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
+        "kind": "sell",
+        "volumeUsd": 7.028150081197165,
+        "blockTime": "2026-12-03T05:04:23Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
+        "kind": "sell",
+        "volumeUsd": 7.028158750905857,
+        "blockTime": "2026-12-03T05:04:20Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
+        "kind": "sell",
+        "volumeUsd": 7.028050932118229,
+        "blockTime": "2026-12-03T05:04:19Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 115.22564379346039,
+        "blockTime": "2026-12-03T05:04:02Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 52.81990390466083,
+        "blockTime": "2026-12-03T05:04:01Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 63.882442588958824,
+        "blockTime": "2026-12-03T05:03:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "GLiCiNEnku3pQsmkVkRvnDLbfUN9BWbsrPDWLdPaADng",
+        "kind": "sell",
+        "volumeUsd": 1.9649144906709275,
+        "blockTime": "2026-12-03T05:03:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 7.917994056729333,
+        "blockTime": "2026-12-03T05:03:59Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 88.18739626257768,
+        "blockTime": "2026-12-03T05:03:57Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 7.916307606552598,
+        "blockTime": "2026-12-03T05:03:57Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 71.97668587396839,
+        "blockTime": "2026-12-03T05:03:55Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 58.12228569339894,
+        "blockTime": "2026-12-03T05:03:54Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 1.7469028597196465,
+        "blockTime": "2026-12-03T05:03:54Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 63.86951886504413,
+        "blockTime": "2026-12-03T05:03:53Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "PnLgG6aFD44ABbwHVwzezd533zb3gbTTU86EELNua2Q",
+        "kind": "sell",
+        "volumeUsd": 0.07344039193242867,
+        "blockTime": "2026-12-03T05:03:53Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MoSteYX9cA88KzDukgxVTcbXcP18bMh6JzVsx3qXr6m",
+        "kind": "sell",
+        "volumeUsd": 1.693328238230906,
+        "blockTime": "2026-12-03T05:03:53Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "GGEZ2xUH1LYH4WUgXNWoxTeUdeJt7iPRB5hdj9t4aDAY",
+        "kind": "sell",
+        "volumeUsd": 0.14180836887787135,
+        "blockTime": "2026-12-03T05:03:53Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 7.875847294632698,
+        "blockTime": "2026-12-03T05:03:53Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 195.35974238013296,
+        "blockTime": "2026-12-03T05:03:40Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 52.331592850317705,
+        "blockTime": "2026-12-03T05:03:34Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 50.70795695576576,
+        "blockTime": "2026-12-03T05:03:34Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 85.60054305111673,
+        "blockTime": "2026-12-03T05:03:32Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 55.574728856036415,
+        "blockTime": "2026-12-03T05:02:35Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "5aA8JB91T7tDWwsyaqqnJrx4jwLc7wdtHyarETgfwDvV",
+        "kind": "buy",
+        "volumeUsd": 16.44023523562748,
+        "blockTime": "2026-12-03T05:02:35Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 52.878965959637114,
+        "blockTime": "2026-12-03T05:02:27Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 47.49461444443595,
+        "blockTime": "2026-12-03T05:02:26Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 167.2197603423389,
+        "blockTime": "2026-12-03T05:02:20Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+        "kind": "sell",
+        "volumeUsd": 20.01449133684759,
+        "blockTime": "2026-12-03T05:02:19Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
+        "kind": "sell",
+        "volumeUsd": 0.8333522568476118,
+        "blockTime": "2026-12-03T05:02:13Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "6Z91Dgiz9E44bMW11rQuMBjt1NwwPoQGXFNZieGfVtAb",
+        "kind": "sell",
+        "volumeUsd": 0.1585663903610469,
+        "blockTime": "2026-12-03T05:02:07Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 50.30197540824008,
+        "blockTime": "2026-12-03T05:01:51Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 7.898973191815001,
+        "blockTime": "2026-12-03T05:01:51Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "A5vwMZVPTEJ31HHpWRAhKAxyoM2SQqbzAnYHbfsbCm7x",
+        "kind": "sell",
+        "volumeUsd": 0.8732033893328305,
+        "blockTime": "2026-12-03T05:01:51Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 7.89729384374572,
+        "blockTime": "2026-12-03T05:01:48Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
+        "kind": "buy",
+        "volumeUsd": 1.0067716384095138,
+        "blockTime": "2026-12-03T05:01:48Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "objU12a99hKf4hXkkG8PfNXoSVLrcVcFvtEFEtgYKUF",
+        "kind": "sell",
+        "volumeUsd": 0.1390316275551152,
+        "blockTime": "2026-12-03T05:01:12Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 50.55320993319793,
+        "blockTime": "2026-12-03T05:01:04Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "FkaLnX17cXZGyeu3kZGdHCNdFMJJzBrPPYVvd18B3MZp",
+        "kind": "buy",
+        "volumeUsd": 108.02761174039544,
+        "blockTime": "2026-12-03T05:00:15Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 55.23263058205454,
+        "blockTime": "2026-12-03T05:00:15Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+        "kind": "sell",
+        "volumeUsd": 174.53962549370456,
+        "blockTime": "2026-12-03T05:00:15Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "6ix7Fs6TRSFe3yLwJzDJsx2yX141wwsq9BbEWSgZ3iD9",
+        "kind": "sell",
+        "volumeUsd": 9.90060435482576,
+        "blockTime": "2026-12-03T05:00:14Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "GGEZ2xUH1LYH4WUgXNWoxTeUdeJt7iPRB5hdj9t4aDAY",
+        "kind": "sell",
+        "volumeUsd": 0.19096763182083604,
+        "blockTime": "2026-12-03T04:59:53Z",
+        "anomalous": false
+      },
+      {
+        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+        "wallet": "4ePQH6SgrvgQroLnw1c6AJVY2Y2xLi1AWMyZEAX8HG1q",
+        "kind": "buy",
+        "volumeUsd": 210.96776586207525,
+        "blockTime": "2026-12-03T04:59:52Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "Dy5xVijDkSL2wTabqkaWysvwmBsmqUnK8pENF8mNGjxQ",
+        "kind": "sell",
+        "volumeUsd": 23.938903776383995,
+        "blockTime": "2026-12-03T04:59:42Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
+        "kind": "buy",
+        "volumeUsd": 120.33018435137937,
+        "blockTime": "2026-12-03T04:58:22Z",
+        "anomalous": false
+      },
+      {
+        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
+        "kind": "sell",
+        "volumeUsd": 93.55481253851163,
+        "blockTime": "2026-12-03T04:58:22Z",
+        "anomalous": false
+      },
       {
         "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
         "wallet": "6YQUVcbmicZzHzdYiW6FXfpELghGZip4nKqVMw5kFgSu",
@@ -1557,86 +3023,6 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GGEZ2xUH1LYH4WUgXNWoxTeUdeJt7iPRB5hdj9t4aDAY",
-        "kind": "sell",
-        "volumeUsd": 0.1986820277326065,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "Bq1pvmrs49ks4DTy7ts5HDGoALaGhC81upSyZ9YttMLu",
-        "kind": "sell",
-        "volumeUsd": 0.2538138174215049,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MoSteYX9cA88KzDukgxVTcbXcP18bMh6JzVsx3qXr6m",
-        "kind": "sell",
-        "volumeUsd": 1.8737761631945444,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MoSteYX9cA88KzDukgxVTcbXcP18bMh6JzVsx3qXr6m",
-        "kind": "sell",
-        "volumeUsd": 0.27518835270303255,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "Bq1pvmrs49ks4DTy7ts5HDGoALaGhC81upSyZ9YttMLu",
-        "kind": "sell",
-        "volumeUsd": 0.4594768694848303,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "kassMNS15tTRwejZBkrtECwEk7ZYDeC5gMHMRGhBS1M",
-        "kind": "sell",
-        "volumeUsd": 3.1649386053088184,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
-        "kind": "sell",
-        "volumeUsd": 0.7975734182945028,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 66.57122351457828,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "8L2y55D11k63CAftvW7uMM2mBhtMxLoLnivG9uY2bt8j",
-        "kind": "sell",
-        "volumeUsd": 6.909367925971453,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
-        "kind": "buy",
-        "volumeUsd": 25.015491351464647,
-        "blockTime": "2026-12-03T04:29:24Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
         "kind": "buy",
@@ -1653,155 +3039,11 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 27.717210774103897,
-        "blockTime": "2026-12-03T04:29:01Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.10443661101366702,
-        "blockTime": "2026-12-03T04:28:52Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9CYfzCombVZUuXKKWEQtjFcZqSoKsaVny15mTHWidFtn",
-        "kind": "sell",
-        "volumeUsd": 0.10772612717352867,
-        "blockTime": "2026-12-03T04:28:47Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 50.08148895862726,
-        "blockTime": "2026-12-03T04:28:45Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
-        "kind": "buy",
-        "volumeUsd": 6.917386517090729,
-        "blockTime": "2026-12-03T04:28:44Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "DJHLaDJpDo3PVCx6yV5TUbuemtxpenJn5YivRt1fZjwp",
-        "kind": "buy",
-        "volumeUsd": 43.01983124575706,
-        "blockTime": "2026-12-03T04:28:22Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
-        "kind": "buy",
-        "volumeUsd": 7.101691604239718,
-        "blockTime": "2026-12-03T04:27:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.1389508378846062,
-        "blockTime": "2026-12-03T04:27:02Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "sell",
-        "volumeUsd": 60.44747000751124,
-        "blockTime": "2026-12-03T04:26:33Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "4PXJKa1B2NXZZRLjvFa64nsxqtzVhzuU6fFLfGVvAcaE",
-        "kind": "buy",
-        "volumeUsd": 0.05395287346925093,
-        "blockTime": "2026-12-03T04:26:21Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 7.894260633082056,
-        "blockTime": "2026-12-03T04:26:15Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 1.365435973701656,
-        "blockTime": "2026-12-03T04:26:11Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
-        "kind": "sell",
-        "volumeUsd": 7.126159298670029,
-        "blockTime": "2026-12-03T04:26:04Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 7.897436138032279,
-        "blockTime": "2026-12-03T04:25:49Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 7.849063543281277,
-        "blockTime": "2026-12-03T04:25:39Z",
-        "anomalous": false
-      },
-      {
         "pool": "6YxMPqMWHVq6NNdfH2cgJFWjK6fwa5KUbixgszauenbP",
         "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
         "kind": "buy",
         "volumeUsd": 36.00458099412066,
         "blockTime": "2026-12-03T04:25:34Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "4GE5AQFL2AuFyFQ9wPSovxHcUtXe6MBQJ777qb5U3aka",
-        "kind": "sell",
-        "volumeUsd": 8.583395696775279,
-        "blockTime": "2026-12-03T04:25:10Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.0793639590001568,
-        "blockTime": "2026-12-03T04:25:09Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "G8FKPd6B2XMQPKmF2t7hQdrj8R3DbcFZmuDf4PFqTo29",
-        "kind": "sell",
-        "volumeUsd": 13.36855471450762,
-        "blockTime": "2026-12-03T04:24:56Z",
         "anomalous": false
       },
       {
@@ -1821,515 +3063,11 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "Bk3SCEPuvqmhJNkaq686Cn4LPuCNkrPbRvNMVo9urPqb",
-        "kind": "buy",
-        "volumeUsd": 0.9942559333777684,
-        "blockTime": "2026-12-03T04:24:12Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6Z91Dgiz9E44bMW11rQuMBjt1NwwPoQGXFNZieGfVtAb",
-        "kind": "sell",
-        "volumeUsd": 1.0594103083890853,
-        "blockTime": "2026-12-03T04:23:59Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.5482988035789844,
-        "blockTime": "2026-12-03T04:23:50Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "B8WZ2UA4D3V5MS7etF5fENVrKfiVuazhjRRanp2ta9wH",
-        "kind": "sell",
-        "volumeUsd": 0.012730139068407335,
-        "blockTime": "2026-12-03T04:23:31Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "52Arz5vJ21EQe6QYokuPNBvr3beMgDuPBS3wVWQz32RK",
-        "kind": "sell",
-        "volumeUsd": 0.44447541863188555,
-        "blockTime": "2026-12-03T04:23:28Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 1.1311230311165104,
-        "blockTime": "2026-12-03T04:23:25Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "EaJFASLX7eTKCJeRU4anGxW1MukMEQtnvTMQuLMzpv3d",
         "kind": "buy",
         "volumeUsd": 14.161466969477896,
         "blockTime": "2026-12-03T04:23:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "EaJFASLX7eTKCJeRU4anGxW1MukMEQtnvTMQuLMzpv3d",
-        "kind": "buy",
-        "volumeUsd": 10.186318338987427,
-        "blockTime": "2026-12-03T04:23:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 15.915594927520534,
-        "blockTime": "2026-12-03T04:23:14Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 0.36034247689938853,
-        "blockTime": "2026-12-03T04:23:11Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 0.9238827628620264,
-        "blockTime": "2026-12-03T04:23:09Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLCjfbidF67bZVky3nUAugWDb7JEcwiyunHCMvDbvz",
-        "kind": "sell",
-        "volumeUsd": 0.8921118191808838,
-        "blockTime": "2026-12-03T04:22:59Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9CYfzCombVZUuXKKWEQtjFcZqSoKsaVny15mTHWidFtn",
-        "kind": "sell",
-        "volumeUsd": 0.15699636417221102,
-        "blockTime": "2026-12-03T04:22:52Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 50.25285938698825,
-        "blockTime": "2026-12-03T04:22:42Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HiMomvku1FajUW4mc33wudNg6vjaSVEwZhcv7DXGJmjH",
-        "kind": "sell",
-        "volumeUsd": 0.361326903086306,
-        "blockTime": "2026-12-03T04:22:31Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6jKU19a8ymdx5ivj7Hxr93UvUhHJZnh9FxNpxCsn4S5n",
-        "kind": "buy",
-        "volumeUsd": 0.0041657559490398234,
-        "blockTime": "2026-12-03T04:22:23Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 50.34319419651426,
-        "blockTime": "2026-12-03T04:22:14Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GkwNui1s2i7AcPpfMuo54XaqAvDu7ugYWxNNYUazWShP",
-        "kind": "sell",
-        "volumeUsd": 28.92321430661542,
-        "blockTime": "2026-12-03T04:22:12Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "FPEjYcfFXqmWcqmH72fQKbpUo6Z6xZYnzcdA329KAUe7",
-        "kind": "sell",
-        "volumeUsd": 10.713146001402118,
-        "blockTime": "2026-12-03T04:21:48Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.28266033766424814,
-        "blockTime": "2026-12-03T04:21:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "95gwZyQyxXtwMjMZ4xRkyDN1gncV79VbJigN6sGVGSgB",
-        "kind": "sell",
-        "volumeUsd": 0.06515186561541247,
-        "blockTime": "2026-12-03T04:21:07Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
-        "kind": "sell",
-        "volumeUsd": 0.1466831896899245,
-        "blockTime": "2026-12-03T04:20:57Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "5Qg91aAD6f5Gb9qS9XQSDHrnxC31BNnvB3fqHtk3P3qU",
-        "kind": "sell",
-        "volumeUsd": 0.05689970352913001,
-        "blockTime": "2026-12-03T04:20:56Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 29.34899938179711,
-        "blockTime": "2026-12-03T04:20:19Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "objU12a99hKf4hXkkG8PfNXoSVLrcVcFvtEFEtgYKUF",
-        "kind": "sell",
-        "volumeUsd": 0.44654864126068317,
-        "blockTime": "2026-12-03T04:20:12Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 50.22321495685224,
-        "blockTime": "2026-12-03T04:19:35Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 6.289141032125318,
-        "blockTime": "2026-12-03T04:18:57Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "sell",
-        "volumeUsd": 55.336699904559225,
-        "blockTime": "2026-12-03T04:18:50Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
-        "kind": "sell",
-        "volumeUsd": 24.93473839346334,
-        "blockTime": "2026-12-03T04:18:50Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 1.4519506680346137,
-        "blockTime": "2026-12-03T04:18:46Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 16.623700443980926,
-        "blockTime": "2026-12-03T04:18:46Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 6.095549254533414,
-        "blockTime": "2026-12-03T04:18:28Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "AqE8Dbpy7Gcej6dWmKDZsSR9XpUcwJMJRY6noy7rYbUn",
-        "kind": "sell",
-        "volumeUsd": 0.06475186452822938,
-        "blockTime": "2026-12-03T04:18:03Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.5036845328872372,
-        "blockTime": "2026-12-03T04:17:39Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "PnLgG6aFD44ABbwHVwzezd533zb3gbTTU86EELNua2Q",
-        "kind": "sell",
-        "volumeUsd": 0.17730746041933657,
-        "blockTime": "2026-12-03T04:17:28Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 51.28051675134706,
-        "blockTime": "2026-12-03T04:17:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "93uXqRMeszPUf1TVDNHDbmYCe4w38JMqRbPPZS23uvxx",
-        "kind": "buy",
-        "volumeUsd": 0.17856132690266316,
-        "blockTime": "2026-12-03T04:16:54Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 26.951993279420222,
-        "blockTime": "2026-12-03T04:16:23Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.6690248627666671,
-        "blockTime": "2026-12-03T04:15:47Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
-        "kind": "buy",
-        "volumeUsd": 25.061466495409814,
-        "blockTime": "2026-12-03T04:15:08Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "DJHLaDJpDo3PVCx6yV5TUbuemtxpenJn5YivRt1fZjwp",
-        "kind": "buy",
-        "volumeUsd": 43.128126761873254,
-        "blockTime": "2026-12-03T04:15:08Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "DJHLaDJpDo3PVCx6yV5TUbuemtxpenJn5YivRt1fZjwp",
-        "kind": "sell",
-        "volumeUsd": 42.86676627168329,
-        "blockTime": "2026-12-03T04:14:37Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 26.15290441702146,
-        "blockTime": "2026-12-03T04:14:34Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
-        "kind": "sell",
-        "volumeUsd": 7.138955376225895,
-        "blockTime": "2026-12-03T04:14:34Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BZLsCX9UfTuJq5APgDWD9im6hDCfu9hkcuWN1jvg9SWy",
-        "kind": "sell",
-        "volumeUsd": 0.23103378966959429,
-        "blockTime": "2026-12-03T04:14:16Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 6.971258832318034,
-        "blockTime": "2026-12-03T04:14:08Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.8920131891660601,
-        "blockTime": "2026-12-03T04:13:53Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 12.631621207307179,
-        "blockTime": "2026-12-03T04:13:12Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "sell",
-        "volumeUsd": 57.5505476291366,
-        "blockTime": "2026-12-03T04:13:11Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
-        "kind": "sell",
-        "volumeUsd": 24.895703461043244,
-        "blockTime": "2026-12-03T04:13:11Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "sell",
-        "volumeUsd": 1.1876460734464,
-        "blockTime": "2026-12-03T04:12:00Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 1.1919172965309002,
-        "blockTime": "2026-12-03T04:11:56Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "FYJhrFW4mBnMk8BcrpsR8sgXhDcFV2wtWoyENcZBjVq8",
-        "kind": "sell",
-        "volumeUsd": 7.123243863090021,
-        "blockTime": "2026-12-03T04:11:20Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "5ZQwAVN8c8iXXkgnPPgjL8iKq8xym12Y4kB5GGeRfQJN",
-        "kind": "sell",
-        "volumeUsd": 0.09953049532757055,
-        "blockTime": "2026-12-03T04:10:31Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "ZrUurLVL4nNy966vo6Ugs4bCrqkyHQuKhjsVF9HqMBc",
-        "kind": "sell",
-        "volumeUsd": 0.10870107676524131,
-        "blockTime": "2026-12-03T04:10:31Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GMCVoxFM6ctmdeT9eU4qTTh3B9NA4wwdexLoufACQCHv",
-        "kind": "sell",
-        "volumeUsd": 0.09967253870306214,
-        "blockTime": "2026-12-03T04:10:25Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
-        "kind": "sell",
-        "volumeUsd": 0.16187108368225941,
-        "blockTime": "2026-12-03T04:10:14Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 1.5972652409334689,
-        "blockTime": "2026-12-03T04:10:02Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GgGap6tiUKhD8XeUZaHpVB3rerb3zKWNouWQJHozDujt",
-        "kind": "sell",
-        "volumeUsd": 0.024957070564530576,
-        "blockTime": "2026-12-03T04:09:57Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLCjfbidF67bZVky3nUAugWDb7JEcwiyunHCMvDbvz",
-        "kind": "sell",
-        "volumeUsd": 0.09375569294455997,
-        "blockTime": "2026-12-03T04:09:55Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
-        "kind": "sell",
-        "volumeUsd": 0.9389710129329693,
-        "blockTime": "2026-12-03T04:09:33Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
-        "kind": "sell",
-        "volumeUsd": 0.5032561776714919,
-        "blockTime": "2026-12-03T04:09:33Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
-        "kind": "sell",
-        "volumeUsd": 0.9681533380434721,
-        "blockTime": "2026-12-03T04:09:33Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
-        "kind": "sell",
-        "volumeUsd": 0.3179984967138143,
-        "blockTime": "2026-12-03T04:09:33Z",
         "anomalous": false
       },
       {
@@ -2349,86 +3087,6 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 50.54733511830755,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "4h4ZbAPF62fJ4CWJhg1AsrKtTz6zbKeHWhqP9TtggBou",
-        "kind": "sell",
-        "volumeUsd": 5.289701583687458,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BiHtkcqDoByz6EkCLRuPKF8bbSCdDhgFkWU4RYGAy5FT",
-        "kind": "sell",
-        "volumeUsd": 0.714426874286393,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HiMomvku1FajUW4mc33wudNg6vjaSVEwZhcv7DXGJmjH",
-        "kind": "sell",
-        "volumeUsd": 1.8057012429358328,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLCjfbidF67bZVky3nUAugWDb7JEcwiyunHCMvDbvz",
-        "kind": "sell",
-        "volumeUsd": 1.1168085284049498,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "A5vwMZVPTEJ31HHpWRAhKAxyoM2SQqbzAnYHbfsbCm7x",
-        "kind": "sell",
-        "volumeUsd": 3.6320555569778703,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
-        "kind": "buy",
-        "volumeUsd": 25.07761648196984,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
-        "kind": "sell",
-        "volumeUsd": 0.6573380434405071,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "4h4ZbAPF62fJ4CWJhg1AsrKtTz6zbKeHWhqP9TtggBou",
-        "kind": "sell",
-        "volumeUsd": 6.381799899686064,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLCjfbidF67bZVky3nUAugWDb7JEcwiyunHCMvDbvz",
-        "kind": "sell",
-        "volumeUsd": 0.5713057779707496,
-        "blockTime": "2026-12-03T04:09:32Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
         "kind": "buy",
@@ -2437,131 +3095,11 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 3.6981909642801307,
-        "blockTime": "2026-12-03T04:09:31Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "2t9HHRxDadKyYcvfLDemYgy1ikw53RhjN9bMEHQ9YjU3",
-        "kind": "sell",
-        "volumeUsd": 0.00021611057489594272,
-        "blockTime": "2026-12-03T04:09:23Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "5GokHAnamajJJPPexubF9W9EFPFA2JCcU9MAkiVxWXek",
-        "kind": "sell",
-        "volumeUsd": 0.7102371421615122,
-        "blockTime": "2026-12-03T04:09:23Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "objU12a99hKf4hXkkG8PfNXoSVLrcVcFvtEFEtgYKUF",
-        "kind": "sell",
-        "volumeUsd": 0.3640650211354992,
-        "blockTime": "2026-12-03T04:09:17Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MoSteYX9cA88KzDukgxVTcbXcP18bMh6JzVsx3qXr6m",
-        "kind": "sell",
-        "volumeUsd": 0.032275345396598,
-        "blockTime": "2026-12-03T04:09:17Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
         "kind": "buy",
         "volumeUsd": 314.98492464679657,
         "blockTime": "2026-12-03T04:09:16Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 68.28374361110716,
-        "blockTime": "2026-12-03T04:09:09Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "H96TpmcNvZfsFz3f3YtDY9QEpchy2v5TJJCf24MkFn7p",
-        "kind": "sell",
-        "volumeUsd": 58.41060030375261,
-        "blockTime": "2026-12-03T04:09:09Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 1.1799074161590217,
-        "blockTime": "2026-12-03T04:09:05Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GMCVoxFM6ctmdeT9eU4qTTh3B9NA4wwdexLoufACQCHv",
-        "kind": "sell",
-        "volumeUsd": 0.09922441376648913,
-        "blockTime": "2026-12-03T04:09:02Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.036580748377942625,
-        "blockTime": "2026-12-03T04:08:59Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 5.970891874300278,
-        "blockTime": "2026-12-03T04:08:58Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "52Arz5vJ21EQe6QYokuPNBvr3beMgDuPBS3wVWQz32RK",
-        "kind": "sell",
-        "volumeUsd": 0.09014943929420138,
-        "blockTime": "2026-12-03T04:08:46Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "PnLgG6aFD44ABbwHVwzezd533zb3gbTTU86EELNua2Q",
-        "kind": "sell",
-        "volumeUsd": 0.31366548774651143,
-        "blockTime": "2026-12-03T04:08:46Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
-        "kind": "sell",
-        "volumeUsd": 1.7291216435566006,
-        "blockTime": "2026-12-03T04:08:35Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
-        "kind": "sell",
-        "volumeUsd": 1.426467820765156,
-        "blockTime": "2026-12-03T04:08:33Z",
         "anomalous": false
       },
       {
@@ -2605,150 +3143,6 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MoSteYX9cA88KzDukgxVTcbXcP18bMh6JzVsx3qXr6m",
-        "kind": "sell",
-        "volumeUsd": 1.4132066928000218,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "A5vwMZVPTEJ31HHpWRAhKAxyoM2SQqbzAnYHbfsbCm7x",
-        "kind": "sell",
-        "volumeUsd": 1.3730534029393189,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
-        "kind": "sell",
-        "volumeUsd": 0.463229153823296,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "CrZD39mqZfxBRTJX716fcpnjHoCF2XdUrcZ4FUkPYRcr",
-        "kind": "sell",
-        "volumeUsd": 0.8158436662277013,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GoGoGo6N99mpyB7rfzhw2R4fXmaFctURXHaHMoGCyoLD",
-        "kind": "sell",
-        "volumeUsd": 1.553475933610113,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9nXDunV8eNvYSVys7JSBkm2hz9Q79Q3EYeko19srVeMC",
-        "kind": "buy",
-        "volumeUsd": 25.038362219154582,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "DJHLaDJpDo3PVCx6yV5TUbuemtxpenJn5YivRt1fZjwp",
-        "kind": "buy",
-        "volumeUsd": 42.988430674391715,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLCjfbidF67bZVky3nUAugWDb7JEcwiyunHCMvDbvz",
-        "kind": "sell",
-        "volumeUsd": 3.2723746003816494,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLCjfbidF67bZVky3nUAugWDb7JEcwiyunHCMvDbvz",
-        "kind": "sell",
-        "volumeUsd": 4.59685041156074,
-        "blockTime": "2026-12-03T04:08:32Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51",
-        "kind": "sell",
-        "volumeUsd": 0.7549360597624807,
-        "blockTime": "2026-12-03T04:08:24Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GMCVoxFM6ctmdeT9eU4qTTh3B9NA4wwdexLoufACQCHv",
-        "kind": "sell",
-        "volumeUsd": 0.09951250664870508,
-        "blockTime": "2026-12-03T04:08:20Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 2.1203989679329633,
-        "blockTime": "2026-12-03T04:08:12Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "99rh9QXcdxcvF77mw9wpLAVXx72WC3K5PGCz9DJFAJht",
-        "kind": "sell",
-        "volumeUsd": 3.8814816241314474,
-        "blockTime": "2026-12-03T04:08:00Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9CYfzCombVZUuXKKWEQtjFcZqSoKsaVny15mTHWidFtn",
-        "kind": "sell",
-        "volumeUsd": 0.08347280196128744,
-        "blockTime": "2026-12-03T04:07:58Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "PnLgG6aFD44ABbwHVwzezd533zb3gbTTU86EELNua2Q",
-        "kind": "sell",
-        "volumeUsd": 0.33449830195995345,
-        "blockTime": "2026-12-03T04:07:48Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "PnLgG6aFD44ABbwHVwzezd533zb3gbTTU86EELNua2Q",
-        "kind": "sell",
-        "volumeUsd": 0.14618787463066785,
-        "blockTime": "2026-12-03T04:07:48Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "52Arz5vJ21EQe6QYokuPNBvr3beMgDuPBS3wVWQz32RK",
-        "kind": "sell",
-        "volumeUsd": 0.172744462001252,
-        "blockTime": "2026-12-03T04:07:44Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "objU12a99hKf4hXkkG8PfNXoSVLrcVcFvtEFEtgYKUF",
-        "kind": "sell",
-        "volumeUsd": 0.16182534049123182,
-        "blockTime": "2026-12-03T04:07:44Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
         "kind": "buy",
@@ -2765,179 +3159,11 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
-        "kind": "sell",
-        "volumeUsd": 0.9575754781369218,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GgGap6tiUKhD8XeUZaHpVB3rerb3zKWNouWQJHozDujt",
-        "kind": "sell",
-        "volumeUsd": 1.0071663221532694,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
-        "kind": "sell",
-        "volumeUsd": 1.8385277374275795,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "78Bo7xxGWBEvqbh3VMKvkFG4Z63cXKSJ2LCEXAanhN7a",
-        "kind": "sell",
-        "volumeUsd": 0.24777589057312033,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 5.67100264916333,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "A5vwMZVPTEJ31HHpWRAhKAxyoM2SQqbzAnYHbfsbCm7x",
-        "kind": "sell",
-        "volumeUsd": 0.2767686792942869,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
-        "kind": "sell",
-        "volumeUsd": 0.661438747119066,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "CrZD39mqZfxBRTJX716fcpnjHoCF2XdUrcZ4FUkPYRcr",
-        "kind": "sell",
-        "volumeUsd": 2.2872109058423598,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
-        "kind": "sell",
-        "volumeUsd": 1.0353767115207373,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 32.72949805171458,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n",
-        "kind": "sell",
-        "volumeUsd": 2.3461464582509226,
-        "blockTime": "2026-12-03T04:07:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "CHWBHpm6nMVuou1gy5Szn2a9m9EKjuGisuHUdvpFUebW",
-        "kind": "sell",
-        "volumeUsd": 0.7157713471311001,
-        "blockTime": "2026-12-03T04:07:39Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
         "kind": "buy",
         "volumeUsd": 276.4307601872973,
         "blockTime": "2026-12-03T04:07:38Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 19.002245342619315,
-        "blockTime": "2026-12-03T04:07:38Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "4PFVxFQ6Aesb95hLdUCCSKbRecEuhAaMSPLxiVswQenJ",
-        "kind": "sell",
-        "volumeUsd": 1.0051453730853728,
-        "blockTime": "2026-12-03T04:07:37Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "J4QqcKmXpUTqRzKo4xogPyff2xCDRECb491T8nSghAju",
-        "kind": "sell",
-        "volumeUsd": 1.0714542524452484,
-        "blockTime": "2026-12-03T04:07:37Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "52Arz5vJ21EQe6QYokuPNBvr3beMgDuPBS3wVWQz32RK",
-        "kind": "sell",
-        "volumeUsd": 0.23700490220124798,
-        "blockTime": "2026-12-03T04:07:37Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL",
-        "kind": "sell",
-        "volumeUsd": 1.0456565103475106,
-        "blockTime": "2026-12-03T04:07:36Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "GgGap6tiUKhD8XeUZaHpVB3rerb3zKWNouWQJHozDujt",
-        "kind": "sell",
-        "volumeUsd": 0.3145017504733113,
-        "blockTime": "2026-12-03T04:07:35Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 2.2374228595858536,
-        "blockTime": "2026-12-03T04:07:35Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "2EZJgRLGuwYXhuxTisQfk45J8Ae7hz7Bpx6Drgro7JMA",
-        "kind": "sell",
-        "volumeUsd": 0.2817612623197338,
-        "blockTime": "2026-12-03T04:07:33Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "EVjoL7P4diH5H6PQ2x81ZLDyf8VutZowgErpsmp1CSSX",
-        "kind": "sell",
-        "volumeUsd": 0.28865593052783767,
-        "blockTime": "2026-12-03T04:07:26Z",
         "anomalous": false
       },
       {
@@ -2957,46 +3183,6 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 57.53287595985868,
-        "blockTime": "2026-12-03T04:07:19Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "Jd97uyw9wb6PxV2jawAjS7aU6XUMHbcfn4En8xRP7Mg",
-        "kind": "sell",
-        "volumeUsd": 2.68354109203688,
-        "blockTime": "2026-12-03T04:07:19Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
-        "kind": "sell",
-        "volumeUsd": 0.582813947038837,
-        "blockTime": "2026-12-03T04:07:10Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 0.09741298674809089,
-        "blockTime": "2026-12-03T04:07:07Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk",
-        "kind": "sell",
-        "volumeUsd": 0.6845537632716473,
-        "blockTime": "2026-12-03T04:07:06Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
         "kind": "buy",
@@ -3013,22 +3199,6 @@
         "anomalous": false
       },
       {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "9CYfzCombVZUuXKKWEQtjFcZqSoKsaVny15mTHWidFtn",
-        "kind": "sell",
-        "volumeUsd": 0.2924656801758444,
-        "blockTime": "2026-12-03T04:06:49Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "3BFxegqXtVnJAJq3GRh3EJZvFyjzpnZLQmBH8vsuijjY",
-        "kind": "sell",
-        "volumeUsd": 2.8234225647630478,
-        "blockTime": "2026-12-03T04:06:28Z",
-        "anomalous": false
-      },
-      {
         "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
         "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
         "kind": "buy",
@@ -3041,14 +3211,6 @@
         "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
         "kind": "buy",
         "volumeUsd": 58.25014080755839,
-        "blockTime": "2026-12-03T04:06:18Z",
-        "anomalous": false
-      },
-      {
-        "pool": "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
-        "wallet": "HYe4vSaEGqQKnDrxWDrk3o5H2gznv7qtij5G6NNG8WHd",
-        "kind": "buy",
-        "volumeUsd": 0.6022896175631415,
         "blockTime": "2026-12-03T04:06:18Z",
         "anomalous": false
       },
@@ -4917,166 +5079,6 @@
         "anomalous": false
       },
       {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 52.30024611982895,
-        "blockTime": "2026-12-02T23:28:14Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 125.18261602142346,
-        "blockTime": "2026-12-02T23:28:14Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 136.37689791098902,
-        "blockTime": "2026-12-02T23:28:13Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 47.4795980302979,
-        "blockTime": "2026-12-02T23:28:13Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 47.46941553818894,
-        "blockTime": "2026-12-02T23:27:55Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 55.559596916446566,
-        "blockTime": "2026-12-02T23:27:18Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 69.00472691033724,
-        "blockTime": "2026-12-02T23:27:17Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 85.92438998665688,
-        "blockTime": "2026-12-02T23:27:17Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 253.89892049854964,
-        "blockTime": "2026-12-02T23:27:03Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 197.9765231873785,
-        "blockTime": "2026-12-02T23:27:01Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 50.1555496209329,
-        "blockTime": "2026-12-02T23:26:48Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 60.90597755918053,
-        "blockTime": "2026-12-02T23:26:47Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 58.21473417653512,
-        "blockTime": "2026-12-02T23:26:43Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 83.075980762667,
-        "blockTime": "2026-12-02T23:26:37Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 295.99316945490517,
-        "blockTime": "2026-12-02T23:25:14Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 57.849364485213265,
-        "blockTime": "2026-12-02T23:25:14Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 66.24842012824672,
-        "blockTime": "2026-12-02T23:25:13Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "buy",
-        "volumeUsd": 79.68830775396269,
-        "blockTime": "2026-12-02T23:25:12Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "sell",
-        "volumeUsd": 373.2881110415654,
-        "blockTime": "2026-12-02T23:22:10Z",
-        "anomalous": false
-      },
-      {
-        "pool": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
-        "wallet": "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa",
-        "kind": "sell",
-        "volumeUsd": 49.4984393461584,
-        "blockTime": "2026-12-02T23:21:03Z",
-        "anomalous": false
-      },
-      {
         "pool": "6YxMPqMWHVq6NNdfH2cgJFWjK6fwa5KUbixgszauenbP",
         "wallet": "7VCmStUsW2S8tsk9ymTjX1dJg7scoEJNhnFgC9cCqF2d",
         "kind": "buy",
@@ -5740,7 +5742,7 @@
       },
       {
         "address": "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1",
-        "pct": 1.4307,
+        "pct": 1.4302,
         "isPool": true
       },
       {
@@ -5903,54 +5905,52 @@
       {
         "multiplier": 0.5,
         "inUsd": 250,
-        "outUsd": 249.05,
-        "lossPct": 0.37999999999999545,
+        "outUsd": 248.989869,
+        "lossPct": 0.4040524000000005,
         "buyRoute": [
           "Phoenix",
           "Raydium"
         ],
         "sellRoute": [
           "Whirlpool",
-          "Phoenix"
+          "BisonFi"
         ],
-        "quotedAt": "2026-12-03T04:58:15.892Z"
+        "quotedAt": "2026-12-03T05:22:07.317Z"
       },
       {
         "multiplier": 1,
         "inUsd": 500,
-        "outUsd": 497.2251,
-        "lossPct": 0.5549800000000005,
+        "outUsd": 497.169362,
+        "lossPct": 0.5661276000000043,
         "buyRoute": [
-          "BisonFi",
+          "Hadron",
           "Raydium"
         ],
         "sellRoute": [
           "Raydium",
-          "Meteora DLMM",
-          "Scorch"
+          "BisonFi"
         ],
-        "quotedAt": "2026-12-03T04:58:15.894Z"
+        "quotedAt": "2026-12-03T05:22:07.319Z"
       },
       {
         "multiplier": 3,
         "inUsd": 1500,
-        "outUsd": 1490.916809,
-        "lossPct": 0.6055460666666629,
+        "outUsd": 1490.750576,
+        "lossPct": 0.6166282666666727,
         "buyRoute": [
-          "BisonFi",
-          "Hadron",
           "Phoenix",
+          "Phoenix",
+          "BisonFi",
           "Whirlpool",
           "Raydium"
         ],
         "sellRoute": [
           "Whirlpool",
           "Raydium",
-          "Phoenix",
-          "Phoenix",
-          "BisonFi"
+          "BisonFi",
+          "Phoenix"
         ],
-        "quotedAt": "2026-12-03T04:58:15.895Z"
+        "quotedAt": "2026-12-03T05:22:07.320Z"
       }
     ]
   }

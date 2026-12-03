@@ -1,8 +1,0 @@
-{
-  "method": "GET",
-  "url": "https://lite-api.jup.ag/swap/v1/quote?inputMint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=23512590000000&slippageBps=50&swapMode=ExactIn",
-  "body": "",
-  "status": 200,
-  "contentType": "application/json",
-  "responseBody": "{\"inputMint\":\"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\",\"inAmount\":\"23512590000000\",\"outputMint\":\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\",\"outAmount\":\"499703814\",\"otherAmountThreshold\":\"497205295\",\"swapMode\":\"ExactIn\",\"slippageBps\":50,\"platformFee\":null,\"priceImpactPct\":\"0.0039960105232010685940960721\",\"routePlan\":[{\"swapInfo\":{\"ammKey\":\"31p1hptjhFo6ZD8oBqkfutNXQKGGPyi7YcEAfsyKW777\",\"label\":\"Meteora DLMM\",\"inputMint\":\"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\",\"outputMint\":\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\",\"inAmount\":\"23512590000000\",\"outAmount\":\"499703814\",\"updateContextSlot\":\"476845172\"},\"percent\":100,\"bps\":null}],\"contextSlot\":476845188,\"timeTaken\":0.002552122,\"swapUsdValue\":\"499.411319850080950185864\",\"mostReliableAmmsQuoteReport\":{\"info\":{\"8B8KYcFPMjZyDtJ1BENsqhW3fEmMrB4ekoEQJiM6z3SC\":\"TesseraV has been paused...\",\"BZtgQEyS6eXUXicYPHecYQ7PybqodXQMvkjUbP4R8mUU\":\"499425939\"}},\"longtailMarketQuoteReport\":null,\"useIncurredSlippageForQuoting\":null,\"useRewards\":null,\"loadedLongtailToken\":false,\"instructionVersion\":null,\"transactionVersion\":0}"
-}

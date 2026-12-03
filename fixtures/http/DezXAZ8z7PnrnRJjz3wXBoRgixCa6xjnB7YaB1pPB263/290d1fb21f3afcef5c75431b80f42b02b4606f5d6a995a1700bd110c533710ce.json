@@ -4,5 +4,5 @@
   "body": "",
   "status": 404,
   "contentType": "application/json; charset=utf-8",
-  "responseBody": "{\"status\":{\"timestamp\":\"2026-12-03T04:58:11.581Z\",\"error_code\":404,\"error_message\":\"Not found\"}}"
+  "responseBody": "{\"status\":{\"timestamp\":\"2026-12-03T05:22:01.662Z\",\"error_code\":404,\"error_message\":\"Not found\"}}"
 }

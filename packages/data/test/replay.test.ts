@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fetchSnapshot as fetchReplay, fsStore } from "../src/node/fixtures.ts";
-import { fetchSnapshot } from "../src/snapshot.ts";
+import { fetchSnapshot, resetRwaCache } from "../src/snapshot.ts";
 import { fixtureFetch, ReplayMissError } from "../src/http.ts";
 import type { DataDeps } from "@checkify/core";
 
@@ -23,6 +23,7 @@ describe("replay normalization", () => {
   for (const mint of mints) {
     it(`reproduces the recorded snapshot for ${mint}`, async () => {
       const { sizeUsd, snapshot } = recorded(mint);
+      resetRwaCache();
       const s = await fetchReplay(mint, sizeUsd, base());
       expect({ ...s, fetchedAt: "", roundTrips: s.roundTrips?.map((r) => ({ ...r, quotedAt: "" })) }).toEqual({
         ...snapshot, fetchedAt: "", roundTrips: snapshot.roundTrips?.map((r: object) => ({ ...r, quotedAt: "" })),
@@ -50,6 +51,72 @@ describe("replay normalization", () => {
     const mint = mints.find((m) => m.startsWith("DezXAZ"))!;
     const s = await fetchReplay(mint, recorded(mint).sizeUsd, base());
     expect(s.topHolders!.every((h) => typeof h.isPool === "boolean")).toBe(true);
+  });
+});
+
+describe("rwa fields", () => {
+  const sizeOf = (m: string) => recorded(m).sizeUsd as number;
+  const spcx = mints.find((m) => m.startsWith("Xs3oZw"))!;
+  const bonk = mints.find((m) => m.startsWith("DezXAZ"))!;
+
+  it("fills coingeckoId and rwaAssetType for an xStock", async () => {
+    resetRwaCache();
+    const s = await fetchReplay(spcx, sizeOf(spcx), base());
+    expect(s.token?.coingeckoId).toBe("spacex-xstocks");
+    expect(s.token?.rwaAssetType).toBe("stock");
+  });
+
+  it("is null, never undefined, when unlisted", async () => {
+    resetRwaCache();
+    const s = await fetchReplay(bonk, sizeOf(bonk), base());
+    expect(s.token?.coingeckoId).toBe("bonk");
+    expect(s.token?.rwaAssetType).toBeNull();
+  });
+
+  it("fetches /rwas/list once and serves later checks from the 24h cache", async () => {
+    resetRwaCache();
+    let listCalls = 0;
+    const replay = fixtureFetch("replay", spcx, fsStore(fixtureDir), RPC, fetch);
+    const counting: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.includes("/rwas/list")) listCalls++;
+      return replay(input, init);
+    };
+    const deps: DataDeps = { ...base({ mode: "live" }), fetch: counting };
+    await fetchSnapshot(spcx, sizeOf(spcx), deps);
+    const second = await fetchSnapshot(spcx, sizeOf(spcx), deps);
+    expect(listCalls).toBe(1);
+    expect(second.token?.rwaAssetType).toBe("stock");
+  });
+
+  it("does not call /rwas/list without a coingeckoId", async () => {
+    resetRwaCache();
+    let listCalls = 0;
+    const deps: DataDeps = {
+      ...base({ mode: "live" }),
+      fetch: async (input) => {
+        if ((typeof input === "string" ? input : (input as Request).url).includes("/rwas/list")) listCalls++;
+        return new Response("{}", { status: 500 });
+      },
+    };
+    const s = await fetchSnapshot(spcx, 1, deps);
+    expect(listCalls).toBe(0);
+    expect(s.token).toBeNull();
+  });
+
+  it("a failed list call yields null and is retried next time", async () => {
+    resetRwaCache();
+    const replay = fixtureFetch("replay", spcx, fsStore(fixtureDir), RPC, fetch);
+    let fail = true;
+    const f: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (fail && url.includes("/rwas/list")) return new Response("{}", { status: 429 });
+      return replay(input, init);
+    };
+    const deps: DataDeps = { ...base({ mode: "live" }), fetch: f };
+    expect((await fetchSnapshot(spcx, sizeOf(spcx), deps)).token?.rwaAssetType).toBeNull();
+    fail = false;
+    expect((await fetchSnapshot(spcx, sizeOf(spcx), deps)).token?.rwaAssetType).toBe("stock");
   });
 });
 

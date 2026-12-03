@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "url": "https://lite-api.jup.ag/swap/v1/quote?inputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&outputMint=Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8&amount=250000000&slippageBps=50&swapMode=ExactIn",
+  "body": "",
+  "status": 200,
+  "contentType": "application/json",
+  "responseBody": "{\"inputMint\":\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\",\"inAmount\":\"250000000\",\"outputMint\":\"Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8\",\"outAmount\":\"177734040\",\"otherAmountThreshold\":\"176845370\",\"swapMode\":\"ExactIn\",\"slippageBps\":50,\"platformFee\":null,\"priceImpactPct\":\"0\",\"routePlan\":[{\"swapInfo\":{\"ammKey\":\"ASAxmEaTT1HFe3mVC3zbKDE4tuB28W7732XQrEMBM5W2\",\"label\":\"Whirlpool\",\"inputMint\":\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\",\"outputMint\":\"Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8\",\"inAmount\":\"250000000\",\"outAmount\":\"177734040\",\"updateContextSlot\":\"476851922\"},\"percent\":100,\"bps\":null}],\"contextSlot\":476851946,\"timeTaken\":0.001611293,\"swapUsdValue\":\"249.846967393007000\",\"mostReliableAmmsQuoteReport\":{\"info\":{\"BZtgQEyS6eXUXicYPHecYQ7PybqodXQMvkjUbP4R8mUU\":\"250235709\",\"AHNN6JmvaGG6XUoSg7sEr38gRYDB2jTbUvqXVuqaRHpq\":\"177166650\"}},\"longtailMarketQuoteReport\":null,\"useIncurredSlippageForQuoting\":null,\"useRewards\":null,\"loadedLongtailToken\":false,\"instructionVersion\":null,\"transactionVersion\":0,\"additionalIntermediateTokens\":[\"2WznTTxHejRYZWMfUBv349StrMiwaTZeaEPmtzXfLoat\",\"7djvpL9srT3pwb13HjXEpoVShhe5mD58imRisMKdUS5R\",\"4WPn1oGVE7rza6PjFJwYpEXZn6qtjwxEKkCV9EtAxhUU\"]}"
+}

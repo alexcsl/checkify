@@ -89,6 +89,27 @@ async function fetchProgramOwners(f: typeof fetch, rpcUrl: string, addresses: st
   return out;
 }
 
+const RWA_TTL_MS = 24 * 60 * 60 * 1000;
+let rwaCache: { at: number; types: Map<string, string> } | null = null;
+
+export function resetRwaCache(): void {
+  rwaCache = null;
+}
+
+async function rwaAssetType(
+  f: typeof fetch, cg: (path: string) => Promise<Json | null>, coingeckoId: string | null,
+): Promise<string | null> {
+  if (!coingeckoId) return null;
+  if (!rwaCache || Date.now() - rwaCache.at > RWA_TTL_MS) {
+    const list = await cg("/rwas/list");
+    if (!Array.isArray(list)) return null;
+    const types = new Map<string, string>();
+    for (const r of list) if (typeof r?.id === "string" && typeof r?.asset_type === "string") types.set(r.id, r.asset_type);
+    rwaCache = { at: Date.now(), types };
+  }
+  return rwaCache.types.get(coingeckoId) ?? rwaCache.types.get(coingeckoId.replace(/-xstocks?$/, "")) ?? null;
+}
+
 function parseTokenInfo(mint: string, json: Json | null, rpc: MintInfo | null, pools: Pool[], poolsOk: boolean): TokenInfo | null {
   const a = json?.data?.attributes;
   if (!a && !rpc) return null;
@@ -112,6 +133,8 @@ function parseTokenInfo(mint: string, json: Json | null, rpc: MintInfo | null, p
     gtScore: num(a?.gt_score),
     top10HolderPct: dist,
     holderCount: num(a?.holders?.count),
+    coingeckoId: typeof a?.coingecko_coin_id === "string" && a.coingecko_coin_id ? a.coingecko_coin_id : null,
+    rwaAssetType: null,
   };
 }
 
@@ -282,12 +305,15 @@ export async function fetchSnapshot(mint: string, sizeUsd: number, deps: DataDep
     ? await classifyHolders(f, deps.rpcUrl, rawHolders, new Set([...pools.map((p) => p.address), ...ammKeys]))
     : null;
 
+  const token = parseTokenInfo(mint, infoJson, rpcMint, pools, parsedPools !== null);
+  if (token) token.rwaAssetType = await rwaAssetType(f, cg, token.coingeckoId ?? null);
+
   const roundTrips = trips.filter((t): t is RoundTrip => t !== null);
 
   return {
     mint,
     fetchedAt: new Date().toISOString(),
-    token: parseTokenInfo(mint, infoJson, rpcMint, pools, parsedPools !== null),
+    token,
     pools,
     trades,
     topTraders: parseTraders(tradersJson),
