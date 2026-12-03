@@ -62,8 +62,8 @@ export async function checkToken(mint: string, sizeUsd: number): Promise<CheckRe
   if (!isMint(mint)) {
     throw new CheckError("invalid", "That is not a Solana mint address. Paste the 32 to 44 character address of the token.");
   }
-  if (!Number.isFinite(sizeUsd) || sizeUsd <= 0) {
-    throw new CheckError("invalid", "Enter a trade size in USD greater than zero.");
+  if (!Number.isFinite(sizeUsd) || sizeUsd < 10 || sizeUsd > 100_000) {
+    throw new CheckError("invalid", "Enter a trade size between $10 and $100,000.");
   }
 
   if (!API_URL) {
@@ -87,17 +87,30 @@ export async function checkToken(mint: string, sizeUsd: number): Promise<CheckRe
   if (res.status === 404) {
     throw new CheckError("not_found", "No pools were found for this mint on Solana.");
   }
+  if (res.status === 429) {
+    const wait = Number(res.headers.get("retry-after"));
+    const when = Number.isFinite(wait) && wait > 0 && wait < 120 ? `in ${wait} seconds` : "later";
+    throw new CheckError("server", `Too many checks right now. Try again ${when}.`);
+  }
   if (!res.ok) {
     throw new CheckError("server", `The Checkify API returned an error (${res.status}). Try again in a minute.`);
   }
   return (await res.json()) as CheckResponse;
 }
 
+const EMPTY_BENCHMARK: BenchmarkReport = {
+  cohorts: 0,
+  labelled: 0,
+  firstLabelsOn: "2026-12-04",
+  heldOut: { confusion: null, falseHolds: null, upperBound95: null },
+};
+
 export async function getBenchmark(): Promise<BenchmarkReport> {
-  return {
-    cohorts: 0,
-    labelled: 0,
-    firstLabelsOn: "2026-12-06",
-    heldOut: { confusion: null, falseHolds: null, upperBound95: null },
-  };
+  if (!API_URL) return EMPTY_BENCHMARK;
+  try {
+    const res = await fetch(`${API_URL}/benchmark`, { headers: { accept: "application/json" } });
+    return res.ok ? ((await res.json()) as BenchmarkReport) : EMPTY_BENCHMARK;
+  } catch {
+    return EMPTY_BENCHMARK;
+  }
 }

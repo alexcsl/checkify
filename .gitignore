@@ -8,3 +8,4 @@ dist/
 *.log
 coverage/
 bench/cohorts/
+!apps/web/.env.production
