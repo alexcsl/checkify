@@ -20,7 +20,41 @@
       "top10HolderPct": 8.9931,
       "holderCount": 2677,
       "coingeckoId": "dogwifjob",
-      "rwaAssetType": null
+      "rwaAssetType": null,
+      "developerAddress": "BjRpXg6AFH2MKF6GH8iT7aTSC21UNuaJhEtCc96FeHuo",
+      "developerHoldingPct": 1.04,
+      "holderDistribution": [
+        {
+          "bucket": "top_10",
+          "pct": 8.9931
+        },
+        {
+          "bucket": "11_20",
+          "pct": 4.8706
+        },
+        {
+          "bucket": "21_40",
+          "pct": 8.3607
+        },
+        {
+          "bucket": "rest",
+          "pct": 77.7756
+        }
+      ],
+      "launchpad": {
+        "graduationPct": null,
+        "completed": false,
+        "completedAt": null,
+        "migratedPoolAddress": null
+      },
+      "isHoneypot": "unknown",
+      "gtScoreDetails": {
+        "pool": 77.143,
+        "transaction": 100,
+        "creation": 100,
+        "info": 100,
+        "holders": 85
+      }
     },
     "pools": [
       {

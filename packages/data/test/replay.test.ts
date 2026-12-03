@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fetchSnapshot as fetchReplay, fsStore } from "../src/node/fixtures.ts";
-import { fetchSnapshot, resetRwaCache } from "../src/snapshot.ts";
+import { fetchSnapshot, parseInsider, resetRwaCache } from "../src/snapshot.ts";
 import { fixtureFetch, ReplayMissError } from "../src/http.ts";
 import type { DataDeps } from "@checkify/core";
 
@@ -117,6 +117,71 @@ describe("rwa fields", () => {
     expect((await fetchSnapshot(spcx, sizeOf(spcx), deps)).token?.rwaAssetType).toBeNull();
     fail = false;
     expect((await fetchSnapshot(spcx, sizeOf(spcx), deps)).token?.rwaAssetType).toBe("stock");
+  });
+});
+
+describe("insider fields from token info", () => {
+  const sizeOf = (m: string) => recorded(m).sizeUsd as number;
+  const job = mints.find((m) => m.startsWith("9Pq7aL"))!;
+  const jelly = mints.find((m) => m.startsWith("As3rxG"))!;
+  const bonk = mints.find((m) => m.startsWith("DezXAZ"))!;
+
+  it("parses developer holding, distribution, honeypot and GT Score details", async () => {
+    const s = await fetchReplay(job, sizeOf(job), base());
+    expect(s.token?.developerAddress).toBe("BjRpXg6AFH2MKF6GH8iT7aTSC21UNuaJhEtCc96FeHuo");
+    expect(s.token?.developerHoldingPct).toBe(1.04);
+    expect(s.token?.holderDistribution).toEqual([
+      { bucket: "top_10", pct: 8.9931 },
+      { bucket: "11_20", pct: 4.8706 },
+      { bucket: "21_40", pct: 8.3607 },
+      { bucket: "rest", pct: 77.7756 },
+    ]);
+    expect(s.token?.isHoneypot).toBe("unknown");
+    expect(s.token?.gtScoreDetails).toEqual({ pool: 77.143, transaction: 100, creation: 100, info: 100, holders: 85 });
+    expect(s.token?.launchpad).toEqual({ graduationPct: null, completed: false, completedAt: null, migratedPoolAddress: null });
+  });
+
+  it("parses a graduated launchpad token", async () => {
+    const s = await fetchReplay(jelly, sizeOf(jelly), base());
+    expect(s.token?.launchpad?.completed).toBe(true);
+    expect(s.token?.launchpad?.graduationPct).toBe(100);
+    expect(s.token?.launchpad?.migratedPoolAddress).toBe("uGJxymSRLaYrFMk2PKM4x9Q2oCFmYt3cKaQDvtcjwBU");
+    expect(s.token?.launchpad?.completedAt).toMatch(/^2026-12-02T07:46:35/);
+  });
+
+  it("leaves launchpad null when the response has no launchpad_details", async () => {
+    const s = await fetchReplay(bonk, sizeOf(bonk), base());
+    expect(s.token?.launchpad).toBeNull();
+    expect(s.token?.developerHoldingPct).toBe(0);
+  });
+
+  it("maps every documented is_honeypot value and ignores the rest", () => {
+    expect(parseInsider({ is_honeypot: true }).isHoneypot).toBe(true);
+    expect(parseInsider({ is_honeypot: false }).isHoneypot).toBe(false);
+    expect(parseInsider({ is_honeypot: "unknown" }).isHoneypot).toBe("unknown");
+    expect(parseInsider({ is_honeypot: "yes" }).isHoneypot).toBe(true);
+    expect(parseInsider({ is_honeypot: "maybe" }).isHoneypot).toBeNull();
+    expect(parseInsider(undefined)).toEqual({
+      developerAddress: null, developerHoldingPct: null, holderDistribution: null, launchpad: null, isHoneypot: null, gtScoreDetails: null,
+    });
+  });
+
+  it("keeps the bucket keys other chains use", () => {
+    const d = parseInsider({ holders: { distribution_percentage: { top_10: "50", "11_30": "10", "31_50": "5", rest: "35" } } });
+    expect(d.holderDistribution?.map((b) => b.bucket)).toEqual(["top_10", "11_30", "31_50", "rest"]);
+  });
+
+  it("makes no extra API calls", async () => {
+    const urls: string[] = [];
+    const replay = fixtureFetch("replay", job, fsStore(fixtureDir), RPC, fetch);
+    const f: typeof fetch = async (input, init) => {
+      urls.push(typeof input === "string" ? input : (input as Request).url);
+      return replay(input, init);
+    };
+    resetRwaCache();
+    await fetchSnapshot(job, sizeOf(job), { ...base({ mode: "live" }), fetch: f });
+    expect(urls.filter((u) => u.includes("/info"))).toHaveLength(1);
+    expect(urls.filter((u) => u.includes("coingecko.com"))).toHaveLength(new Set(urls.filter((u) => u.includes("coingecko.com"))).size);
   });
 });
 

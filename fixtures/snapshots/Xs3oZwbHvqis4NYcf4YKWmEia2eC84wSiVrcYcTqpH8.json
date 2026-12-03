@@ -26,7 +26,36 @@
       "top10HolderPct": 75.5529,
       "holderCount": 70935,
       "coingeckoId": "spacex-xstocks",
-      "rwaAssetType": "stock"
+      "rwaAssetType": "stock",
+      "developerAddress": "9FeTuEUtvTaoBZQek8FnYQa7cJ7nmj7U3bDtKDBiwZWZ",
+      "developerHoldingPct": 0,
+      "holderDistribution": [
+        {
+          "bucket": "top_10",
+          "pct": 75.5529
+        },
+        {
+          "bucket": "11_20",
+          "pct": 10.355
+        },
+        {
+          "bucket": "21_40",
+          "pct": 5.3898
+        },
+        {
+          "bucket": "rest",
+          "pct": 8.7023
+        }
+      ],
+      "launchpad": null,
+      "isHoneypot": "unknown",
+      "gtScoreDetails": {
+        "pool": 57.143,
+        "transaction": 100,
+        "creation": 100,
+        "info": 100,
+        "holders": 87.5
+      }
     },
     "pools": [
       {

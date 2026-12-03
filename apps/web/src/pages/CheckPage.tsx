@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckError, checkToken, examples, usingMocks, type CheckResponse } from "../api.ts";
 import { ExitTest } from "../components/ExitTest.tsx";
+import { InsiderPanel } from "../components/InsiderPanel.tsx";
 import { Signals } from "../components/Signals.tsx";
 import { WalletChart } from "../components/WalletChart.tsx";
 import { BuyLink } from "../components/BuyLink.tsx";
@@ -177,6 +178,8 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
         Sample: {result.sample.trades.toLocaleString("en-US")} trades over {duration(result.sample.spanMinutes)} from{" "}
         {result.sample.wallets.toLocaleString("en-US")} wallets. Engine {result.engineVersion}, policy {result.policyVersion}.
       </p>
+
+      <InsiderPanel insider={result.insider} bundle={result.signals.find((s) => s.id === "launch_bundle")} />
 
       <Signals signals={result.signals} />
 

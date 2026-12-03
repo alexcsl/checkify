@@ -14,6 +14,7 @@ const IDS: SignalId[] = [
   "liquidity_age",
   "sample_sufficiency",
   "exit_test",
+  "launch_bundle",
 ];
 
 const statuses = (overrides: Partial<Record<SignalId, Status>> = {}) =>

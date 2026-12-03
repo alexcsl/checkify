@@ -8,7 +8,8 @@ export type SignalId =
   | "authorities"
   | "liquidity_age"
   | "sample_sufficiency"
-  | "exit_test";
+  | "exit_test"
+  | "launch_bundle";
 
 export type Status = "pass" | "caution" | "fail" | "insufficient";
 export type Verdict = "holds" | "caution" | "fails" | "insufficient";
@@ -30,6 +31,44 @@ export interface TokenInfo {
   holderCount: number | null;
   coingeckoId?: string | null;
   rwaAssetType?: string | null;
+  developerAddress?: string | null;
+  developerHoldingPct?: number | null;
+  holderDistribution?: HolderBucket[] | null;
+  launchpad?: LaunchpadInfo | null;
+  isHoneypot?: boolean | "unknown" | null;
+  gtScoreDetails?: GtScoreDetails | null;
+}
+
+export interface HolderBucket {
+  bucket: string;
+  pct: number;
+}
+
+export interface LaunchpadInfo {
+  graduationPct: number | null;
+  completed: boolean | null;
+  completedAt: string | null;
+  migratedPoolAddress: string | null;
+}
+
+export interface GtScoreDetails {
+  pool: number | null;
+  transaction: number | null;
+  creation: number | null;
+  info: number | null;
+  holders: number | null;
+}
+
+export interface InsiderInfo {
+  developerAddress: string | null;
+  developerHoldingPct: number | null;
+  holderCount: number | null;
+  holderDistribution: HolderBucket[] | null;
+  launchpad: LaunchpadInfo | null;
+  isHoneypot: boolean | "unknown" | null;
+  gtScore: number | null;
+  gtScoreDetails: GtScoreDetails | null;
+  endpoint: string;
 }
 
 export interface Pool {
@@ -110,6 +149,7 @@ export interface CheckResult {
   asOf: string;
   engineVersion: string;
   policyVersion: string;
+  insider?: InsiderInfo | null;
 }
 
 export interface Band {
@@ -135,6 +175,8 @@ export interface Policy {
   minWallets: number;
   exitLossPct1x: Band;
   exitLossPct3x: number;
+  launchBundleBuyPct: Band;
+  launchBundleMaxPoolAgeHours: number;
   contextOnlySignals: SignalId[];
   divergenceMinPoolShare: number;
   divergenceExcludedDexes: string[];

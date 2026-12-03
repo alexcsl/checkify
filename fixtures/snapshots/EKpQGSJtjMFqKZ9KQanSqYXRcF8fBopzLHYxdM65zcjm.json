@@ -17,7 +17,36 @@
       "top10HolderPct": 45.3939,
       "holderCount": 264887,
       "coingeckoId": "dogwifcoin",
-      "rwaAssetType": null
+      "rwaAssetType": null,
+      "developerAddress": "7VqapKveFwLGkup5hycheaLLkmkrfS83yLp5r8L4A7ET",
+      "developerHoldingPct": 0,
+      "holderDistribution": [
+        {
+          "bucket": "top_10",
+          "pct": 45.3939
+        },
+        {
+          "bucket": "11_20",
+          "pct": 10.9103
+        },
+        {
+          "bucket": "21_40",
+          "pct": 13.6905
+        },
+        {
+          "bucket": "rest",
+          "pct": 30.0053
+        }
+      ],
+      "launchpad": null,
+      "isHoneypot": "unknown",
+      "gtScoreDetails": {
+        "pool": 100,
+        "transaction": 64,
+        "creation": 100,
+        "info": 100,
+        "holders": 75
+      }
     },
     "pools": [
       {

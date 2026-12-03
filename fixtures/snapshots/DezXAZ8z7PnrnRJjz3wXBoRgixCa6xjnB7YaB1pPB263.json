@@ -17,7 +17,36 @@
       "top10HolderPct": 40.5534,
       "holderCount": 1021319,
       "coingeckoId": "bonk",
-      "rwaAssetType": null
+      "rwaAssetType": null,
+      "developerAddress": "ERo5RiMfU5GcuWwmikUr6ZpcCGy79nmMrpmTak6DmDQG",
+      "developerHoldingPct": 0,
+      "holderDistribution": [
+        {
+          "bucket": "top_10",
+          "pct": 40.5534
+        },
+        {
+          "bucket": "11_20",
+          "pct": 9.8531
+        },
+        {
+          "bucket": "21_40",
+          "pct": 11.7103
+        },
+        {
+          "bucket": "rest",
+          "pct": 37.8832
+        }
+      ],
+      "launchpad": null,
+      "isHoneypot": "unknown",
+      "gtScoreDetails": {
+        "pool": 62.857,
+        "transaction": 100,
+        "creation": 100,
+        "info": 100,
+        "holders": 75
+      }
     },
     "pools": [
       {

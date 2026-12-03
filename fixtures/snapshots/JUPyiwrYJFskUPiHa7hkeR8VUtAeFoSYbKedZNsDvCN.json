@@ -17,7 +17,36 @@
       "top10HolderPct": 64.6312,
       "holderCount": 825272,
       "coingeckoId": "jupiter-exchange-solana",
-      "rwaAssetType": null
+      "rwaAssetType": null,
+      "developerAddress": "PKEzqpwi8GinpsKmUmFFsxhFRa751aZZfJkaN6UjDF2",
+      "developerHoldingPct": 0,
+      "holderDistribution": [
+        {
+          "bucket": "top_10",
+          "pct": 64.6312
+        },
+        {
+          "bucket": "11_20",
+          "pct": 6.4357
+        },
+        {
+          "bucket": "21_40",
+          "pct": 5.6484
+        },
+        {
+          "bucket": "rest",
+          "pct": 23.2847
+        }
+      ],
+      "launchpad": null,
+      "isHoneypot": "unknown",
+      "gtScoreDetails": {
+        "pool": 85.714,
+        "transaction": 100,
+        "creation": 100,
+        "info": 100,
+        "holders": 87.5
+      }
     },
     "pools": [
       {

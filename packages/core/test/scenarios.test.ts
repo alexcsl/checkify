@@ -14,6 +14,7 @@ const SIGNAL_ORDER: SignalId[] = [
   "liquidity_age",
   "sample_sufficiency",
   "exit_test",
+  "launch_bundle",
 ];
 
 const statusOf = (r: CheckResult, id: SignalId): Status | undefined => r.signals.find((s) => s.id === id)?.status;
@@ -56,7 +57,7 @@ describe("HARD RULE: scenario verdicts", () => {
 });
 
 describe("result shape", () => {
-  it("returns all 10 signals in a stable order with metadata", () => {
+  it("returns all 11 signals in a stable order with metadata", () => {
     const r = score(healthyA(), 1000);
     expect(r.signals.map((s) => s.id)).toEqual(SIGNAL_ORDER);
     expect(r.engineVersion).toBe("0.1.0");

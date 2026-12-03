@@ -1,5 +1,5 @@
 import { defaultPolicy } from "./policy.ts";
-import { computeSignals, measureSample, round1 } from "./signals.ts";
+import { computeSignals, insiderInfo, measureSample, round1 } from "./signals.ts";
 import type { ScoreFn } from "./types.ts";
 import { decideConfidence, decideVerdict } from "./verdict.ts";
 
@@ -21,5 +21,6 @@ export const score: ScoreFn = (snapshot, sizeUsd, policy = defaultPolicy) => {
     asOf: snapshot.fetchedAt,
     engineVersion: ENGINE_VERSION,
     policyVersion: policy.version,
+    insider: insiderInfo(snapshot),
   };
 };

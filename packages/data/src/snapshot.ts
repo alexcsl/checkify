@@ -135,6 +135,41 @@ function parseTokenInfo(mint: string, json: Json | null, rpc: MintInfo | null, p
     holderCount: num(a?.holders?.count),
     coingeckoId: typeof a?.coingecko_coin_id === "string" && a.coingecko_coin_id ? a.coingecko_coin_id : null,
     rwaAssetType: null,
+    ...parseInsider(a),
+  };
+}
+
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
+
+export function parseInsider(a: Json | null | undefined): Pick<
+  TokenInfo, "developerAddress" | "developerHoldingPct" | "holderDistribution" | "launchpad" | "isHoneypot" | "gtScoreDetails"
+> {
+  const dist = a?.holders?.distribution_percentage;
+  const buckets = dist && typeof dist === "object"
+    ? Object.entries(dist)
+      .map(([bucket, v]) => ({ bucket, pct: num(v) }))
+      .filter((x): x is { bucket: string; pct: number } => x.pct !== null)
+    : [];
+  const lp = a?.launchpad_details;
+  const gt = a?.gt_score_details;
+  const hp = a?.is_honeypot;
+  return {
+    developerAddress: str(a?.developer_address),
+    developerHoldingPct: num(a?.developer_holding_percentage),
+    holderDistribution: buckets.length ? buckets : null,
+    launchpad: lp && typeof lp === "object"
+      ? {
+        graduationPct: num(lp.graduation_percentage),
+        completed: bool(lp.completed),
+        completedAt: str(lp.completed_at),
+        migratedPoolAddress: str(lp.migrated_destination_pool_address),
+      }
+      : null,
+    isHoneypot: typeof hp === "boolean" ? hp : hp === "yes" ? true : hp === "no" ? false : hp === "unknown" ? "unknown" : null,
+    gtScoreDetails: gt && typeof gt === "object"
+      ? { pool: num(gt.pool), transaction: num(gt.transaction), creation: num(gt.creation), info: num(gt.info), holders: num(gt.holders) }
+      : null,
   };
 }
 

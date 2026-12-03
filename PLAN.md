@@ -28,9 +28,10 @@ Detection signals (decide the verdict):
 | Authorities and extensions | token info, Solana RPC mint account | mint and freeze revoked, no transfer fee or hook | freeze authority active |
 | Liquidity and age | pools, token info | reserve >= max($50k, 20x size), age >= 24h | reserve < 5x size |
 | Sample sufficiency | pool trades | >= 200 trades, >= 2h span, >= 100 wallets | n/a (else Insufficient data) |
-| Exit test | Jupiter quotes | loss <= 5% at 1x, <= 10% at 3x | loss > 15% at 1x |
+| Exit test | Jupiter quotes, token info `is_honeypot` | loss <= 5% at 1x, <= 10% at 3x | loss > 15% at 1x, or CoinGecko flags a honeypot |
+| Launch bundle (context only) | pool trades, pools | <= 10% of early buy volume in same-second, similar-size clusters | > 30% (capped at Caution while context only) |
 
-GT Score is shown as context, not used to decide.
+GT Score is shown as context, not used to decide. The Insider panel shows developer holding %, holder distribution, launchpad and graduation status, the honeypot flag and GT Score details from `tokens/{address}/info` (no extra calls).
 
 Calibration decisions (3 Dec, from 5 recorded tokens and the day-1 spikes):
 - Volume concentration is context only: shown, but excluded from the verdict. On BONK, JUP and WIF, arbitrage and market-making bots produce up to 92% top-5 share.
@@ -39,6 +40,9 @@ Calibration decisions (3 Dec, from 5 recorded tokens and the day-1 spikes):
 - Divergence ignores pump-fun and stonkfun bonding-curve pools (stale after graduation), pools under 1% of total reserves or under $1,000, and pools under 1% of 24h volume.
 - Tokenized assets: when CoinGecko `/rwas/list` lists the token (xStocks and similar), issuer controls (freeze, permanent delegate, pausable, default frozen) give Caution with an explanation instead of Fail.
 - Tokens under 1 hour old get Insufficient data; Market holds still needs 24 hours.
+- Honeypot (3 Dec): when token info returns `is_honeypot: true`, the exit test fails with source CoinGecko token info, even if Jupiter quoted a clean round trip (a quote does not prove a sell will go through) or returned no quote. It lives in the exit test, not authorities, because both answer "can you sell it"; no new signal id. `false`, `"unknown"` and missing change nothing. All 6 recorded tokens return `"unknown"`, so this path is tested on synthetic snapshots only.
+- Launch bundle (3 Dec): new signal `launch_bundle`, context only until the benchmark validates it. For pools under 72h old, it takes buys of at least $1 in the first 30 minutes after the earliest pool's creation, groups them by second, and counts a cluster when 3 or more distinct wallets buy within 10% of each other's size in that second. Value: clustered share of that early buy volume; band pass <= 10%, fail > 30%. Insufficient when the earliest pool is older than 72h, the earliest sampled trade is more than 5 minutes after pool creation (CoinGecko returns only recent trades, so launch buys are often missing), or fewer than 5 early buys were sampled. Context-only signals are excluded from the verdict and confidence, so an Insufficient bundle signal never moves a verdict.
+- Developer holding (3 Dec): `developer_holding_percentage` is appended to the holder concentration reason as context; thresholds unchanged until there is outcome data.
 - Jupiter fee: Swap API v2 `/build` with `platformFeeBps: 30` and a `feeAccount` (no Jupiter cut). `/order` and the Plugin only allow referral fees of 50 to 255 bps. Fallback: `/order` at 50 bps or a deep link. Use a free Jupiter key (keyless limits are about 5 to 20 requests per minute).
 
 Exit test (the headline number): buy quote for size X, then sell quote for the buy `outAmount`, at 0.5x, 1x and 3x. Same fee settings on both legs, platform fee excluded and shown separately. Timestamped, re-quoted before any swap, labelled "quote, not a guarantee". It shows what a bad market costs in dollars; the detection signals explain why.
@@ -97,7 +101,7 @@ Caching: snapshots cached per (mint) for 60s in D1, well inside the 24h refresh 
 export type SignalId =
   | "volume_concentration" | "round_trip_wallets" | "size_uniformity" | "turnover"
   | "pool_divergence" | "holder_concentration" | "authorities" | "liquidity_age"
-  | "sample_sufficiency" | "exit_test";
+  | "sample_sufficiency" | "exit_test" | "launch_bundle";
 export type Status = "pass" | "caution" | "fail" | "insufficient";
 export type Verdict = "holds" | "caution" | "fails" | "insufficient";
 export type Source = "coingecko" | "jupiter" | "solana_rpc";

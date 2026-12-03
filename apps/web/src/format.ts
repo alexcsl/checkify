@@ -63,6 +63,7 @@ export const signalLabel: Record<SignalId, string> = {
   sample_sufficiency: "Sample size",
   volume_concentration: "Volume concentration",
   round_trip_wallets: "Round-trip wallets",
+  launch_bundle: "Launch bundle",
 };
 
 export const signalOrder: SignalId[] = Object.keys(signalLabel) as SignalId[];

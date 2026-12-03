@@ -20,7 +20,41 @@
       "top10HolderPct": 20.261,
       "holderCount": 5208,
       "coingeckoId": "jellykit",
-      "rwaAssetType": null
+      "rwaAssetType": null,
+      "developerAddress": "HPzWfoAcogVQPxx65zQ1s5QF23ib5ecjCFytxE5Je1Dt",
+      "developerHoldingPct": 0,
+      "holderDistribution": [
+        {
+          "bucket": "top_10",
+          "pct": 20.261
+        },
+        {
+          "bucket": "11_20",
+          "pct": 9.7969
+        },
+        {
+          "bucket": "21_40",
+          "pct": 10.3881
+        },
+        {
+          "bucket": "rest",
+          "pct": 59.554
+        }
+      ],
+      "launchpad": {
+        "graduationPct": 100,
+        "completed": true,
+        "completedAt": "2026-12-02T07:46:35.000Z",
+        "migratedPoolAddress": "uGJxymSRLaYrFMk2PKM4x9Q2oCFmYt3cKaQDvtcjwBU"
+      },
+      "isHoneypot": "unknown",
+      "gtScoreDetails": {
+        "pool": 65.714,
+        "transaction": 100,
+        "creation": 0,
+        "info": 100,
+        "holders": 73.75
+      }
     },
     "pools": [
       {

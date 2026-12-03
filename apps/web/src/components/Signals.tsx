@@ -49,8 +49,8 @@ export function Signals({ signals }: { signals: Signal[] }) {
         <>
           <h3 className="subsection-title">Context only</h3>
           <p className="section-note">
-            Shown for context. They do not change the verdict, because arbitrage and market-making bots trade the same way
-            wash traders do.
+            Shown for context. They do not change the verdict: arbitrage and market-making bots trade the same way wash
+            traders do, and launch bundle detection is not yet validated by the benchmark.
           </p>
           <ul className="signal-list">
             {context.map((s) => <SignalRow key={s.id} s={s} />)}

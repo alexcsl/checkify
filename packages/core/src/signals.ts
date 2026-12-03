@@ -1,4 +1,4 @@
-import type { Band, MarketSnapshot, Policy, Sample, Signal, SignalId, Source, Status, Trade } from "./types.ts";
+import type { Band, InsiderInfo, MarketSnapshot, Policy, Sample, Signal, SignalId, Source, Status, Trade } from "./types.ts";
 
 export const ENDPOINTS = {
   trades: "/onchain/networks/solana/pools/{pool_address}/trades",
@@ -18,6 +18,11 @@ export const MIN_WASH_SAMPLE = 20;
 export const MIN_WASH_TRADES_PER_WALLET = 4;
 export const WASH_NET_TOLERANCE = 0.2;
 export const MIN_POOL_VOLUME_SHARE = 0.01;
+export const BUNDLE_SIZE_TOLERANCE = 0.1;
+export const BUNDLE_MIN_WALLETS = 3;
+export const BUNDLE_LAUNCH_GAP_MINUTES = 5;
+export const BUNDLE_WINDOW_MINUTES = 30;
+export const MIN_BUNDLE_BUYS = 5;
 
 export function band(value: number, b: Band): Status {
   if (value <= b.pass) return "pass";
@@ -220,6 +225,10 @@ function poolDivergence(s: MarketSnapshot, p: Policy): Signal {
 function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
   const b = p.holderTop10Pct;
   const threshold = bandText(b, "% held by top 10");
+  const dev = s.token?.developerHoldingPct;
+  const devNote = dev != null
+    ? ` The developer wallet holds ${pct(dev)} of supply per CoinGecko token info; shown as context, it does not change this status.`
+    : "";
   const holders = (s.topHolders ?? [])
     .filter((h) => !h.isPool)
     .sort((x, y) => y.pct - x.pct || (x.address < y.address ? -1 : x.address > y.address ? 1 : 0));
@@ -227,18 +236,18 @@ function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
     const top = holders.slice(0, 10);
     const v = top.reduce((sum, h) => sum + h.pct, 0);
     return make("holder_concentration", band(v, b), round1(v), threshold,
-      `Top ${top.length} non-pool holders own ${pct(v)} of supply (limit ${b.pass}%).`,
+      `Top ${top.length} non-pool holders own ${pct(v)} of supply (limit ${b.pass}%).${devNote}`,
       "coingecko", ENDPOINTS.topHolders);
   }
   const fallback = s.token?.top10HolderPct;
   if (fallback != null) {
     const raw = band(fallback, b);
     return make("holder_concentration", raw === "pass" ? "caution" : raw, round1(fallback), threshold,
-      `Top 10 holders own ${pct(fallback)} of supply per token info, which may include pool accounts, so this cannot fully pass (limit ${b.pass}%).`,
+      `Top 10 holders own ${pct(fallback)} of supply per token info, which may include pool accounts, so this cannot fully pass (limit ${b.pass}%).${devNote}`,
       "coingecko", ENDPOINTS.tokenInfo);
   }
   return make("holder_concentration", "insufficient", null, threshold,
-    "No holder distribution data were available.", "coingecko", ENDPOINTS.topHolders);
+    `No holder distribution data were available.${devNote}`, "coingecko", ENDPOINTS.topHolders);
 }
 
 const normalizeExt = (e: string): string => e.toLowerCase().replace(/[^a-z]/g, "");
@@ -368,10 +377,19 @@ function sampleSufficiency(s: MarketSnapshot, sample: Sample, p: Policy): Signal
     "coingecko", ENDPOINTS.trades);
 }
 
+export const HONEYPOT_REASON = "CoinGecko flags this token as a honeypot, meaning holders may not be able to sell it, so the exit test fails";
+
 function exitTest(s: MarketSnapshot, p: Policy): Signal {
   const b = p.exitLossPct1x;
-  const threshold = `loss <= ${b.pass}% at 1x and <= ${p.exitLossPct3x}% at 3x; fail > ${b.fail}% at 1x`;
+  const threshold = `loss <= ${b.pass}% at 1x and <= ${p.exitLossPct3x}% at 3x; fail > ${b.fail}% at 1x or if CoinGecko flags a honeypot`;
   const one = s.roundTrips?.find((r) => r.multiplier === 1);
+  if (s.token?.isHoneypot === true) {
+    const quote = one
+      ? ` Jupiter quoted a round trip losing ${pct(one.lossPct)} at 1x, but a quote does not prove a sell will go through.`
+      : " Jupiter returned no round-trip quote at 1x either.";
+    return make("exit_test", "fail", one ? round1(one.lossPct) : null, threshold,
+      `${HONEYPOT_REASON}.${quote}`, "coingecko", ENDPOINTS.tokenInfo);
+  }
   if (!one) {
     return make("exit_test", "insufficient", null, threshold,
       "No round-trip quote at 1x trade size was available.", "jupiter", ENDPOINTS.jupiterQuote);
@@ -387,14 +405,96 @@ function exitTest(s: MarketSnapshot, p: Policy): Signal {
     "jupiter", ENDPOINTS.jupiterQuote);
 }
 
-const CONTEXT_NOTE = " Arbitrage and market-making bots also produce this pattern, so it is shown as context and does not change the verdict.";
+function launchBundle(s: MarketSnapshot, p: Policy): Signal {
+  const b = p.launchBundleBuyPct;
+  const maxAge = p.launchBundleMaxPoolAgeHours;
+  const threshold = `${bandText(b, "% of early buy volume in same-second, similar-size clusters")}; pools under ${maxAge}h only`;
+  const none = (reason: string) => make("launch_bundle", "insufficient", null, threshold, reason, "coingecko", ENDPOINTS.trades);
+  const now = Date.parse(s.fetchedAt);
+  const births = s.pools.map((pl) => (pl.createdAt ? Date.parse(pl.createdAt) : NaN)).filter((x) => !Number.isNaN(x));
+  if (births.length === 0 || Number.isNaN(now)) {
+    return none("No pool creation time was available, so launch-time buys could not be located.");
+  }
+  const launch = Math.min(...births);
+  const ageHours = (now - launch) / 3_600_000;
+  if (ageHours > maxAge) {
+    return none(`The first pool is ${formatAge(ageHours)} old (limit ${maxAge}h). CoinGecko returns only recent pool trades, so launch-time buys are not in the sample.`);
+  }
+  const timed = (s.trades ?? [])
+    .map((t) => ({ t, ms: Date.parse(t.blockTime) }))
+    .filter((x) => !Number.isNaN(x.ms));
+  if (timed.length === 0) return none("No sampled trades were available to look for launch bundles.");
+  const gapMinutes = (Math.min(...timed.map((x) => x.ms)) - launch) / 60_000;
+  if (gapMinutes > BUNDLE_LAUNCH_GAP_MINUTES) {
+    return none(`The earliest sampled trade is ${round1(gapMinutes)} minutes after the first pool was created (limit ${BUNDLE_LAUNCH_GAP_MINUTES} minutes). CoinGecko returns only the most recent trades, so launch-time buys are not in the sample.`);
+  }
+  const end = launch + BUNDLE_WINDOW_MINUTES * 60_000;
+  const buys = timed.filter((x) => x.t.kind === "buy" && x.ms <= end && x.t.volumeUsd >= MIN_SIZE_USD);
+  const total = buys.reduce((sum, x) => sum + x.t.volumeUsd, 0);
+  if (buys.length < MIN_BUNDLE_BUYS || total <= 0) {
+    return none(`Only ${buys.length} buys of at least ${usd(MIN_SIZE_USD)} were sampled in the first ${BUNDLE_WINDOW_MINUTES} minutes after pool creation; ${MIN_BUNDLE_BUYS} are needed.`);
+  }
+  const bySecond = new Map<number, Trade[]>();
+  for (const x of buys) {
+    const sec = Math.floor(x.ms / 1000);
+    const list = bySecond.get(sec);
+    if (list) list.push(x.t);
+    else bySecond.set(sec, [x.t]);
+  }
+  let clustered = 0;
+  let clusters = 0;
+  for (const group of bySecond.values()) {
+    const sorted = [...group].sort((x, y) => x.volumeUsd - y.volumeUsd || (x.wallet < y.wallet ? -1 : x.wallet > y.wallet ? 1 : 0));
+    let i = 0;
+    while (i < sorted.length) {
+      const anchor = sorted[i]!.volumeUsd;
+      let j = i;
+      while (j < sorted.length && sorted[j]!.volumeUsd <= anchor * (1 + BUNDLE_SIZE_TOLERANCE)) j++;
+      const members = sorted.slice(i, j);
+      if (new Set(members.map((t) => t.wallet)).size >= BUNDLE_MIN_WALLETS) {
+        clusters++;
+        clustered += members.reduce((sum, t) => sum + t.volumeUsd, 0);
+        i = j;
+      } else {
+        i++;
+      }
+    }
+  }
+  const v = (clustered * 100) / total;
+  return make("launch_bundle", band(v, b), round1(v), threshold,
+    `${clusters} cluster${clusters === 1 ? "" : "s"} of ${BUNDLE_MIN_WALLETS} or more wallets buying in the same second at sizes within ${BUNDLE_SIZE_TOLERANCE * 100}% of each other made up ${pct(v)} of ${usd(total)} sampled buy volume in the first ${BUNDLE_WINDOW_MINUTES} minutes after pool creation (limit ${b.pass}%). CoinGecko returns only recent trades, so launch buys outside the sample are not counted.`,
+    "coingecko", ENDPOINTS.trades);
+}
+
+const CONTEXT_NOTES: Partial<Record<SignalId, string>> = {
+  volume_concentration: " Arbitrage and market-making bots also produce this pattern, so it is shown as context and does not change the verdict.",
+  launch_bundle: " Launch bundle detection is not yet validated by the benchmark, so it is shown as context and does not change the verdict.",
+};
+const CONTEXT_NOTE = " It is shown as context and does not change the verdict.";
 
 export function capContextOnly(signals: Signal[], p: Policy): Signal[] {
   return signals.map((sg) =>
     p.contextOnlySignals.includes(sg.id) && sg.status === "fail"
-      ? { ...sg, status: "caution", reason: sg.reason + CONTEXT_NOTE }
+      ? { ...sg, status: "caution", reason: sg.reason + (CONTEXT_NOTES[sg.id] ?? CONTEXT_NOTE) }
       : sg,
   );
+}
+
+export function insiderInfo(s: MarketSnapshot): InsiderInfo | null {
+  const t = s.token;
+  if (!t) return null;
+  const info: InsiderInfo = {
+    developerAddress: t.developerAddress ?? null,
+    developerHoldingPct: t.developerHoldingPct ?? null,
+    holderCount: t.holderCount,
+    holderDistribution: t.holderDistribution ?? null,
+    launchpad: t.launchpad ?? null,
+    isHoneypot: t.isHoneypot ?? null,
+    gtScore: t.gtScore,
+    gtScoreDetails: t.gtScoreDetails ?? null,
+    endpoint: ENDPOINTS.tokenInfo,
+  };
+  return Object.entries(info).some(([k, x]) => k !== "endpoint" && x !== null) ? info : null;
 }
 
 export function computeSignals(s: MarketSnapshot, sizeUsd: number, p: Policy, sample: Sample): Signal[] {
@@ -409,5 +509,6 @@ export function computeSignals(s: MarketSnapshot, sizeUsd: number, p: Policy, sa
     liquidityAge(s, sizeUsd, p),
     sampleSufficiency(s, sample, p),
     exitTest(s, p),
+    launchBundle(s, p),
   ], p);
 }
