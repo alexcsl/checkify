@@ -305,7 +305,7 @@ pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 - CoinGecko holder data is empty for very new tokens. New tokens under 1 hour old get Insufficient data.
 - Exit-test quotes use Jupiter's v1 quote endpoint on `lite-api.jup.ag` first, then `api.jup.ag` with a key. Jupiter documents v1 as superseded by Swap API v2, and the keyless endpoint can change or be rate limited.
 - Rate limits protect the CoinGecko credit budget (see above). Heavy use returns 429.
-- The platform fee was confirmed in the built swap instruction and in the quote (output 0.30% lower), but not yet by an executed swap with a funded wallet.
+- The platform fee was verified by a mainnet simulation, not yet by an executed swap. `apps/worker/scripts/simulate-swap-fee.mjs` builds a $10 BONK swap for a funded public wallet through a local Worker with `FEE_WALLET` set, simulates it without signatures, and reads the fee account before and after. On 3 Dec 2026 the simulation succeeded and the fee account received 475,421 of 158,473,695 input lamports, exactly 30.00 bps. Usage: `node apps/worker/scripts/simulate-swap-fee.mjs <api> <taker> <mint> <sizeUsd> <feeWsolAccount>`.
 - The public `api.mainnet-beta.solana.com` RPC returns 403 to Cloudflare Workers, both deployed and under `wrangler dev`. The example config uses PublicNode's free endpoint; a keyed provider (Helius, Triton) is better under load.
 - CoinGecko API terms for the MCP tool and the swap fee were sent to CoinGecko support on 3 Dec 2026. A reply is pending.
 - Checkify does not support chains other than Solana.
