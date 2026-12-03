@@ -1,0 +1,58 @@
+{
+ "data": {
+  "id": "solana_37z3Lwb9f8q4rExx3Hjsj6Bh1SAuVo7f4S8tThNnpump",
+  "type": "token",
+  "attributes": {
+   "address": "37z3Lwb9f8q4rExx3Hjsj6Bh1SAuVo7f4S8tThNnpump",
+   "name": "Doomed Yeti",
+   "symbol": "DOOYET",
+   "decimals": 6,
+   "image_url": "https://assets.geckoterminal.com/tv95rr7rbn7w7e7ayyyfgqu66unn",
+   "image": {
+    "thumb": "https://assets.geckoterminal.com/zmrqscqgww8ecrdskcbd9a7naixy",
+    "small": "https://assets.geckoterminal.com/b5tw5deilat530eukh45ny6x5brm",
+    "large": "https://assets.geckoterminal.com/tv95rr7rbn7w7e7ayyyfgqu66unn"
+   },
+   "banner_image_url": null,
+   "coingecko_coin_id": null,
+   "websites": [],
+   "discord_url": null,
+   "farcaster_url": null,
+   "zora_url": null,
+   "telegram_handle": null,
+   "twitter_handle": null,
+   "gt_score": 19.74025974025974,
+   "gt_score_details": {
+    "pool": 28.571,
+    "transaction": 0.0,
+    "creation": 0.0,
+    "info": 20.0,
+    "holders": 31.25
+   },
+   "gt_verified": false,
+   "categories": [
+    "Pump Fun"
+   ],
+   "gt_category_ids": [
+    "pump-fun"
+   ],
+   "holders": {
+    "count": null,
+    "distribution_percentage": null,
+    "last_updated": null
+   },
+   "mint_authority": "no",
+   "freeze_authority": "no",
+   "is_honeypot": "unknown",
+   "is_nsfw": false,
+   "developer_address": "2V4LGaQMoCAxuSf2G73uJ1V1r4ajmosFW1ptrrst4Lao",
+   "developer_holding_percentage": "0.0",
+   "launchpad_details": {
+    "graduation_percentage": null,
+    "completed": false,
+    "completed_at": null,
+    "migrated_destination_pool_address": null
+   }
+  }
+ }
+}
