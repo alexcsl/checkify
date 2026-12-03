@@ -9,8 +9,9 @@ export const MIN_SIZE_USD = 10;
 export const MAX_SIZE_USD = 100_000;
 export const MAX_SAMPLE_TRADES = 300;
 export const CACHE_TTL_MS = 60_000;
-export const RATE_LIMIT_PER_MINUTE = 20;
-export const GLOBAL_LIMIT_PER_MINUTE = 30;
+export const RATE_LIMIT_PER_MINUTE = 10;
+export const CLIENT_LIMIT_PER_DAY = 100;
+export const GLOBAL_LIMIT_PER_MINUTE = 60;
 export const GLOBAL_LIMIT_PER_DAY = 1500;
 const RATE_WINDOW_SEC = 60;
 const WINDOWS_PER_DAY = 1440;
@@ -73,12 +74,16 @@ export async function performCheck(ctx: CheckContext, mint: string, sizeUsd: num
 
   const window = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC);
   const retryAfterSec = (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000);
-  const hits = await repo.countHit(await sha256Hex(rateLimitKey(ip)), window);
-  if (hits > RATE_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
-  if ((await repo.countHit("global", window)) > GLOBAL_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
+  const client = await sha256Hex(rateLimitKey(ip));
   const day = Math.floor(window / WINDOWS_PER_DAY);
+  const untilTomorrow = (day + 1) * 86_400 - Math.floor(nowMs / 1000);
+  if ((await repo.countHit(client, window)) > RATE_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
+  if ((await repo.countHit(`${client}:day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > CLIENT_LIMIT_PER_DAY) {
+    return { status: "rate_limited", retryAfterSec: untilTomorrow };
+  }
+  if ((await repo.countHit("global", window)) > GLOBAL_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
   if ((await repo.countHit(`global-day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > GLOBAL_LIMIT_PER_DAY) {
-    return { status: "rate_limited", retryAfterSec: (day + 1) * 86_400 - Math.floor(nowMs / 1000) };
+    return { status: "rate_limited", retryAfterSec: untilTomorrow };
   }
 
   const deps: DataDeps = {

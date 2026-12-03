@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DataDeps, MarketSnapshot } from "@checkify/core";
 import { fetchSnapshot as fetchReplay } from "@checkify/data/node";
 import { createApp } from "../src/app.ts";
-import { GLOBAL_LIMIT_PER_MINUTE, rateLimitKey } from "../src/check.ts";
+import { CLIENT_LIMIT_PER_DAY, GLOBAL_LIMIT_PER_MINUTE, RATE_LIMIT_PER_MINUTE, rateLimitKey } from "../src/check.ts";
 import { BONK, fixtureDir, memoryRepo, recorded, testEnv } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -10,10 +10,11 @@ const NOW = Date.parse("2026-12-10T12:00:00Z");
 function setup(over: { snapshot?: MarketSnapshot; replay?: boolean } = {}) {
   const repo = memoryRepo();
   const calls: { mint: string; size: number }[] = [];
+  const clock = { now: NOW };
   const snapshot = over.snapshot ?? recorded(BONK).snapshot;
   const app = createApp({
     repo: () => repo,
-    now: () => NOW,
+    now: () => clock.now,
     fetchSnapshot: async (mint, size, deps: DataDeps) => {
       calls.push({ mint, size });
       if (over.replay) return fetchReplay(mint, size, { ...deps, mode: "replay", fixtureDir });
@@ -22,7 +23,7 @@ function setup(over: { snapshot?: MarketSnapshot; replay?: boolean } = {}) {
   });
   const get = (path: string, ip = "1.1.1.1") =>
     app.request(path, { headers: { "cf-connecting-ip": ip } }, testEnv);
-  return { app, repo, calls, get };
+  return { app, repo, calls, get, clock };
 }
 
 describe("GET /health", () => {
@@ -145,15 +146,15 @@ describe("GET /check", () => {
 });
 
 describe("rate limit", () => {
-  it("returns 429 after 20 uncached checks per minute per IP, cached hits are free", async () => {
+  it("returns 429 after the per-minute limit per IP, cached hits are free", async () => {
     const { get, calls } = setup();
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < RATE_LIMIT_PER_MINUTE; i++) {
       expect((await get(`/check?mint=${BONK}&size=${100 + i}`)).status).toBe(200);
     }
     const blocked = await get(`/check?mint=${BONK}&size=999`);
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(calls).toHaveLength(20);
+    expect(calls).toHaveLength(RATE_LIMIT_PER_MINUTE);
 
     expect((await get(`/check?mint=${BONK}&size=100`)).status).toBe(200);
     expect((await get(`/check?mint=${BONK}&size=999`, "2.2.2.2")).status).toBe(200);
@@ -161,7 +162,7 @@ describe("rate limit", () => {
 
   it("counts every address in one IPv6 /64 together", async () => {
     const { get } = setup();
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < RATE_LIMIT_PER_MINUTE; i++) {
       expect((await get(`/check?mint=${BONK}&size=${100 + i}`, `2001:db8:1:2::${i + 1}`)).status).toBe(200);
     }
     expect((await get(`/check?mint=${BONK}&size=999`, "2001:db8:1:2:ffff::9")).status).toBe(429);
@@ -174,6 +175,18 @@ describe("rate limit", () => {
       expect((await get(`/check?mint=${BONK}&size=${100 + i}`, `10.0.0.${i}`)).status).toBe(200);
     }
     expect((await get(`/check?mint=${BONK}&size=999`, "10.0.1.1")).status).toBe(429);
+  });
+
+  it("caps uncached checks per client per day across minutes", async () => {
+    const { get, clock } = setup();
+    for (let i = 0; i < CLIENT_LIMIT_PER_DAY; i++) {
+      if (i % RATE_LIMIT_PER_MINUTE === 0) clock.now += 60_000;
+      expect((await get(`/check?mint=${BONK}&size=${100 + i}`)).status).toBe(200);
+    }
+    clock.now += 60_000;
+    const blocked = await get(`/check?mint=${BONK}&size=999`);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(60);
   });
 });
 
