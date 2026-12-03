@@ -127,6 +127,7 @@ export interface Policy {
   minReserveSizeMultiple: number;
   failReserveSizeMultiple: number;
   minAgeHours: number;
+  minVerdictAgeHours: number;
   minTrades: number;
   minSpanMinutes: number;
   minWallets: number;

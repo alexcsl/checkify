@@ -271,6 +271,11 @@ function liquidityAge(s: MarketSnapshot, sizeUsd: number, p: Policy): Signal {
       `Pools hold ${usd(reserve)} in reserves, but no creation time was available to measure age.`, "coingecko", ENDPOINTS.pools);
   }
   const ageHours = Math.max(0, (now - Math.max(...births)) / 3_600_000);
+  if (ageHours < p.minVerdictAgeHours) {
+    return make("liquidity_age", "insufficient", Math.round(reserve), threshold,
+      `Liquidity is only ${round1(ageHours * 60)} minutes old; market data needs at least ${p.minVerdictAgeHours}h before a verdict.`,
+      "coingecko", ENDPOINTS.pools);
+  }
   const status: Status = reserve < required || ageHours < p.minAgeHours ? "caution" : "pass";
   return make("liquidity_age", status, Math.round(reserve), threshold,
     `Pools hold ${usd(reserve)} in reserves against ${usd(required)} required for a ${usd(sizeUsd)} trade, and liquidity is ${round1(ageHours)}h old (minimum ${p.minAgeHours}h).`,

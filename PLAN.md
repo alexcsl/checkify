@@ -32,6 +32,12 @@ Detection signals (decide the verdict):
 
 GT Score is shown as context, not used to decide.
 
+Calibration decisions (3 Dec, from 5 recorded tokens and the day-1 spikes):
+- Volume concentration and round-trip wallets are context only (Caution at most). On BONK, JUP and WIF, arbitrage and market-making bots produce 40 to 70% round-trip volume and up to 92% top-5 share, so these cannot tell wash trading from arbitrage. Open item: a wash discriminator (same-pool round trips by single-pool wallets with near-zero net position), validated on the benchmark before it may fail a token.
+- Divergence ignores pump-fun bonding-curve pools (stale after graduation) and pools under 1% of total reserves.
+- Tokens under 1 hour old get Insufficient data; Market holds still needs 24 hours.
+- Jupiter fee: Swap API v2 `/build` with `platformFeeBps: 30` and a `feeAccount` (no Jupiter cut). `/order` and the Plugin only allow referral fees of 50 to 255 bps. Fallback: `/order` at 50 bps or a deep link. Use a free Jupiter key (keyless limits are about 5 to 20 requests per minute).
+
 Exit test (the headline number): buy quote for size X, then sell quote for the buy `outAmount`, at 0.5x, 1x and 3x. Same fee settings on both legs, platform fee excluded and shown separately. Timestamped, re-quoted before any swap, labelled "quote, not a guarantee". It shows what a bad market costs in dollars; the detection signals explain why.
 
 Every result shows "Powered by CoinGecko" with a link to https://www.coingecko.com/en/api and a not-financial-advice line.

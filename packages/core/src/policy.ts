@@ -12,6 +12,7 @@ export const defaultPolicy: Policy = {
   minReserveSizeMultiple: 20,
   failReserveSizeMultiple: 5,
   minAgeHours: 24,
+  minVerdictAgeHours: 1,
   minTrades: 200,
   minSpanMinutes: 120,
   minWallets: 100,

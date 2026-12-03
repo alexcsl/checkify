@@ -28,7 +28,7 @@ const expectedSignal: Record<string, [SignalId, Status]> = {
   "Token-2022 transfer fee": ["authorities", "caution"],
   "freeze authority active": ["authorities", "fail"],
   "only 30 trades": ["sample_sufficiency", "insufficient"],
-  "pool created 20 minutes ago": ["liquidity_age", "caution"],
+  "pool created 20 minutes ago": ["liquidity_age", "insufficient"],
   "one healthy pool plus one manipulated pool": ["volume_concentration", "caution"],
 };
 
