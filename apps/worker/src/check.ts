@@ -1,7 +1,7 @@
 import { score } from "@checkify/core";
 import type { CheckResult, DataDeps, FetchSnapshotFn } from "@checkify/core";
 import type { Env } from "./env.ts";
-import type { Repo } from "./repo.ts";
+import type { CheckSource, Repo } from "./repo.ts";
 
 export const MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const DEFAULT_SIZE_USD = 500;
@@ -86,6 +86,20 @@ export async function performCheck(ctx: CheckContext, mint: string, sizeUsd: num
     return { status: "rate_limited", retryAfterSec: untilTomorrow };
   }
 
+  return logCheck(ctx, mint, sizeUsd, "user", true);
+}
+
+export async function dailyCapReached(repo: Repo, nowMs: number): Promise<boolean> {
+  const day = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC / WINDOWS_PER_DAY);
+  return (await repo.countHit(`global-day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > GLOBAL_LIMIT_PER_DAY;
+}
+
+export async function logCheck(
+  ctx: CheckContext, mint: string, sizeUsd: number, source: CheckSource, useCache: boolean,
+): Promise<CheckOutcome> {
+  const { repo } = ctx;
+  const nowMs = ctx.now();
+  const key = `${mint}:${sizeUsd}`;
   const deps: DataDeps = {
     cgKey: ctx.env.COINGECKO_API_KEY,
     jupKey: ctx.env.JUPITER_API_KEY || undefined,
@@ -127,7 +141,8 @@ export async function performCheck(ctx: CheckContext, mint: string, sizeUsd: num
     topPoolAddress: top?.address ?? null,
     topPoolReserveUsd: top?.reserveUsd ?? null,
     createdAt: new Date(nowMs).toISOString(),
+    source,
   });
-  await repo.putCachedResponse(key, JSON.stringify(body), nowMs + CACHE_TTL_MS);
+  if (useCache) await repo.putCachedResponse(key, JSON.stringify(body), nowMs + CACHE_TTL_MS);
   return { status: "ok", body, cached: false };
 }

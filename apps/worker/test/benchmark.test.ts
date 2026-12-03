@@ -15,10 +15,18 @@ function mints(split: "train" | "heldOut", n: number): string[] {
 
 describe("buildBenchmark", () => {
   it("reports nulls and the next-day label date with no labels", () => {
-    const report = buildBenchmark([], { checkDays: 1, firstCheckAt: "2026-12-09T08:00:00.000Z" }, NOW);
+    const report = buildBenchmark(
+      [],
+      { checkDays: 1, tokensSampled: 2, firstCheckAt: "2026-12-09T08:00:00.000Z", lastCheckAt: "2026-12-09T09:30:00.000Z", visitorChecks: 4 },
+      NOW,
+    );
     expect(report).toEqual({
       cohorts: 1,
+      tokensSampled: 2,
       labelled: 0,
+      from: "2026-12-09",
+      to: "2026-12-09",
+      visitorChecks: 4,
       firstLabelsOn: "2026-12-10",
       heldOut: { confusion: null, falseHolds: null, upperBound95: null },
     });
@@ -35,7 +43,11 @@ describe("buildBenchmark", () => {
       { mint: h5!, verdict: "caution", label: "good" },
       { mint: t1!, verdict: "holds", label: "bad" },
     ];
-    const report = buildBenchmark(rows, { checkDays: 3, firstCheckAt: "2026-12-08T00:00:00.000Z" }, NOW);
+    const report = buildBenchmark(
+      rows,
+      { checkDays: 3, tokensSampled: 6, firstCheckAt: "2026-12-08T00:00:00.000Z", lastCheckAt: "2026-12-10T00:00:00.000Z", visitorChecks: 0 },
+      NOW,
+    );
     expect(report.labelled).toBe(6);
     expect(report.cohorts).toBe(3);
     expect(report.firstLabelsOn).toBe("2026-12-09");
@@ -57,7 +69,7 @@ describe("GET /benchmark", () => {
     await repo.insertCheck({
       mint: h!, sizeUsd: 500, verdict: "holds", confidence: "high", engineVersion: "e", policyVersion: "p",
       snapshotHash: "x", resultJson: "{}", priceUsd: 1, topPoolAddress: "p", topPoolReserveUsd: 1,
-      createdAt: "2026-12-08T10:00:00.000Z",
+      createdAt: "2026-12-08T10:00:00.000Z", source: "cohort",
     });
     await repo.insertLabel({
       checkId: 1, labelledAt: "2026-12-09T11:00:00.000Z", label: "good", drawdownPct: 1, liquidityChangePct: 0, detailsJson: "{}",

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./candidates": "./src/candidates.ts",
     "./eval": "./src/eval.ts",
     "./label": "./src/label.ts"
   },

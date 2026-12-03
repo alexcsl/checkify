@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import type { MarketSnapshot } from "@checkify/core";
+import { createApp } from "../src/app.ts";
+import { GLOBAL_LIMIT_PER_DAY } from "../src/check.ts";
+import {
+  CHECK_CALLS, CHECK_CALLS_WORST, COHORT_CRON, RUN_OVERHEAD_CALLS, SUBREQUEST_BUDGET, SUBREQUEST_LIMIT,
+  batchSize, runCohort, selectCandidates,
+} from "../src/cohort.ts";
+import { runScheduled } from "../src/scheduled.ts";
+import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
+
+const NOW = Date.parse("2026-12-10T12:00:00Z");
+const WSOL = "So11111111111111111111111111111111111111112";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const mint = (i: number) => `Mint${String(i).padStart(2, "0")}${"1".repeat(34)}`;
+
+function pool(base: string, name: string, over: Record<string, unknown> = {}, quote = WSOL) {
+  return {
+    attributes: {
+      address: `pool-${base}`, name, reserve_in_usd: "50000", pool_created_at: "2026-12-09T00:00:00Z",
+      base_token_price_usd: "0.5", quote_token_price_usd: "150", volume_usd: { h24: "1000" }, ...over,
+    },
+    relationships: { base_token: { data: { id: `solana_${base}` } }, quote_token: { data: { id: `solana_${quote}` } } },
+  };
+}
+
+function listFetch(trending: unknown[], fresh: unknown[], urls: string[] = []): typeof fetch {
+  return async (input) => {
+    const url = typeof input === "string" ? input : (input as Request).url;
+    urls.push(url);
+    if (url.includes("/trending_pools")) return new Response(JSON.stringify({ data: trending }));
+    if (url.includes("/new_pools")) return new Response(JSON.stringify({ data: fresh }));
+    return new Response("{}", { status: 404 });
+  };
+}
+
+const snapshot = recorded(BONK).snapshot;
+const makeCtx = (repo = memoryRepo(), f: typeof fetch = listFetch([], []), calls: string[] = []) => ({
+  env: testEnv,
+  repo,
+  fetch: f,
+  now: () => NOW,
+  fetchSnapshot: async (m: string) => {
+    calls.push(m);
+    return { ...snapshot, mint: m } as MarketSnapshot;
+  },
+});
+
+describe("selectCandidates", () => {
+  const cand = (m: string, reserve = 50_000) => ({ mint: m, pool: "p", symbol: "S", reserveUsd: reserve, ageHours: 10, volume24h: 0, source: "x" });
+
+  it("interleaves lists, de-duplicates, skips taken mints and thin pools", () => {
+    const out = selectCandidates(
+      [[cand("a"), cand("b"), cand("c")], [cand("a"), cand("d"), cand("thin", 100), cand("e")]],
+      new Set(["b"]),
+      4,
+    );
+    expect(out.map((c) => c.mint)).toEqual(["a", "d", "c", "e"]);
+  });
+});
+
+describe("runCohort", () => {
+  it("drops stablecoins, SOL and wSOL pairs, and mints already in the cohort", async () => {
+    const repo = memoryRepo();
+    await repo.insertCheck({
+      mint: mint(1), sizeUsd: 500, verdict: "holds", confidence: "high", engineVersion: "e", policyVersion: "p",
+      snapshotHash: "h", resultJson: "{}", priceUsd: 1, topPoolAddress: "p", topPoolReserveUsd: 1,
+      createdAt: "2026-12-10T06:00:00.000Z", source: "cohort",
+    });
+    const trending = [
+      pool(mint(1), "AAA / SOL"),
+      pool(WSOL, `${"BBB"} / SOL`),
+      pool(USDC, "USDC / SOL"),
+      pool(mint(2), "USDX / SOL"),
+      pool(mint(3), "CCC / SOL"),
+    ];
+    const fresh = [pool(mint(3), "CCC / SOL"), pool(WSOL, "SOL / DDD", {}, mint(4)), pool(mint(5), "EEE / SOL")];
+    const calls: string[] = [];
+    const run = await runCohort(makeCtx(repo, listFetch(trending, fresh), calls));
+    expect(calls.sort()).toEqual([mint(3), mint(4)].sort());
+    expect(run.sampled).toBe(2);
+    expect(repo.checks.filter((c) => c.source === "cohort")).toHaveLength(3);
+    expect(new Set(repo.checks.map((c) => c.mint)).size).toBe(3);
+  });
+
+  it("stores cohort rows at 500 USD without per-IP limits or cache writes", async () => {
+    const repo = memoryRepo();
+    await runCohort(makeCtx(repo, listFetch([pool(mint(1), "AAA / SOL")], [])));
+    expect(repo.checks).toHaveLength(1);
+    expect(repo.checks[0]).toMatchObject({ source: "cohort", sizeUsd: 500, mint: mint(1) });
+    expect(repo.cache.size).toBe(0);
+    expect([...repo.hits.keys()].every((k) => k.startsWith("global-day:"))).toBe(true);
+  });
+
+  it("stops when the global daily cap is reached", async () => {
+    const repo = memoryRepo();
+    const day = Math.floor(NOW / 1000 / 60 / 1440);
+    repo.hits.set(`global-day:${day}:${(day + 1) * 1440}`, GLOBAL_LIMIT_PER_DAY);
+    const run = await runCohort(makeCtx(repo, listFetch([pool(mint(1), "AAA / SOL")], [])));
+    expect(run.capReached).toBe(true);
+    expect(repo.checks).toHaveLength(0);
+  });
+
+  it("skips a run quietly when the candidate lists fail", async () => {
+    const repo = memoryRepo();
+    const run = await runCohort(makeCtx(repo, async () => new Response("no", { status: 500 })));
+    expect(run).toMatchObject({ candidates: 0, sampled: 0 });
+    expect(repo.checks).toHaveLength(0);
+  });
+});
+
+describe("subrequest budget", () => {
+  it("sizes the batch so the planned cost stays within the budget", () => {
+    const size = batchSize();
+    expect(size).toBeGreaterThan(0);
+    expect(RUN_OVERHEAD_CALLS + size * CHECK_CALLS).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
+    expect(RUN_OVERHEAD_CALLS + (size + 1) * CHECK_CALLS).toBeGreaterThan(SUBREQUEST_BUDGET);
+    expect(batchSize(1000)).toBe(3);
+    expect(batchSize(RUN_OVERHEAD_CALLS)).toBe(0);
+  });
+
+  it("never samples more tokens than the batch and counts its own calls", async () => {
+    const many = Array.from({ length: 10 }, (_, i) => pool(mint(i + 1), `T${i} / SOL`));
+    const urls: string[] = [];
+    const repo = memoryRepo();
+    const run = await runCohort(makeCtx(repo, listFetch(many, many, urls)));
+    expect(run.sampled).toBe(batchSize());
+    expect(urls).toHaveLength(2);
+    expect(run.subrequests).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
+  });
+
+  it("stops starting checks once the worst case would pass the platform limit", async () => {
+    const many = Array.from({ length: 6 }, (_, i) => pool(mint(i + 1), `T${i} / SOL`));
+    const ctx = makeCtx(memoryRepo(), listFetch(many, []));
+    const heavy = { ...ctx, fetchSnapshot: async (m: string, _s: number, deps: { fetch?: typeof fetch }) => {
+      for (let i = 0; i < 26; i++) await deps.fetch!("https://example.invalid/x").catch(() => null);
+      return { ...snapshot, mint: m } as MarketSnapshot;
+    } };
+    heavy.fetch = async (input) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      return url.includes("/trending_pools") ? new Response(JSON.stringify({ data: many })) : new Response("{}");
+    };
+    const run = await runCohort(heavy);
+    expect(run.sampled).toBe(1);
+    expect(run.subrequests + CHECK_CALLS_WORST).toBeGreaterThan(SUBREQUEST_LIMIT);
+  });
+});
+
+describe("scheduled dispatch", () => {
+  it("runs the cohort sampler for the cohort cron only", async () => {
+    const repo = memoryRepo();
+    const seen: string[] = [];
+    const deps = {
+      repo, now: () => NOW,
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        seen.push(url);
+        if (url.includes("/trending_pools")) return new Response(JSON.stringify({ data: [pool(mint(1), "AAA / SOL")] }));
+        return new Response("{}", { status: 404 });
+      }) as typeof fetch,
+      fetchSnapshot: async (m: string) => ({ ...snapshot, mint: m }) as MarketSnapshot,
+    };
+    await runScheduled(testEnv, COHORT_CRON, deps);
+    expect(repo.checks.map((c) => c.source)).toEqual(["cohort"]);
+    expect(seen.every((u) => u.includes("/trending_pools") || u.includes("/new_pools"))).toBe(true);
+
+    seen.length = 0;
+    const old = Date.parse("2026-12-08T12:00:00Z");
+    await repo.insertCheck({
+      mint: mint(9), sizeUsd: 500, verdict: "holds", confidence: "high", engineVersion: "e", policyVersion: "p",
+      snapshotHash: "h", resultJson: "{}", priceUsd: 1, topPoolAddress: "pool", topPoolReserveUsd: 1,
+      createdAt: new Date(old).toISOString(), source: "cohort",
+    });
+    await runScheduled(testEnv, "0 * * * *", { ...deps, now: () => old + 30 * 3_600_000 });
+    expect(seen.some((u) => u.includes("/ohlcv/hour"))).toBe(true);
+    expect(seen.some((u) => u.includes("/trending_pools"))).toBe(false);
+    expect(repo.checks).toHaveLength(2);
+  });
+});
+
+describe("benchmark counts cohort rows only", () => {
+  it("ignores visitor checks except for their count", async () => {
+    const repo = memoryRepo();
+    const base = {
+      sizeUsd: 500, verdict: "holds", confidence: "high", engineVersion: "e", policyVersion: "p", snapshotHash: "h",
+      resultJson: "{}", priceUsd: 1, topPoolAddress: "p", topPoolReserveUsd: 1,
+    };
+    await repo.insertCheck({ ...base, mint: mint(1), createdAt: "2026-12-08T10:00:00.000Z", source: "cohort" });
+    await repo.insertCheck({ ...base, mint: mint(2), createdAt: "2026-12-09T10:00:00.000Z", source: "user" });
+    await repo.insertCheck({ ...base, mint: mint(3), createdAt: "2026-12-10T10:00:00.000Z" });
+    for (const checkId of [1, 2, 3]) {
+      await repo.insertLabel({ checkId, labelledAt: "2026-12-10T11:00:00.000Z", label: "good", drawdownPct: 0, liquidityChangePct: 0, detailsJson: "{}" });
+    }
+    const app = createApp({ repo: () => repo, now: () => NOW });
+    const body = await (await app.request("/benchmark", {}, testEnv)).json<any>();
+    expect(body).toMatchObject({
+      tokensSampled: 1, labelled: 1, cohorts: 1, from: "2026-12-08", to: "2026-12-08", visitorChecks: 2,
+    });
+  });
+});

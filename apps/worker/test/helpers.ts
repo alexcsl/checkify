@@ -44,7 +44,7 @@ export function memoryRepo(): MemoryRepo {
     },
     async insertCheck(row) {
       const id = checks.length + 1;
-      checks.push({ ...row, id });
+      checks.push({ ...row, source: row.source ?? "user", id });
       return id;
     },
     async listUnlabelled(olderThanIso, newerThanIso, limit): Promise<PendingCheck[]> {
@@ -52,7 +52,7 @@ export function memoryRepo(): MemoryRepo {
       const labelledMints = new Set(checks.filter((c) => labelledIds.has(c.id)).map((c) => c.mint));
       const seen = new Set<string>();
       return checks
-        .filter((c) => c.createdAt <= olderThanIso && c.createdAt > newerThanIso)
+        .filter((c) => c.source === "cohort" && c.createdAt <= olderThanIso && c.createdAt > newerThanIso)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .filter((c) => !labelledMints.has(c.mint) && !seen.has(c.mint) && seen.add(c.mint))
         .slice(0, limit)
@@ -67,7 +67,7 @@ export function memoryRepo(): MemoryRepo {
     async listFirstLabelPerMint(): Promise<LabelledCheck[]> {
       const seen = new Set<string>();
       const out: LabelledCheck[] = [];
-      for (const c of checks) {
+      for (const c of checks.filter((x) => x.source === "cohort")) {
         const l = labels.find((x) => x.checkId === c.id);
         if (!l || seen.has(c.mint)) continue;
         seen.add(c.mint);
@@ -75,10 +75,19 @@ export function memoryRepo(): MemoryRepo {
       }
       return out;
     },
+    async listCohortMintsSince(sinceIso) {
+      return [...new Set(checks.filter((c) => c.source === "cohort" && c.createdAt >= sinceIso).map((c) => c.mint))];
+    },
     async checkStats(): Promise<CheckStats> {
-      const days = new Set(checks.map((c) => c.createdAt.slice(0, 10)));
-      const first = checks.map((c) => c.createdAt).sort()[0] ?? null;
-      return { checkDays: days.size, firstCheckAt: first };
+      const cohort = checks.filter((c) => c.source === "cohort");
+      const times = cohort.map((c) => c.createdAt).sort();
+      return {
+        checkDays: new Set(times.map((t) => t.slice(0, 10))).size,
+        tokensSampled: new Set(cohort.map((c) => c.mint)).size,
+        firstCheckAt: times[0] ?? null,
+        lastCheckAt: times[times.length - 1] ?? null,
+        visitorChecks: checks.length - cohort.length,
+      };
     },
     async purgeExpired(nowMs) {
       for (const [k, v] of cache) if (v.expiresAt <= nowMs) cache.delete(k);

@@ -1,3 +1,5 @@
+export type CheckSource = "user" | "cohort";
+
 export interface CheckRow {
   mint: string;
   sizeUsd: number;
@@ -11,6 +13,7 @@ export interface CheckRow {
   topPoolAddress: string | null;
   topPoolReserveUsd: number | null;
   createdAt: string;
+  source?: CheckSource;
 }
 
 export interface PendingCheck {
@@ -40,7 +43,10 @@ export interface LabelledCheck {
 
 export interface CheckStats {
   checkDays: number;
+  tokensSampled: number;
   firstCheckAt: string | null;
+  lastCheckAt: string | null;
+  visitorChecks: number;
 }
 
 export interface Repo {
@@ -51,6 +57,7 @@ export interface Repo {
   listUnlabelled(olderThanIso: string, newerThanIso: string, limit: number): Promise<PendingCheck[]>;
   insertLabel(row: LabelRow): Promise<void>;
   listFirstLabelPerMint(): Promise<LabelledCheck[]>;
+  listCohortMintsSince(sinceIso: string): Promise<string[]>;
   checkStats(): Promise<CheckStats>;
   purgeExpired(nowMs: number, windowFloor: number): Promise<void>;
 }
@@ -90,12 +97,12 @@ export function d1Repo(db: D1Database): Repo {
       const res = await db
         .prepare(
           "INSERT INTO checks (mint, size_usd, verdict, confidence, engine_version, policy_version, snapshot_hash, " +
-            "result_json, price_usd, top_pool_address, top_pool_reserve_usd, created_at) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "result_json, price_usd, top_pool_address, top_pool_reserve_usd, created_at, source) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(
           r.mint, r.sizeUsd, r.verdict, r.confidence, r.engineVersion, r.policyVersion, r.snapshotHash,
-          r.resultJson, r.priceUsd, r.topPoolAddress, r.topPoolReserveUsd, r.createdAt,
+          r.resultJson, r.priceUsd, r.topPoolAddress, r.topPoolReserveUsd, r.createdAt, r.source ?? "user",
         )
         .run();
       return res.meta.last_row_id;
@@ -106,7 +113,7 @@ export function d1Repo(db: D1Database): Repo {
         .prepare(
           "SELECT c.id, c.mint, c.size_usd, c.price_usd, c.top_pool_address, c.top_pool_reserve_usd, c.created_at " +
             "FROM checks c WHERE c.id IN (" +
-            "SELECT MIN(id) FROM checks WHERE created_at <= ? AND created_at > ? GROUP BY mint) " +
+            "SELECT MIN(id) FROM checks WHERE source = 'cohort' AND created_at <= ? AND created_at > ? GROUP BY mint) " +
             "AND NOT EXISTS (SELECT 1 FROM outcome_labels l JOIN checks c2 ON c2.id = l.check_id WHERE c2.mint = c.mint) " +
             "ORDER BY RANDOM() LIMIT ?",
         )
@@ -141,17 +148,38 @@ export function d1Repo(db: D1Database): Repo {
         .prepare(
           "SELECT c.mint AS mint, c.verdict AS verdict, l.label AS label FROM checks c " +
             "JOIN outcome_labels l ON l.check_id = c.id " +
-            "WHERE c.id = (SELECT MIN(c2.id) FROM checks c2 JOIN outcome_labels l2 ON l2.check_id = c2.id WHERE c2.mint = c.mint)",
+            "WHERE c.source = 'cohort' AND c.id = (SELECT MIN(c2.id) FROM checks c2 JOIN outcome_labels l2 ON l2.check_id = c2.id " +
+            "WHERE c2.mint = c.mint AND c2.source = 'cohort')",
         )
         .all<LabelledCheck>();
       return res.results;
     },
 
+    async listCohortMintsSince(sinceIso) {
+      const res = await db
+        .prepare("SELECT DISTINCT mint FROM checks WHERE source = 'cohort' AND created_at >= ?")
+        .bind(sinceIso)
+        .all<{ mint: string }>();
+      return res.results.map((r) => r.mint);
+    },
+
     async checkStats() {
       const row = await db
-        .prepare("SELECT COUNT(DISTINCT substr(created_at, 1, 10)) AS days, MIN(created_at) AS first FROM checks")
-        .first<{ days: number; first: string | null }>();
-      return { checkDays: row?.days ?? 0, firstCheckAt: row?.first ?? null };
+        .prepare(
+          "SELECT COUNT(DISTINCT CASE WHEN source = 'cohort' THEN substr(created_at, 1, 10) END) AS days, " +
+            "COUNT(DISTINCT CASE WHEN source = 'cohort' THEN mint END) AS tokens, " +
+            "MIN(CASE WHEN source = 'cohort' THEN created_at END) AS first, " +
+            "MAX(CASE WHEN source = 'cohort' THEN created_at END) AS last, " +
+            "SUM(source = 'user') AS visitors FROM checks",
+        )
+        .first<{ days: number; tokens: number; first: string | null; last: string | null; visitors: number | null }>();
+      return {
+        checkDays: row?.days ?? 0,
+        tokensSampled: row?.tokens ?? 0,
+        firstCheckAt: row?.first ?? null,
+        lastCheckAt: row?.last ?? null,
+        visitorChecks: row?.visitors ?? 0,
+      };
     },
 
     async purgeExpired(nowMs, windowFloor) {

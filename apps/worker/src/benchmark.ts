@@ -12,7 +12,11 @@ export interface ConfusionMatrix {
 
 export interface BenchmarkReport {
   cohorts: number;
+  tokensSampled: number;
   labelled: number;
+  from: string | null;
+  to: string | null;
+  visitorChecks: number;
   firstLabelsOn: string;
   heldOut: {
     confusion: ConfusionMatrix | null;
@@ -35,7 +39,11 @@ export function buildBenchmark(rows: LabelledCheck[], stats: CheckStats, nowMs: 
   const first = stats.firstCheckAt ? Date.parse(stats.firstCheckAt) : nowMs;
   return {
     cohorts: stats.checkDays,
+    tokensSampled: stats.tokensSampled,
     labelled: rows.length,
+    from: stats.firstCheckAt?.slice(0, 10) ?? null,
+    to: stats.lastCheckAt?.slice(0, 10) ?? null,
+    visitorChecks: stats.visitorChecks,
     firstLabelsOn: new Date(first + DAY_MS).toISOString().slice(0, 10),
     heldOut: {
       confusion: has

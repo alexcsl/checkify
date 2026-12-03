@@ -11,7 +11,7 @@ function check(mint: string, ageHours: number, over: Partial<CheckRow> = {}): Ch
   return {
     mint, sizeUsd: 500, verdict: "holds", confidence: "high", engineVersion: "e", policyVersion: "p",
     snapshotHash: "h", resultJson: "{}", priceUsd: 1, topPoolAddress: `pool-${mint}`, topPoolReserveUsd: 100_000,
-    createdAt: new Date(NOW - ageHours * HOUR).toISOString(), ...over,
+    createdAt: new Date(NOW - ageHours * HOUR).toISOString(), source: "cohort", ...over,
   };
 }
 
