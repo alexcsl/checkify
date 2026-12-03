@@ -7,3 +7,4 @@ dist/
 .dev.vars
 *.log
 coverage/
+bench/cohorts/

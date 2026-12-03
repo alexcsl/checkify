@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-12-03T05:17:01.503Z",
+  "cohorts": 1,
+  "confidence": 0.95,
+  "split": "sha256(mint) last hex digit: even is train, odd is held-out",
+  "train": {
+    "entries": 36,
+    "labelled": 0,
+    "verdictCounts": {
+      "holds": 0,
+      "caution": 8,
+      "fails": 20,
+      "insufficient": 8
+    },
+    "verdictShare": {
+      "holds": 0,
+      "caution": 0.2222222222222222,
+      "fails": 0.5555555555555556,
+      "insufficient": 0.2222222222222222
+    },
+    "matrix": {
+      "holds": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      },
+      "caution": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      },
+      "fails": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      },
+      "insufficient": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      }
+    },
+    "holdsKnown": 0,
+    "falseHolds": 0,
+    "falseHoldsRate": null,
+    "falseHoldsUpper95": null
+  },
+  "heldOut": {
+    "entries": 44,
+    "labelled": 0,
+    "verdictCounts": {
+      "holds": 0,
+      "caution": 16,
+      "fails": 19,
+      "insufficient": 9
+    },
+    "verdictShare": {
+      "holds": 0,
+      "caution": 0.36363636363636365,
+      "fails": 0.4318181818181818,
+      "insufficient": 0.20454545454545456
+    },
+    "matrix": {
+      "holds": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      },
+      "caution": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      },
+      "fails": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      },
+      "insufficient": {
+        "bad": 0,
+        "ok": 0,
+        "unknown": 0
+      }
+    },
+    "holdsKnown": 0,
+    "falseHolds": 0,
+    "falseHoldsRate": null,
+    "falseHoldsUpper95": null
+  }
+}

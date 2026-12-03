@@ -1,0 +1,15 @@
+{
+  "name": "@checkify/bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "cohort": "node --experimental-strip-types scripts/cohort.ts",
+    "label": "node --experimental-strip-types scripts/label.ts",
+    "eval": "node --experimental-strip-types scripts/eval.ts"
+  },
+  "dependencies": {
+    "@checkify/core": "workspace:*",
+    "@checkify/data": "workspace:*"
+  }
+}
