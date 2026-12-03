@@ -1,0 +1,62 @@
+import { defaultPolicy, type Signal } from "@checkify/core";
+import { signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
+import { StatusGlyph } from "./StatusGlyph.tsx";
+
+const contextOnly = new Set(defaultPolicy.contextOnlySignals);
+
+function SignalRow({ s }: { s: Signal }) {
+  const src = sourceText(s.source, s.endpoint);
+  return (
+    <li className={`signal status-${s.status}`}>
+      <div className="signal-status">
+        <StatusGlyph status={s.status} />
+        <span>{statusLabel[s.status]}</span>
+      </div>
+      <div className="signal-body">
+        <p className="signal-name">{signalLabel[s.id]}</p>
+        <p className="signal-reason">{s.reason}</p>
+        <dl className="signal-meta">
+          <div>
+            <dt>Threshold</dt>
+            <dd>{s.threshold}</dd>
+          </div>
+          <div>
+            <dt>Source</dt>
+            <dd>
+              {src.name} <code>{src.detail}</code>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </li>
+  );
+}
+
+export function Signals({ signals }: { signals: Signal[] }) {
+  const sorted = [...signals].sort((a, b) => signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
+  const deciding = sorted.filter((s) => !contextOnly.has(s.id));
+  const context = sorted.filter((s) => contextOnly.has(s.id));
+
+  return (
+    <section className="signals" aria-labelledby="signals-title">
+      <h2 id="signals-title" className="section-title">What decides the verdict</h2>
+      <p className="section-note">The verdict is the worst status among these signals. Missing data never produces Market holds.</p>
+      <ul className="signal-list">
+        {deciding.map((s) => <SignalRow key={s.id} s={s} />)}
+      </ul>
+
+      {context.length > 0 && (
+        <>
+          <h3 className="subsection-title">Context only</h3>
+          <p className="section-note">
+            These can raise Caution but never fail a token. Arbitrage and market-making bots trade the same way wash traders
+            do, so wallet patterns alone cannot tell them apart.
+          </p>
+          <ul className="signal-list">
+            {context.map((s) => <SignalRow key={s.id} s={s} />)}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

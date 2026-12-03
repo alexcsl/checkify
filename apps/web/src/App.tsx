@@ -1,0 +1,106 @@
+import { useEffect, useState } from "react";
+import { Mark } from "./components/Mark.tsx";
+import { CheckPage } from "./pages/CheckPage.tsx";
+import { BenchmarkPage } from "./pages/BenchmarkPage.tsx";
+import { HowPage } from "./pages/HowPage.tsx";
+
+type Route = "check" | "benchmark" | "how";
+type Theme = "light" | "dark";
+
+function readRoute(): Route {
+  const path = window.location.hash.replace(/^#/, "").split("?")[0];
+  if (path === "/benchmark") return "benchmark";
+  if (path === "/how") return "how";
+  return "check";
+}
+
+function readTheme(): Theme {
+  try {
+    const saved = localStorage.getItem("checkify-theme");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {}
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+const nav: { route: Route; href: string; label: string }[] = [
+  { route: "check", href: "#/", label: "Check" },
+  { route: "how", href: "#/how", label: "How it works" },
+  { route: "benchmark", href: "#/benchmark", label: "Benchmark" },
+];
+
+export function App() {
+  const [route, setRoute] = useState<Route>(readRoute);
+  const [theme, setTheme] = useState<Theme>(readTheme);
+
+  useEffect(() => {
+    const onHash = () => setRoute(readRoute());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    try {
+      localStorage.setItem("checkify-theme", next);
+    } catch {}
+  }
+
+  useEffect(() => {
+    const titles: Record<Route, string> = { check: "Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify" };
+    document.title = titles[route];
+  }, [route]);
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#main">Skip to content</a>
+      <header className="masthead">
+        <a className="brand" href="#/" aria-label="Checkify home">
+          <Mark size={28} />
+          <span className="wordmark">Checkify</span>
+        </a>
+        <nav aria-label="Main">
+          <ul>
+            {nav.map((n) => (
+              <li key={n.route}>
+                <a href={n.href} aria-current={route === n.route ? "page" : undefined}>{n.label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+        >
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" />
+          </svg>
+        </button>
+      </header>
+
+      <main id="main" tabIndex={-1}>
+        {route === "check" && <CheckPage />}
+        {route === "how" && <HowPage />}
+        {route === "benchmark" && <BenchmarkPage />}
+      </main>
+
+      <footer className="footer">
+        <p className="attribution">
+          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
+          <span>Data provided by CoinGecko. Exit quotes from Jupiter. Mint data from Solana RPC.</span>
+        </p>
+        <p className="fine">
+          Checkify describes market conditions at one moment. It is not financial advice and does not tell you whether a token
+          will go up or down.
+        </p>
+      </footer>
+    </div>
+  );
+}

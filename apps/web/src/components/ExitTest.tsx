@@ -1,0 +1,91 @@
+import { defaultPolicy, type RoundTrip } from "@checkify/core";
+import { signedPct, usd, utcStamp } from "../format.ts";
+
+const band = defaultPolicy.exitLossPct1x;
+
+function zone(lossPct: number): "pass" | "caution" | "fail" {
+  if (lossPct <= band.pass) return "pass";
+  if (lossPct > band.fail) return "fail";
+  return "caution";
+}
+
+export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | null; sizeUsd: number }) {
+  const rows = [...(roundTrips ?? [])].sort((a, b) => a.multiplier - b.multiplier);
+  const main = rows.find((r) => r.multiplier === 1);
+
+  if (!main) {
+    return (
+      <section className="exit" aria-labelledby="exit-title">
+        <h2 id="exit-title" className="section-title">Exit test</h2>
+        <p className="exit-headline exit-empty">
+          No round-trip quote was available for {usd(sizeUsd)}. Jupiter may have no route for this token right now.
+        </p>
+      </section>
+    );
+  }
+
+  const maxLoss = Math.max(...rows.map((r) => r.lossPct), 0);
+  const scaleMax = Math.max(band.fail + 5, Math.ceil(maxLoss / 5) * 5 + 5);
+  const at = (pct: number) => `${(Math.min(Math.max(pct, 0), scaleMax) / scaleMax) * 100}%`;
+  const ticks = Array.from({ length: scaleMax / 5 + 1 }, (_, i) => i * 5);
+
+  return (
+    <section className="exit" aria-labelledby="exit-title">
+      <h2 id="exit-title" className="section-title">Exit test</h2>
+      <p className={`exit-headline zone-${zone(main.lossPct)}`}>
+        Put in <strong>{usd(main.inUsd)}</strong>, get back <strong>{usd(main.outUsd)}</strong> right now{" "}
+        <span className="exit-change">({signedPct(-main.lossPct)})</span>
+      </p>
+
+      <div className="ruler" role="img" aria-label={`Round-trip loss: ${rows.map((r) => `${r.multiplier}x ${r.lossPct.toFixed(1)}%`).join(", ")}. Pass up to ${band.pass}%, fail above ${band.fail}%.`}>
+        <div className="ruler-track">
+          <span className="ruler-zone zone-pass" style={{ left: 0, width: at(band.pass) }} />
+          <span className="ruler-zone zone-caution" style={{ left: at(band.pass), width: `calc(${at(band.fail)} - ${at(band.pass)})` }} />
+          <span className="ruler-zone zone-fail" style={{ left: at(band.fail), right: 0 }} />
+          {rows.map((r) => (
+            <span
+              key={r.multiplier}
+              className={`ruler-pin pin-${String(r.multiplier).replace(".", "")}`}
+              style={{ left: at(r.lossPct) }}
+            >
+              <span className="pin-label">{r.multiplier}x</span>
+            </span>
+          ))}
+        </div>
+        <div className="ruler-ticks" aria-hidden="true">
+          {ticks.map((t) => (
+            <span key={t} style={{ left: at(t) }}>{t === 0 ? "0" : `-${t}%`}</span>
+          ))}
+        </div>
+      </div>
+
+      <table className="exit-table">
+        <caption className="sr-only">Round-trip quotes at three trade sizes</caption>
+        <thead>
+          <tr>
+            <th scope="col">Size</th>
+            <th scope="col">You put in</th>
+            <th scope="col">You get back</th>
+            <th scope="col">Change</th>
+            <th scope="col" className="route-col">Route (buy, then sell)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.multiplier} className={r.multiplier === 1 ? "is-main" : undefined}>
+              <th scope="row">{r.multiplier}x</th>
+              <td>{usd(r.inUsd)}</td>
+              <td>{usd(r.outUsd)}</td>
+              <td className={`zone-text-${zone(r.lossPct)}`}>{signedPct(-r.lossPct)}</td>
+              <td className="route-col">{r.buyRoute.join(", ")}; {r.sellRoute.join(", ")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="quote-note">
+        Quote, not a guarantee. Buy quote then sell quote for the tokens received, from Jupiter at{" "}
+        <time dateTime={main.quotedAt}>{utcStamp(main.quotedAt)}</time>. Prices move; the swap is re-quoted before you sign.
+      </p>
+    </section>
+  );
+}

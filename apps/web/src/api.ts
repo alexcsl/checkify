@@ -1,0 +1,103 @@
+import type { CheckResult, Verdict } from "@checkify/core";
+import mockIndex from "./mocks/index.json";
+
+export interface SampleTrade {
+  wallet: string;
+  kind: "buy" | "sell";
+  volumeUsd: number;
+}
+
+export interface CheckResponse extends CheckResult {
+  token?: { symbol: string; name: string } | null;
+  trades?: SampleTrade[];
+}
+
+export interface ExampleToken {
+  mint: string;
+  symbol: string;
+  name: string;
+  verdict: Verdict;
+}
+
+export interface ConfusionMatrix {
+  holds: { good: number; bad: number };
+  caution: { good: number; bad: number };
+  fails: { good: number; bad: number };
+  insufficient: { good: number; bad: number };
+}
+
+export interface BenchmarkReport {
+  cohorts: number;
+  labelled: number;
+  firstLabelsOn: string;
+  heldOut: {
+    confusion: ConfusionMatrix | null;
+    falseHolds: number | null;
+    upperBound95: number | null;
+  };
+}
+
+export class CheckError extends Error {
+  readonly kind: "invalid" | "not_found" | "network" | "server";
+  constructor(kind: CheckError["kind"], message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
+
+export const usingMocks = !API_URL;
+export const examples = mockIndex as ExampleToken[];
+
+const mocks = import.meta.glob<CheckResponse>(["./mocks/*.json", "!./mocks/index.json"], { import: "default" });
+
+const MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+export function isMint(value: string): boolean {
+  return MINT_PATTERN.test(value);
+}
+
+export async function checkToken(mint: string, sizeUsd: number): Promise<CheckResponse> {
+  if (!isMint(mint)) {
+    throw new CheckError("invalid", "That is not a Solana mint address. Paste the 32 to 44 character address of the token.");
+  }
+  if (!Number.isFinite(sizeUsd) || sizeUsd <= 0) {
+    throw new CheckError("invalid", "Enter a trade size in USD greater than zero.");
+  }
+
+  if (!API_URL) {
+    const load = mocks[`./mocks/${mint}.json`];
+    if (!load) {
+      throw new CheckError(
+        "not_found",
+        "Demo mode only has recorded data for the example tokens below. Pick one of them, or run with VITE_API_URL set for live checks.",
+      );
+    }
+    return load();
+  }
+
+  const url = `${API_URL}/check?mint=${encodeURIComponent(mint)}&size=${encodeURIComponent(String(sizeUsd))}`;
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { accept: "application/json" } });
+  } catch {
+    throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
+  }
+  if (res.status === 404) {
+    throw new CheckError("not_found", "No pools were found for this mint on Solana.");
+  }
+  if (!res.ok) {
+    throw new CheckError("server", `The Checkify API returned an error (${res.status}). Try again in a minute.`);
+  }
+  return (await res.json()) as CheckResponse;
+}
+
+export async function getBenchmark(): Promise<BenchmarkReport> {
+  return {
+    cohorts: 0,
+    labelled: 0,
+    firstLabelsOn: "2026-12-06",
+    heldOut: { confusion: null, falseHolds: null, upperBound95: null },
+  };
+}
