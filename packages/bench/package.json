@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./eval": "./src/eval.ts",
+    "./label": "./src/label.ts"
+  },
   "scripts": {
     "cohort": "node --experimental-strip-types scripts/cohort.ts",
     "label": "node --experimental-strip-types scripts/label.ts",
