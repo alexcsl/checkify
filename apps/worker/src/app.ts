@@ -1,0 +1,73 @@
+import { fetchSnapshot } from "@checkify/data";
+import { createMcpHandler } from "agents/mcp/server";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { buildBenchmark } from "./benchmark.ts";
+import { MINT_PATTERN, parseSize, performCheck } from "./check.ts";
+import type { CheckContext } from "./check.ts";
+import type { Env } from "./env.ts";
+import { buildMcpServer } from "./mcp.ts";
+import { d1Repo } from "./repo.ts";
+import type { Repo } from "./repo.ts";
+
+export interface AppOptions {
+  repo?: (env: Env) => Repo;
+  fetchSnapshot?: CheckContext["fetchSnapshot"];
+  fetch?: typeof fetch;
+  now?: () => number;
+}
+
+export function createApp(options: AppOptions = {}) {
+  const app = new Hono<{ Bindings: Env }>();
+  const now = options.now ?? Date.now;
+  const repoFor = options.repo ?? ((env: Env) => d1Repo(env.DB));
+  const ctxFor = (env: Env): CheckContext => ({
+    env,
+    repo: repoFor(env),
+    fetchSnapshot: options.fetchSnapshot ?? fetchSnapshot,
+    fetch: options.fetch,
+    now,
+  });
+  const ipOf = (req: Request) => req.headers.get("cf-connecting-ip") ?? "local";
+  const publicCors = cors({ origin: "*", allowMethods: ["GET", "OPTIONS"] });
+
+  app.use("/health", publicCors);
+  app.use("/check", publicCors);
+  app.use("/benchmark", publicCors);
+
+  app.get("/health", (c) => c.json({ ok: true }));
+
+  app.get("/check", async (c) => {
+    const mint = c.req.query("mint") ?? "";
+    if (!MINT_PATTERN.test(mint)) return c.json({ error: "invalid_mint" }, 400);
+    const size = parseSize(c.req.query("size"));
+    if (size === null) return c.json({ error: "invalid_size" }, 400);
+
+    const outcome = await performCheck(ctxFor(c.env), mint, size, ipOf(c.req.raw));
+    switch (outcome.status) {
+      case "ok":
+        c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
+        return c.json(outcome.body);
+      case "not_found":
+        return c.json({ error: "not_found" }, 404);
+      case "rate_limited":
+        c.header("retry-after", String(outcome.retryAfterSec));
+        return c.json({ error: "rate_limited" }, 429);
+      default:
+        return c.json({ error: "upstream_error" }, 502);
+    }
+  });
+
+  app.get("/benchmark", async (c) => {
+    const repo = repoFor(c.env);
+    const [rows, stats] = await Promise.all([repo.listFirstLabelPerMint(), repo.checkStats()]);
+    return c.json(buildBenchmark(rows, stats, now()));
+  });
+
+  app.all("/mcp", (c) => {
+    const handler = createMcpHandler(() => buildMcpServer(ctxFor(c.env), ipOf(c.req.raw)));
+    return handler.fetch(c.req.raw);
+  });
+
+  return app;
+}

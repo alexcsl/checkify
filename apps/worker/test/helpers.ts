@@ -1,0 +1,84 @@
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { MarketSnapshot } from "@checkify/core";
+import type { Env } from "../src/env.ts";
+import type { CheckRow, CheckStats, LabelRow, LabelledCheck, PendingCheck, Repo } from "../src/repo.ts";
+
+const root = resolve(import.meta.dirname, "../../..");
+export const fixtureDir = join(root, "fixtures");
+export const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+
+export const recorded = (mint: string): { sizeUsd: number; snapshot: MarketSnapshot } =>
+  JSON.parse(readFileSync(join(fixtureDir, "snapshots", `${mint}.json`), "utf8"));
+
+export const testEnv = { COINGECKO_API_KEY: "test-key", SOLANA_RPC_URL: "https://rpc.invalid" } as unknown as Env;
+
+export interface MemoryRepo extends Repo {
+  checks: (CheckRow & { id: number })[];
+  labels: LabelRow[];
+  cache: Map<string, { body: string; expiresAt: number }>;
+  hits: Map<string, number>;
+}
+
+export function memoryRepo(): MemoryRepo {
+  const checks: MemoryRepo["checks"] = [];
+  const labels: LabelRow[] = [];
+  const cache: MemoryRepo["cache"] = new Map();
+  const hits: MemoryRepo["hits"] = new Map();
+  return {
+    checks,
+    labels,
+    cache,
+    hits,
+    async getCachedResponse(key, nowMs) {
+      const hit = cache.get(key);
+      return hit && hit.expiresAt > nowMs ? hit.body : null;
+    },
+    async putCachedResponse(key, body, expiresAt) {
+      cache.set(key, { body, expiresAt });
+    },
+    async countHit(ipHash, window) {
+      const k = `${ipHash}:${window}`;
+      hits.set(k, (hits.get(k) ?? 0) + 1);
+      return hits.get(k)!;
+    },
+    async insertCheck(row) {
+      const id = checks.length + 1;
+      checks.push({ ...row, id });
+      return id;
+    },
+    async listUnlabelled(olderThanIso, newerThanIso, limit): Promise<PendingCheck[]> {
+      const labelled = new Set(labels.map((l) => l.checkId));
+      return checks
+        .filter((c) => !labelled.has(c.id) && c.createdAt <= olderThanIso && c.createdAt > newerThanIso)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .slice(0, limit)
+        .map((c) => ({
+          id: c.id, mint: c.mint, sizeUsd: c.sizeUsd, priceUsd: c.priceUsd,
+          topPoolAddress: c.topPoolAddress, topPoolReserveUsd: c.topPoolReserveUsd, createdAt: c.createdAt,
+        }));
+    },
+    async insertLabel(row) {
+      labels.push(row);
+    },
+    async listFirstLabelPerMint(): Promise<LabelledCheck[]> {
+      const seen = new Set<string>();
+      const out: LabelledCheck[] = [];
+      for (const c of checks) {
+        const l = labels.find((x) => x.checkId === c.id);
+        if (!l || seen.has(c.mint)) continue;
+        seen.add(c.mint);
+        out.push({ mint: c.mint, verdict: c.verdict, label: l.label });
+      }
+      return out;
+    },
+    async checkStats(): Promise<CheckStats> {
+      const days = new Set(checks.map((c) => c.createdAt.slice(0, 10)));
+      const first = checks.map((c) => c.createdAt).sort()[0] ?? null;
+      return { checkDays: days.size, firstCheckAt: first };
+    },
+    async purgeExpired(nowMs) {
+      for (const [k, v] of cache) if (v.expiresAt <= nowMs) cache.delete(k);
+    },
+  };
+}

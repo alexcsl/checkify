@@ -1,0 +1,64 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { ATTRIBUTION, DEFAULT_SIZE_USD, MAX_SIZE_USD, MIN_SIZE_USD, MINT_PATTERN, performCheck } from "./check.ts";
+import type { CheckContext, CheckResponse } from "./check.ts";
+
+export function toToolOutput(r: CheckResponse) {
+  return {
+    mint: r.mint,
+    token: r.token,
+    sizeUsd: r.sizeUsd,
+    verdict: r.verdict,
+    confidence: r.confidence,
+    exitTest: (r.roundTrips ?? []).map((t) => ({
+      multiplier: t.multiplier,
+      inUsd: t.inUsd,
+      outUsd: t.outUsd,
+      lossPct: Math.round(t.lossPct * 100) / 100,
+    })),
+    signals: r.signals.map((s) => ({
+      id: s.id,
+      status: s.status,
+      value: s.value,
+      threshold: s.threshold,
+      reason: s.reason,
+    })),
+    sample: r.sample,
+    asOf: r.asOf,
+    engineVersion: r.engineVersion,
+    policyVersion: r.policyVersion,
+    attribution: `${ATTRIBUTION.text} (${ATTRIBUTION.url})`,
+  };
+}
+
+const text = (message: string, isError = false) => ({
+  content: [{ type: "text" as const, text: message }],
+  ...(isError ? { isError: true } : {}),
+});
+
+export function buildMcpServer(ctx: CheckContext, ip: string): McpServer {
+  const server = new McpServer({ name: "checkify", version: "0.1.0" });
+  server.registerTool(
+    "check_token",
+    {
+      title: "Check a Solana token",
+      description:
+        "Scores a Solana token for exit liquidity and wash-trading signals. Returns a verdict (holds, caution, fails, insufficient), " +
+        "confidence, simulated round-trip exit tests, and per-signal reasons. Not financial advice.",
+      inputSchema: z.object({
+        mint: z.string().regex(MINT_PATTERN).describe("Solana token mint address (base58)"),
+        sizeUsd: z.number().min(MIN_SIZE_USD).max(MAX_SIZE_USD).optional()
+          .describe(`Intended trade size in USD, default ${DEFAULT_SIZE_USD}`),
+      }),
+    },
+    async ({ mint, sizeUsd }) => {
+      const outcome = await performCheck(ctx, mint, sizeUsd ?? DEFAULT_SIZE_USD, ip);
+      if (outcome.status === "not_found") return text("No pools were found for this mint on Solana.", true);
+      if (outcome.status === "rate_limited") return text(`Rate limited. Retry in ${outcome.retryAfterSec} seconds.`, true);
+      if (outcome.status === "error") return text("The check could not be completed. Try again shortly.", true);
+      const output = toToolOutput(outcome.body);
+      return { content: [{ type: "text" as const, text: JSON.stringify(output) }], structuredContent: output };
+    },
+  );
+  return server;
+}
