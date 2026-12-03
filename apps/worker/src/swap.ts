@@ -1,0 +1,290 @@
+import { address, getAddressDecoder, getAddressEncoder, getProgramDerivedAddress, isAddress } from "@solana/addresses";
+import type { Address } from "@solana/addresses";
+import { AccountRole } from "@solana/instructions";
+import type { Instruction } from "@solana/instructions";
+import {
+  appendTransactionMessageInstructions,
+  compressTransactionMessageUsingAddressLookupTables,
+  createTransactionMessage,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/transaction-messages";
+import { compileTransaction, getBase64EncodedWireTransaction } from "@solana/transactions";
+import { MAX_SIZE_USD, MIN_SIZE_USD, rateLimitKey, sha256Hex } from "./check.ts";
+import type { Env } from "./env.ts";
+import type { Repo } from "./repo.ts";
+
+type Blockhash = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0]["blockhash"];
+
+export const WSOL_MINT = "So11111111111111111111111111111111111111112";
+export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+export const JUPITER_BASE = "https://api.jup.ag/swap/v2";
+export const PLATFORM_FEE_BPS = 30;
+export const SLIPPAGE_BPS = 50;
+export const QUOTE_TTL_SEC = 45;
+export const SWAP_LIMIT_PER_MINUTE = 5;
+export const SWAP_LIMIT_PER_DAY = 40;
+export const SWAP_GLOBAL_PER_MINUTE = 20;
+const RATE_WINDOW_SEC = 60;
+const WINDOWS_PER_DAY = 1440;
+
+export async function deriveAta(owner: string, mint: string, tokenProgram: string = TOKEN_PROGRAM): Promise<Address> {
+  const enc = getAddressEncoder();
+  const [ata] = await getProgramDerivedAddress({
+    programAddress: address(ATA_PROGRAM),
+    seeds: [enc.encode(address(owner)), enc.encode(address(tokenProgram)), enc.encode(address(mint))],
+  });
+  return ata;
+}
+
+export interface SwapContext {
+  env: Pick<Env, "JUPITER_API_KEY" | "SOLANA_RPC_URL" | "FEE_WALLET">;
+  repo: Repo;
+  now: () => number;
+  fetch?: typeof fetch;
+}
+
+export interface SwapQuote {
+  inputMint: string;
+  outputMint: string;
+  inAmount: string;
+  outAmount: string;
+  minOutAmount: string;
+  outDecimals: number;
+  sizeUsd: number;
+  priceImpactPct: number;
+  routeLabels: string[];
+  slippageBps: number;
+  feeBps: number;
+  feeReason: string | null;
+}
+
+export interface SwapBuild {
+  transaction: string;
+  expiresAt: string;
+  lastValidBlockHeight: number;
+  quote: SwapQuote;
+}
+
+export type SwapOutcome =
+  | { status: "ok"; body: SwapBuild }
+  | { status: "invalid"; error: "invalid_mint" | "invalid_size" | "invalid_user" }
+  | { status: "rate_limited"; retryAfterSec: number }
+  | { status: "no_route" }
+  | { status: "error"; busy: boolean };
+
+interface ApiInstruction {
+  programId: string;
+  accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[];
+  data: string;
+}
+
+interface BuildResponse {
+  inAmount: string;
+  outAmount: string;
+  otherAmountThreshold: string;
+  slippageBps: number;
+  priceImpactPct?: string | number;
+  routePlan: { swapInfo: { label?: string } }[];
+  computeBudgetInstructions?: ApiInstruction[];
+  setupInstructions?: ApiInstruction[];
+  swapInstruction: ApiInstruction;
+  cleanupInstruction?: ApiInstruction | null;
+  otherInstructions?: ApiInstruction[];
+  addressesByLookupTableAddress?: Record<string, string[]> | null;
+  blockhashWithMetadata: { blockhash: number[]; lastValidBlockHeight: number };
+}
+
+class Upstream extends Error {
+  constructor(readonly status: number) {
+    super(`upstream ${status}`);
+  }
+}
+
+function fromBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function toInstruction(ix: ApiInstruction): Instruction {
+  return {
+    programAddress: address(ix.programId),
+    accounts: ix.accounts.map((a) => ({
+      address: address(a.pubkey),
+      role: a.isSigner ? (a.isWritable ? AccountRole.WRITABLE_SIGNER : AccountRole.READONLY_SIGNER) : a.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY,
+    })),
+    data: fromBase64(ix.data),
+  };
+}
+
+export function buildTransactionBase64(res: BuildResponse, payer: string): string {
+  const ordered = [
+    ...(res.computeBudgetInstructions ?? []),
+    ...(res.setupInstructions ?? []),
+    res.swapInstruction,
+    ...(res.cleanupInstruction ? [res.cleanupInstruction] : []),
+    ...(res.otherInstructions ?? []),
+  ].map(toInstruction);
+  const tables: Record<Address, Address[]> = {};
+  for (const [table, addrs] of Object.entries(res.addressesByLookupTableAddress ?? {})) tables[address(table)] = addrs.map((a) => address(a));
+  const withLifetime = setTransactionMessageLifetimeUsingBlockhash(
+    {
+      blockhash: getAddressDecoder().decode(Uint8Array.from(res.blockhashWithMetadata.blockhash)) as unknown as Blockhash,
+      lastValidBlockHeight: BigInt(res.blockhashWithMetadata.lastValidBlockHeight),
+    },
+    setTransactionMessageFeePayer(address(payer), createTransactionMessage({ version: 0 })),
+  );
+  const message = compressTransactionMessageUsingAddressLookupTables(
+    appendTransactionMessageInstructions(ordered, withLifetime),
+    tables,
+  );
+  return getBase64EncodedWireTransaction(compileTransaction(message));
+}
+
+export function validateSwapInput(
+  body: unknown,
+): { ok: true; mint: string; sizeUsd: number; user: string } | { ok: false; error: "invalid_mint" | "invalid_size" | "invalid_user" } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const mint = b.mint;
+  const user = b.userPublicKey;
+  const size = b.sizeUsd;
+  if (typeof mint !== "string" || !isAddress(mint) || mint === WSOL_MINT) return { ok: false, error: "invalid_mint" };
+  if (typeof user !== "string" || !isAddress(user)) return { ok: false, error: "invalid_user" };
+  if (typeof size !== "number" || !Number.isFinite(size) || size < MIN_SIZE_USD || size > MAX_SIZE_USD) {
+    return { ok: false, error: "invalid_size" };
+  }
+  return { ok: true, mint, sizeUsd: size, user };
+}
+
+async function rateLimit(ctx: SwapContext, ip: string): Promise<number | null> {
+  const nowMs = ctx.now();
+  const window = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC);
+  const retryAfterSec = (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000);
+  const day = Math.floor(window / WINDOWS_PER_DAY);
+  const untilTomorrow = (day + 1) * 86_400 - Math.floor(nowMs / 1000);
+  const client = `swap:${await sha256Hex(rateLimitKey(ip))}`;
+  if ((await ctx.repo.countHit(client, window)) > SWAP_LIMIT_PER_MINUTE) return retryAfterSec;
+  if ((await ctx.repo.countHit(`${client}:day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > SWAP_LIMIT_PER_DAY) return untilTomorrow;
+  if ((await ctx.repo.countHit("swap-global", window)) > SWAP_GLOBAL_PER_MINUTE) return retryAfterSec;
+  return null;
+}
+
+async function jupiter<T>(ctx: SwapContext, path: string, params: Record<string, string>): Promise<T> {
+  const f = ctx.fetch ?? fetch;
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (ctx.env.JUPITER_API_KEY) headers["x-api-key"] = ctx.env.JUPITER_API_KEY;
+  const res = await f(`${JUPITER_BASE}${path}?${new URLSearchParams(params)}`, { headers });
+  if (!res.ok) throw new Upstream(res.status);
+  return (await res.json()) as T;
+}
+
+async function rpc<T>(ctx: SwapContext, method: string, params: unknown[]): Promise<T> {
+  const f = ctx.fetch ?? fetch;
+  const res = await f(ctx.env.SOLANA_RPC_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  if (!res.ok) throw new Upstream(res.status);
+  const json = (await res.json()) as { result?: T; error?: unknown };
+  if (json.error !== undefined) throw new Upstream(502);
+  return json.result as T;
+}
+
+interface AccountInfo {
+  value: { owner: string; data: unknown } | null;
+}
+
+async function mintDecimals(ctx: SwapContext, mint: string): Promise<number | null> {
+  const info = await rpc<{ value: { owner: string; data: { parsed?: { type?: string; info?: { decimals?: number } } } } | null }>(
+    ctx,
+    "getAccountInfo",
+    [mint, { encoding: "jsonParsed", commitment: "confirmed" }],
+  );
+  const parsed = info.value?.data?.parsed;
+  return parsed?.type === "mint" && typeof parsed.info?.decimals === "number" ? parsed.info.decimals : null;
+}
+
+async function resolveFee(ctx: SwapContext): Promise<{ feeAccount: string | null; reason: string | null }> {
+  const wallet = ctx.env.FEE_WALLET;
+  if (!wallet) return { feeAccount: null, reason: "fee_wallet_not_configured" };
+  if (!isAddress(wallet)) return { feeAccount: null, reason: "fee_wallet_invalid" };
+  const ata = await deriveAta(wallet, WSOL_MINT);
+  let info: AccountInfo;
+  try {
+    info = await rpc<AccountInfo>(ctx, "getAccountInfo", [ata, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "confirmed" }]);
+  } catch {
+    return { feeAccount: null, reason: "fee_account_check_failed" };
+  }
+  if (!info.value || info.value.owner !== TOKEN_PROGRAM) return { feeAccount: null, reason: "fee_account_missing" };
+  return { feeAccount: ata, reason: null };
+}
+
+export async function buildSwap(ctx: SwapContext, body: unknown, ip: string): Promise<SwapOutcome> {
+  const input = validateSwapInput(body);
+  if (!input.ok) return { status: "invalid", error: input.error };
+  const limited = await rateLimit(ctx, ip);
+  if (limited !== null) return { status: "rate_limited", retryAfterSec: limited };
+
+  try {
+    const [priced, decimals, fee] = await Promise.all([
+      jupiter<{ outAmount: string }>(ctx, "/order", {
+        inputMint: USDC_MINT,
+        outputMint: WSOL_MINT,
+        amount: String(Math.round(input.sizeUsd * 1_000_000)),
+      }),
+      mintDecimals(ctx, input.mint),
+      resolveFee(ctx),
+    ]);
+    if (decimals === null) return { status: "invalid", error: "invalid_mint" };
+    const lamports = BigInt(priced.outAmount);
+    if (lamports <= 0n) return { status: "error", busy: false };
+
+    const params: Record<string, string> = {
+      inputMint: WSOL_MINT,
+      outputMint: input.mint,
+      amount: lamports.toString(),
+      taker: input.user,
+      slippageBps: String(SLIPPAGE_BPS),
+    };
+    if (fee.feeAccount) {
+      params.platformFeeBps = String(PLATFORM_FEE_BPS);
+      params.feeAccount = fee.feeAccount;
+    }
+    const built = await jupiter<BuildResponse>(ctx, "/build", params);
+    const transaction = buildTransactionBase64(built, input.user);
+    const nowMs = ctx.now();
+    return {
+      status: "ok",
+      body: {
+        transaction,
+        expiresAt: new Date(nowMs + QUOTE_TTL_SEC * 1000).toISOString(),
+        lastValidBlockHeight: built.blockhashWithMetadata.lastValidBlockHeight,
+        quote: {
+          inputMint: WSOL_MINT,
+          outputMint: input.mint,
+          inAmount: built.inAmount,
+          outAmount: built.outAmount,
+          minOutAmount: built.otherAmountThreshold,
+          outDecimals: decimals,
+          sizeUsd: input.sizeUsd,
+          priceImpactPct: Math.abs(Number(built.priceImpactPct ?? 0)),
+          routeLabels: [...new Set(built.routePlan.map((r) => r.swapInfo.label).filter((l): l is string => !!l))],
+          slippageBps: built.slippageBps ?? SLIPPAGE_BPS,
+          feeBps: fee.feeAccount ? PLATFORM_FEE_BPS : 0,
+          feeReason: fee.reason,
+        },
+      },
+    };
+  } catch (err) {
+    if (err instanceof Upstream) {
+      if (err.status === 400 || err.status === 404) return { status: "no_route" };
+      return { status: "error", busy: err.status === 429 };
+    }
+    return { status: "error", busy: false };
+  }
+}

@@ -6,6 +6,7 @@ import { buildBenchmark } from "./benchmark.ts";
 import { MINT_PATTERN, parseSize, performCheck } from "./check.ts";
 import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
+import { buildSwap } from "./swap.ts";
 import { buildMcpServer } from "./mcp.ts";
 import { d1Repo } from "./repo.ts";
 import type { Repo } from "./repo.ts";
@@ -34,6 +35,7 @@ export function createApp(options: AppOptions = {}) {
   app.use("/health", publicCors);
   app.use("/check", publicCors);
   app.use("/benchmark", publicCors);
+  app.use("/swap/build", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], allowHeaders: ["content-type"] }));
 
   app.get("/health", (c) => c.json({ ok: true }));
 
@@ -55,6 +57,29 @@ export function createApp(options: AppOptions = {}) {
         return c.json({ error: "rate_limited" }, 429);
       default:
         return c.json({ error: "upstream_error" }, 502);
+    }
+  });
+
+  app.post("/swap/build", async (c) => {
+    let body: unknown = null;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "invalid_body" }, 400);
+    }
+    const outcome = await buildSwap({ env: c.env, repo: repoFor(c.env), now, fetch: options.fetch }, body, ipOf(c.req.raw));
+    switch (outcome.status) {
+      case "ok":
+        return c.json(outcome.body);
+      case "invalid":
+        return c.json({ error: outcome.error }, 400);
+      case "rate_limited":
+        c.header("retry-after", String(outcome.retryAfterSec));
+        return c.json({ error: "rate_limited" }, 429);
+      case "no_route":
+        return c.json({ error: "no_route" }, 422);
+      default:
+        return c.json({ error: outcome.busy ? "upstream_busy" : "upstream_error" }, outcome.busy ? 503 : 502);
     }
   });
 
