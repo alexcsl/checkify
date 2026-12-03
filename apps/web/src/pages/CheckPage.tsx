@@ -182,7 +182,7 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
 
       <WalletChart trades={result.trades ?? null} />
 
-      <BuyLink mint={result.mint} verdict={result.verdict} />
+      <BuyLink mint={result.mint} verdict={result.verdict} sizeUsd={requestedSize} />
     </>
   );
 }

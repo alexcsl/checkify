@@ -11,6 +11,10 @@
   },
   "dependencies": {
     "@checkify/core": "workspace:*",
+    "@solana/wallet-standard-features": "1.5.0",
+    "@wallet-standard/app": "1.1.1",
+    "@wallet-standard/base": "1.1.1",
+    "@wallet-standard/features": "1.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

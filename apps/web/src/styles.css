@@ -998,3 +998,83 @@ main {
     animation: none;
   }
 }
+
+.buy-panel {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.buy-panel p {
+  flex: none;
+}
+
+.buy-wallets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.buy-wallets .secondary {
+  gap: 8px;
+}
+
+.buy-wallets img {
+  border-radius: var(--radius-s);
+}
+
+.buy p.buy-who {
+  color: var(--ink);
+}
+
+.buy-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.buy-quote {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-width: 34rem;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--sunk);
+  font-size: 0.9375rem;
+}
+
+.buy-quote div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+
+.buy-quote dt {
+  color: var(--muted);
+}
+
+.buy-quote dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.buy p.buy-error {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.buy-sig {
+  color: var(--brand);
+  font-family: var(--code);
+}

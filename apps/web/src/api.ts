@@ -52,6 +52,53 @@ export const examples = mockIndex as ExampleToken[];
 
 const mocks = import.meta.glob<CheckResponse>(["./mocks/*.json", "!./mocks/index.json"], { import: "default" });
 
+export interface SwapQuote {
+  inputMint: string;
+  outputMint: string;
+  inAmount: string;
+  outAmount: string;
+  minOutAmount: string;
+  outDecimals: number;
+  sizeUsd: number;
+  priceImpactPct: number;
+  routeLabels: string[];
+  slippageBps: number;
+  feeBps: number;
+  feeReason: string | null;
+}
+
+export interface SwapBuild {
+  transaction: string;
+  expiresAt: string;
+  lastValidBlockHeight: number;
+  quote: SwapQuote;
+}
+
+export const swapAvailable = !!API_URL;
+
+export async function buildSwap(mint: string, sizeUsd: number, userPublicKey: string): Promise<SwapBuild> {
+  if (!API_URL) throw new CheckError("server", "Swaps need the live API.");
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/swap/build`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ mint, sizeUsd, userPublicKey }),
+    });
+  } catch {
+    throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
+  }
+  if (res.status === 422) throw new CheckError("not_found", "Jupiter found no route for this token at this size.");
+  if (res.status === 429) {
+    const wait = Number(res.headers.get("retry-after"));
+    const when = Number.isFinite(wait) && wait > 0 && wait < 120 ? `in ${wait} seconds` : "later";
+    throw new CheckError("server", `Too many quotes right now. Try again ${when}.`);
+  }
+  if (res.status === 400) throw new CheckError("invalid", "This token or size cannot be bought through Checkify.");
+  if (!res.ok) throw new CheckError("server", "Could not build the swap right now. Try again in a minute.");
+  return (await res.json()) as SwapBuild;
+}
+
 const MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export function isMint(value: string): boolean {
