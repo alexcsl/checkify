@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getAddressDecoder } from "@solana/addresses";
 import { createApp } from "../src/app.ts";
 import {
-  MAX_QUOTES, PORTFOLIO_LIMIT_PER_DAY, PORTFOLIO_LIMIT_PER_MINUTE, PRICE_BATCH, parseHoldings,
+  MAX_QUOTES, PORTFOLIO_GLOBAL_PER_DAY, PORTFOLIO_LIMIT_PER_DAY, PORTFOLIO_LIMIT_PER_MINUTE, PRICE_BATCH, parseHoldings,
 } from "../src/portfolio.ts";
 import type { PortfolioResponse } from "../src/portfolio.ts";
 import { USDC_MINT, WSOL_MINT } from "../src/swap.ts";
@@ -250,6 +250,16 @@ describe("GET /portfolio", () => {
     const daily = await get(mintN(7000));
     expect(daily.status).toBe(429);
     expect(Number(daily.headers.get("retry-after"))).toBeGreaterThan(60);
+  });
+
+  it("caps uncached portfolio checks across all clients per day", async () => {
+    const { repo, get, calls } = setup(basic);
+    const day = Math.floor(NOW / 86_400_000);
+    for (let i = 0; i < PORTFOLIO_GLOBAL_PER_DAY; i++) await repo.countHit(`portfolio-global-day:${day}`, (day + 1) * 1440);
+    const res = await get(OWNER, "7.7.7.7");
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(60);
+    expect(calls).toHaveLength(0);
   });
 
   it("returns 502 when holdings or prices are unavailable", async () => {

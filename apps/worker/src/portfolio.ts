@@ -10,6 +10,7 @@ export const JUP_PRO = "https://api.jup.ag";
 export const PORTFOLIO_LIMIT_PER_MINUTE = 3;
 export const PORTFOLIO_LIMIT_PER_DAY = 20;
 export const PORTFOLIO_GLOBAL_PER_MINUTE = 30;
+export const PORTFOLIO_GLOBAL_PER_DAY = 1000;
 export const PORTFOLIO_CACHE_TTL_MS = 60_000;
 export const PRICE_BATCH = 100;
 export const MAX_PRICE_BATCHES = 2;
@@ -113,6 +114,7 @@ async function rateLimit(ctx: PortfolioContext, ip: string): Promise<number | nu
   if ((await ctx.repo.countHit(client, window)) > PORTFOLIO_LIMIT_PER_MINUTE) return retryAfterSec;
   if ((await ctx.repo.countHit(`${client}:day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > PORTFOLIO_LIMIT_PER_DAY) return untilTomorrow;
   if ((await ctx.repo.countHit("portfolio-global", window)) > PORTFOLIO_GLOBAL_PER_MINUTE) return retryAfterSec;
+  if ((await ctx.repo.countHit(`portfolio-global-day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > PORTFOLIO_GLOBAL_PER_DAY) return untilTomorrow;
   return null;
 }
 
