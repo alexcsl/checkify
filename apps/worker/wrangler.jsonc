@@ -8,7 +8,7 @@
     {
       "binding": "DB",
       "database_name": "checkify",
-      "database_id": "LOCAL",
+      "database_id": "81da20c7-1a1e-4957-9c1f-9502e0c74743",
       "migrations_dir": "migrations"
     }
   ],
