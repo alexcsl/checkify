@@ -219,8 +219,26 @@ function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
 
 const normalizeExt = (e: string): string => e.toLowerCase().replace(/[^a-z]/g, "");
 
+const HARMLESS_EXTENSIONS = new Set([
+  "metadatapointer", "tokenmetadata", "grouppointer", "tokengroup", "groupmemberpointer", "tokengroupmember",
+  "immutableowner", "interestbearingconfig", "scaleduiamountconfig",
+]);
+const CAUTION_EXTENSIONS: Record<string, string> = {
+  transferfeeconfig: "Token-2022 transfer fee extension is set",
+  transferhook: "Token-2022 transfer hook extension is set",
+  mintcloseauthority: "Token-2022 mint close authority is set",
+  confidentialtransfermint: "Token-2022 confidential transfers are enabled",
+};
+const FAIL_EXTENSIONS: Record<string, string> = {
+  permanentdelegate: "a permanent delegate can move or burn any holder's tokens",
+  nontransferable: "the token is non-transferable",
+  pausable: "the issuer can pause all transfers",
+  pausableconfig: "the issuer can pause all transfers",
+  defaultaccountstate: "new token accounts can start frozen",
+};
+
 function authorities(s: MarketSnapshot): Signal {
-  const threshold = "mint and freeze revoked, no transfer fee or hook; fail if freeze active";
+  const threshold = "mint and freeze revoked, only known-harmless extensions; fail if freeze active or a permanent delegate, pause, non-transferable or default-frozen extension is set";
   const t = s.token;
   if (!t) {
     return make("authorities", "insufficient", null, threshold,
@@ -230,13 +248,20 @@ function authorities(s: MarketSnapshot): Signal {
     return make("authorities", "fail", 1, threshold,
       `Freeze authority ${short(t.freezeAuthority)} is active, so holder accounts can be frozen.`, "solana_rpc", ENDPOINTS.rpcAccount);
   }
+  const exts = t.extensions.map(normalizeExt);
+  const failing = exts.filter((e) => e in FAIL_EXTENSIONS).map((e) => FAIL_EXTENSIONS[e]);
+  if (failing.length > 0) {
+    return make("authorities", "fail", failing.length, threshold,
+      `Token-2022 extension risk: ${failing.join("; ")}.`, "solana_rpc", ENDPOINTS.rpcAccount);
+  }
   const issues: string[] = [];
   if (t.mintAuthority === "unknown") issues.push("mint authority could not be read");
   else if (typeof t.mintAuthority === "string") issues.push(`mint authority ${short(t.mintAuthority)} is active`);
   if (t.freezeAuthority === "unknown") issues.push("freeze authority could not be read");
-  const exts = t.extensions.map(normalizeExt);
-  if (exts.some((e) => e.includes("transferfee"))) issues.push("Token-2022 transfer fee extension is set");
-  if (exts.some((e) => e.includes("transferhook"))) issues.push("Token-2022 transfer hook extension is set");
+  for (const e of exts) {
+    if (e in CAUTION_EXTENSIONS) issues.push(CAUTION_EXTENSIONS[e]!);
+    else if (!HARMLESS_EXTENSIONS.has(e)) issues.push(`unrecognised Token-2022 extension "${e}" is set`);
+  }
   if (issues.length === 0) {
     return make("authorities", "pass", 0, threshold,
       "Mint and freeze authorities are revoked and no transfer fee or transfer hook extension is set.", "solana_rpc", ENDPOINTS.rpcAccount);

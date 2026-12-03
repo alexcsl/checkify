@@ -234,6 +234,13 @@ describe("authorities", () => {
   });
   it("passes Token-2022 with harmless extensions", () =>
     expectStatus(snap({ token: token({ isToken2022: true, extensions: ["metadataPointer", "tokenMetadata"] }) }), "authorities", "pass"));
+  it("fails on dangerous Token-2022 extensions", () => {
+    for (const e of ["permanentDelegate", "pausableConfig", "nonTransferable", "defaultAccountState"]) {
+      expectStatus(snap({ token: token({ isToken2022: true, extensions: [e] }) }), "authorities", "fail");
+    }
+  });
+  it("cautions on unrecognised Token-2022 extensions", () =>
+    expectStatus(snap({ token: token({ isToken2022: true, extensions: ["someFutureExtension"] }) }), "authorities", "caution"));
   it("is insufficient with no token info", () => expectStatus(snap({ token: null }), "authorities", "insufficient"));
 });
 
