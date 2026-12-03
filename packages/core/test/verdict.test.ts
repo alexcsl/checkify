@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decideConfidence, decideVerdict, defaultPolicy, score } from "../src/index.ts";
 import type { MarketSnapshot, SignalId, Status } from "../src/types.ts";
-import { healthyA, token } from "./scenarios.ts";
+import { healthyA, token, tradesFrom } from "./scenarios.ts";
 
 const IDS: SignalId[] = [
   "volume_concentration",
@@ -57,6 +57,23 @@ describe("decideConfidence", () => {
     expect(decideConfidence("caution", statuses({ turnover: "insufficient", authorities: "insufficient" }), deep, defaultPolicy)).toBe("low"));
   it("is low when the verdict is insufficient", () =>
     expect(decideConfidence("insufficient", statuses({ exit_test: "insufficient" }), deep, defaultPolicy)).toBe("low"));
+});
+
+describe("context-only signals", () => {
+  it("a context-only signal at fail level does not change a holds verdict", () => {
+    const base = healthyA();
+    const whales = tradesFrom(
+      Array.from({ length: 5 }, (_, i) => ({ wallet: `whale${i}`, kind: "buy" as const, volumeUsd: 2_000_000 + i * 50_000 })),
+    );
+    const r = score({ ...base, trades: [...(base.trades ?? []), ...whales] }, 1000);
+    const vc = r.signals.find((s) => s.id === "volume_concentration")!;
+    expect(defaultPolicy.contextOnlySignals).toContain("volume_concentration");
+    expect(vc.value).toBeGreaterThan(defaultPolicy.volumeConcentrationTop5Pct.fail);
+    expect(vc.status).toBe("caution");
+    expect(vc.reason).toContain("context");
+    expect(r.verdict).toBe("holds");
+    expect(r.confidence).toBe("high");
+  });
 });
 
 describe("missing input never yields holds", () => {

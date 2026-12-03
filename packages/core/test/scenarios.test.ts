@@ -21,7 +21,7 @@ const summary = (r: CheckResult) => r.signals.map((s) => `${s.id}=${s.status}: $
 
 const expectedSignal: Record<string, [SignalId, Status]> = {
   "wash ring of 5 wallets": ["volume_concentration", "caution"],
-  "round-trip farm across 40 wallets": ["round_trip_wallets", "caution"],
+  "round-trip farm across 40 wallets": ["round_trip_wallets", "fail"],
   "uniform-size bot": ["size_uniformity", "fail"],
   "spoofed pool price": ["pool_divergence", "fail"],
   "thin pool behind huge volume": ["turnover", "fail"],

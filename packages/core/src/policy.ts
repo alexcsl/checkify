@@ -18,7 +18,7 @@ export const defaultPolicy: Policy = {
   minWallets: 100,
   exitLossPct1x: { pass: 5, fail: 15 },
   exitLossPct3x: 10,
-  contextOnlySignals: ["volume_concentration", "round_trip_wallets"],
+  contextOnlySignals: ["volume_concentration"],
   divergenceMinPoolShare: 0.01,
-  divergenceExcludedDexes: ["pump-fun"],
+  divergenceExcludedDexes: ["pump-fun", "stonkfun"],
 };

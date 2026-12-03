@@ -8,12 +8,13 @@ export const ENGINE_VERSION = "0.1.0";
 export const score: ScoreFn = (snapshot, sizeUsd, policy = defaultPolicy) => {
   const sample = measureSample(snapshot);
   const signals = computeSignals(snapshot, sizeUsd, policy, sample);
-  const verdict = decideVerdict(signals);
+  const deciding = signals.filter((s) => !policy.contextOnlySignals.includes(s.id));
+  const verdict = decideVerdict(deciding);
   return {
     mint: snapshot.mint,
     sizeUsd,
     verdict,
-    confidence: decideConfidence(verdict, signals, sample, policy),
+    confidence: decideConfidence(verdict, deciding, sample, policy),
     roundTrips: snapshot.roundTrips,
     signals,
     sample: { ...sample, spanMinutes: round1(sample.spanMinutes) },

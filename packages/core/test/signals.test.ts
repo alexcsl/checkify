@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultPolicy, score } from "../src/index.ts";
-import type { Holder, MarketSnapshot, Signal, SignalId, Status } from "../src/types.ts";
+import type { Holder, MarketSnapshot, Signal, SignalId, Status, Trade } from "../src/types.ts";
 import { healthyA, isoAgo, pool, roundTrips, token, tradesFrom, type TradeSpec } from "./scenarios.ts";
 
 const snap = (overrides: Partial<MarketSnapshot>): MarketSnapshot => ({ ...healthyA(), ...overrides });
@@ -53,35 +53,59 @@ describe("volume_concentration", () => {
 });
 
 describe("round_trip_wallets", () => {
-  const trades = (half: number, other: number) =>
-    tradesFrom([
-      { wallet: "rt", kind: "buy", volumeUsd: half },
-      { wallet: "rt", kind: "sell", volumeUsd: half },
-      { wallet: "f", kind: "buy", volumeUsd: other },
-    ]);
+  const filler = (other: number, count = 20): TradeSpec[] => {
+    const base = Math.round(other / count);
+    return repeat(count, (i) => ({ wallet: `f${i}`, kind: "buy", volumeUsd: i === count - 1 ? other - base * (count - 1) : base }));
+  };
+  const washer = (wallet: string, legs: number[], pools: string[] = ["PoolA"]): TradeSpec[] =>
+    legs.map((v, i) => ({ wallet, kind: i % 2 === 0 ? "buy" : "sell", volumeUsd: v, pool: pools[i % pools.length] }));
+  const trades = (wash: number, other: number) =>
+    tradesFrom([...washer("rt", [1, 1, 1, 1].map(() => wash / 4)), ...filler(other)]);
+  const sameTime = (ts: Trade[], pairs: Array<[number, number]>): Trade[] => {
+    const out = ts.map((t) => ({ ...t }));
+    for (const [a, b] of pairs) out[b]!.blockTime = out[a]!.blockTime;
+    return out;
+  };
 
   it("passes at exactly 10%", () => {
-    const s = sig(snap({ trades: trades(50, 900) }), "round_trip_wallets");
+    const s = sig(snap({ trades: trades(100, 900) }), "round_trip_wallets");
     expect(s.status).toBe("pass");
     expect(s.value).toBe(10);
   });
-  it("passes just below 10%", () => expectStatus(snap({ trades: trades(50, 901) }), "round_trip_wallets", "pass"));
-  it("cautions just above 10%", () => expectStatus(snap({ trades: trades(50, 899) }), "round_trip_wallets", "caution"));
-  it("cautions at exactly 30%", () => expectStatus(snap({ trades: trades(150, 700) }), "round_trip_wallets", "caution"));
-  it("cautions just below 30%", () => expectStatus(snap({ trades: trades(150, 701) }), "round_trip_wallets", "caution"));
-  it("caps at caution just above 30% because it is context only", () => expectStatus(snap({ trades: trades(150, 699) }), "round_trip_wallets", "caution"));
-  it("uses only the smaller side of each wallet", () => {
-    const s = sig(
-      snap({
-        trades: tradesFrom([
-          { wallet: "a", kind: "buy", volumeUsd: 400 },
-          { wallet: "a", kind: "sell", volumeUsd: 100 },
-          { wallet: "b", kind: "buy", volumeUsd: 500 },
-        ]),
-      }),
-      "round_trip_wallets",
-    );
-    expect(s.value).toBe(20);
+  it("passes just below 10%", () => expectStatus(snap({ trades: trades(100, 901) }), "round_trip_wallets", "pass"));
+  it("cautions just above 10%", () => expectStatus(snap({ trades: trades(100, 899) }), "round_trip_wallets", "caution"));
+  it("cautions at exactly 30%", () => {
+    const s = sig(snap({ trades: trades(300, 700) }), "round_trip_wallets");
+    expect(s.status).toBe("caution");
+    expect(s.value).toBe(30);
+  });
+  it("cautions just below 30%", () => expectStatus(snap({ trades: trades(300, 701) }), "round_trip_wallets", "caution"));
+  it("fails just above 30%", () => expectStatus(snap({ trades: trades(300, 699) }), "round_trip_wallets", "fail"));
+  it("excludes arbitrage wallets trading two pools", () => {
+    const t = tradesFrom([...washer("arb", [150, 150, 150, 150], ["PoolA", "PoolB"]), ...filler(400)]);
+    expect(sig(snap({ trades: t }), "round_trip_wallets").value).toBe(0);
+    const single = tradesFrom([...washer("arb", [150, 150, 150, 150]), ...filler(400)]);
+    expect(sig(snap({ trades: single }), "round_trip_wallets").value).toBe(60);
+  });
+  it("excludes same-second sandwich buy and sell pairs", () => {
+    const mixed = sameTime(tradesFrom([...washer("w", [50, 50, 50, 50, 100, 100]), ...filler(600)]), [[4, 5]]);
+    expect(sig(snap({ trades: mixed }), "round_trip_wallets").value).toBe(20);
+    const sandwichOnly = sameTime(tradesFrom([...washer("s", [100, 100, 100, 100]), ...filler(600)]), [[0, 1], [2, 3]]);
+    expect(sig(snap({ trades: sandwichOnly }), "round_trip_wallets").value).toBe(0);
+  });
+  it("needs at least 4 remaining trades per wallet", () => {
+    const t = tradesFrom([...washer("w", [100, 200, 100]), ...filler(600)]);
+    expect(sig(snap({ trades: t }), "round_trip_wallets").value).toBe(0);
+  });
+  it("includes a net position of exactly 20% and excludes one over 20%", () => {
+    const at = tradesFrom([...washer("w", [150, 100, 150, 100]), ...filler(500)]);
+    expect(sig(snap({ trades: at }), "round_trip_wallets").value).toBe(50);
+    const over = tradesFrom([...washer("w", [150, 99.5, 150, 99.5]), ...filler(500)]);
+    expect(sig(snap({ trades: over }), "round_trip_wallets").value).toBe(0);
+  });
+  it("is insufficient under 20 sampled trades", () => {
+    expectStatus(snap({ trades: tradesFrom([...washer("rt", [50, 50, 50, 50]), ...filler(3000, 15)]) }), "round_trip_wallets", "insufficient");
+    expectStatus(snap({ trades: tradesFrom([...washer("rt", [50, 50, 50, 50]), ...filler(3000, 16)]) }), "round_trip_wallets", "pass");
   });
   it("is insufficient with no data", () => expectStatus(snap({ trades: null, topTraders: null }), "round_trip_wallets", "insufficient"));
 });
@@ -103,18 +127,25 @@ describe("size_uniformity", () => {
   it("cautions at exactly 50%", () => expectStatus(snap({ trades: trades(50) }), "size_uniformity", "caution"));
   it("cautions just below 50%", () => expectStatus(snap({ trades: trades(49) }), "size_uniformity", "caution"));
   it("fails just above 50%", () => expectStatus(snap({ trades: trades(51) }), "size_uniformity", "fail"));
+  const spread = (n: number): TradeSpec[] =>
+    repeat(n, (i) => ({ wallet: `d${i}`, kind: "buy", volumeUsd: Math.round(200 * 1.05 ** i * 100) / 100 }));
+  const at = (n: number, usd: number, prefix: string): TradeSpec[] => repeat(n, (i) => ({ wallet: `${prefix}${i}`, kind: "buy", volumeUsd: usd }));
+
   it("groups sizes within 1% and splits sizes further apart", () => {
-    const near = tradesFrom([100, 100.9, 300, 600].map((v, i) => ({ wallet: `w${i}`, kind: "buy", volumeUsd: v })));
-    const far = tradesFrom([100, 101.5, 300, 600].map((v, i) => ({ wallet: `w${i}`, kind: "buy", volumeUsd: v })));
-    expect(sig(snap({ trades: near }), "size_uniformity").value).toBe(50);
-    expect(sig(snap({ trades: far }), "size_uniformity").value).toBe(25);
+    const near = tradesFrom([...at(13, 100, "a"), ...at(13, 100.9, "b"), ...spread(24)]);
+    const far = tradesFrom([...at(13, 100, "a"), ...at(13, 101.5, "b"), ...spread(24)]);
+    expect(sig(snap({ trades: near }), "size_uniformity").value).toBe(52);
+    expect(sig(snap({ trades: far }), "size_uniformity").value).toBe(26);
   });
   it("ignores trades under $1", () => {
-    const t = tradesFrom([
-      ...repeat(50, (i) => ({ wallet: `dust${i}`, kind: "buy", volumeUsd: 0.5 })),
-      ...[10, 20, 40, 80].map((v, i): TradeSpec => ({ wallet: `w${i}`, kind: "buy", volumeUsd: v })),
-    ]);
-    expect(sig(snap({ trades: t }), "size_uniformity").value).toBe(25);
+    const t = tradesFrom([...at(100, 0.5, "dust"), ...at(25, 100, "c"), ...spread(25)]);
+    const s = sig(snap({ trades: t }), "size_uniformity");
+    expect(s.value).toBe(50);
+    expect(s.reason).toContain("of 50 sampled trades");
+  });
+  it("is insufficient under 50 trades of at least $1", () => {
+    expectStatus(snap({ trades: tradesFrom([...at(100, 0.5, "dust"), ...spread(49)]) }), "size_uniformity", "insufficient");
+    expectStatus(snap({ trades: tradesFrom([...at(100, 0.5, "dust"), ...spread(50)]) }), "size_uniformity", "pass");
   });
   it("is insufficient when trades are null or all dust", () => {
     expectStatus(snap({ trades: null }), "size_uniformity", "insufficient");
@@ -181,6 +212,21 @@ describe("pool_divergence", () => {
     expect(s.value).toBeNull();
     expect(s.reason).toContain("single pool");
   });
+  it("ignores a pool with under 1% of 24h volume", () => {
+    const inactive = [pool("PoolA", { priceUsd: 100, reserveUsd: 10_000, volume24hUsd: 1_000_000 }), pool("PoolB", { priceUsd: 150, reserveUsd: 5000, volume24hUsd: 10_000 })];
+    const s = sig(snap({ pools: inactive }), "pool_divergence");
+    expect(s.status).toBe("pass");
+    expect(s.value).toBeNull();
+    const active = [inactive[0]!, { ...inactive[1]!, volume24hUsd: 20_000 }];
+    expectStatus(snap({ pools: active }), "pool_divergence", "fail");
+  });
+  it("ignores stonkfun and pump-fun pools", () => {
+    for (const dex of ["stonkfun", "pump-fun"]) {
+      const s = sig(snap({ pools: [pool("PoolA", { priceUsd: 100, reserveUsd: 10_000 }), pool("PoolB", { dex, priceUsd: 150, reserveUsd: 5000 })] }), "pool_divergence");
+      expect(s.status).toBe("pass");
+      expect(s.value).toBeNull();
+    }
+  });
 });
 
 describe("holder_concentration", () => {
@@ -242,6 +288,49 @@ describe("authorities", () => {
   it("cautions on unrecognised Token-2022 extensions", () =>
     expectStatus(snap({ token: token({ isToken2022: true, extensions: ["someFutureExtension"] }) }), "authorities", "caution"));
   it("is insufficient with no token info", () => expectStatus(snap({ token: null }), "authorities", "insufficient"));
+  describe("tokenized RWA", () => {
+    const xStock = (rwaAssetType: string | null, overrides = {}) =>
+      token({
+        rwaAssetType,
+        isToken2022: true,
+        freezeAuthority: "Freeze111111111111111111111111111",
+        extensions: ["permanentDelegate", "pausableConfig", "defaultAccountState", "metadataPointer"],
+        ...overrides,
+      });
+
+    it("cautions on issuer controls when CoinGecko lists it as an RWA", () => {
+      const s = sig(snap({ token: xStock("stock") }), "authorities");
+      expect(s.status).toBe("caution");
+      expect(s.source).toBe("coingecko");
+      expect(s.endpoint).toBe("/rwas/list");
+      expect(s.value).toBe(4);
+      expect(s.reason).toContain("tokenized stock");
+    });
+    it("cautions on each control alone for an RWA", () => {
+      for (const overrides of [
+        { extensions: [] },
+        { freezeAuthority: null, extensions: ["permanentDelegate"] },
+        { freezeAuthority: null, extensions: ["pausable"] },
+        { freezeAuthority: null, extensions: ["defaultAccountState"] },
+      ]) {
+        const s = sig(snap({ token: xStock("stock", overrides) }), "authorities");
+        expect(s.status).toBe("caution");
+        expect(s.endpoint).toBe("/rwas/list");
+      }
+    });
+    it("fails the same token without rwaAssetType", () => {
+      expectStatus(snap({ token: xStock(null) }), "authorities", "fail");
+      expectStatus(snap({ token: xStock(null, { freezeAuthority: null }) }), "authorities", "fail");
+    });
+    it("falls through to the normal checks for an RWA with no controls", () => {
+      const clean = sig(snap({ token: xStock("stock", { freezeAuthority: null, extensions: ["metadataPointer"] }) }), "authorities");
+      expect(clean.status).toBe("pass");
+      expect(clean.source).toBe("solana_rpc");
+      const fee = sig(snap({ token: xStock("stock", { freezeAuthority: null, extensions: ["transferFeeConfig"] }) }), "authorities");
+      expect(fee.status).toBe("caution");
+      expect(fee.source).toBe("solana_rpc");
+    });
+  });
 });
 
 describe("liquidity_age", () => {

@@ -28,6 +28,8 @@ export interface TokenInfo {
   gtScore: number | null;
   top10HolderPct: number | null;
   holderCount: number | null;
+  coingeckoId?: string | null;
+  rwaAssetType?: string | null;
 }
 
 export interface Pool {
