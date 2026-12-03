@@ -5,7 +5,7 @@
   "packageManager": "pnpm@10.18.3",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -p packages/core && tsc -p packages/data && tsc -p packages/bench && tsc -p apps/web"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
