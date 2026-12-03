@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "url": "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/CULF4cT5XpRRiDHc36fCp7vzmndtZ572MfaAtcZR5vDk/trades",
+  "body": "",
+  "status": 200,
+  "contentType": "application/json; charset=utf-8",
+  "responseBody": "{\"data\":[],\"meta\":{\"next_cursor\":null}}"
+}

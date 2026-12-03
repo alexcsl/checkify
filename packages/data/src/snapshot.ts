@@ -1,0 +1,297 @@
+import type {
+  DataDeps, Holder, MarketSnapshot, Pool, RoundTrip, TokenInfo, Trade, TraderStat,
+} from "@checkify/core";
+import { ReplayMissError } from "./http.ts";
+
+const CG_BASE = "https://pro-api.coingecko.com/api/v3";
+const CG_NET = "/onchain/networks/solana";
+const JUP_LITE = "https://lite-api.jup.ag/swap/v1/quote";
+const JUP_PRO = "https://api.jup.ag/swap/v1/quote";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const NON_POOL_OWNERS = new Set([
+  "11111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  TOKEN_2022,
+]);
+const MULTIPLIERS = [0.5, 1, 3] as const;
+const MAX_TRADE_POOLS = 3;
+const POOL_LABEL = /pool|vault|amm|raydium|orca|meteora|pump|lp\b/i;
+
+type Json = any;
+
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+async function guard<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ReplayMissError) throw e;
+    return null;
+  }
+}
+
+async function getJson(f: typeof fetch, url: string, init?: RequestInit): Promise<Json | null> {
+  return guard(async () => {
+    const res = await f(url, init);
+    if (!res.ok) return null;
+    return await res.json();
+  });
+}
+
+interface MintInfo {
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
+  decimals: number | null;
+  isToken2022: boolean;
+  extensions: string[];
+}
+
+async function fetchMint(f: typeof fetch, rpcUrl: string, mint: string): Promise<MintInfo | null> {
+  const json = await getJson(f, rpcUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [mint, { encoding: "jsonParsed" }] }),
+  });
+  const value = json?.result?.value;
+  const parsed = value?.data?.parsed;
+  if (!value || parsed?.type !== "mint") return null;
+  const info = parsed.info ?? {};
+  return {
+    mintAuthority: info.mintAuthority ?? null,
+    freezeAuthority: info.freezeAuthority ?? null,
+    decimals: num(info.decimals),
+    isToken2022: value.owner === TOKEN_2022,
+    extensions: Array.isArray(info.extensions)
+      ? info.extensions.map((e: Json) => e?.extension).filter((e: unknown): e is string => typeof e === "string")
+      : [],
+  };
+}
+
+async function fetchProgramOwners(f: typeof fetch, rpcUrl: string, addresses: string[]): Promise<Map<string, string | null> | null> {
+  if (!addresses.length) return new Map();
+  const json = await getJson(f, rpcUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "getMultipleAccounts",
+      params: [addresses, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }],
+    }),
+  });
+  const values = json?.result?.value;
+  if (!Array.isArray(values) || values.length !== addresses.length) return null;
+  const out = new Map<string, string | null>();
+  addresses.forEach((a, i) => out.set(a, values[i]?.owner ?? null));
+  return out;
+}
+
+function parseTokenInfo(mint: string, json: Json | null, rpc: MintInfo | null, pools: Pool[], poolsOk: boolean): TokenInfo | null {
+  const a = json?.data?.attributes;
+  if (!a && !rpc) return null;
+  const cgAuth = (v: unknown): string | null | "unknown" => {
+    if (v === "no" || v === null) return v === null ? "unknown" : null;
+    if (typeof v === "string" && v !== "unknown" && v.length > 20) return v;
+    return "unknown";
+  };
+  const created = pools.map((p) => p.createdAt).filter((c): c is string => !!c).sort()[0] ?? null;
+  const dist = num(a?.holders?.distribution_percentage?.top_10);
+  return {
+    mint,
+    symbol: a?.symbol ?? "",
+    name: a?.name ?? "",
+    decimals: rpc?.decimals ?? num(a?.decimals) ?? 0,
+    createdAt: poolsOk ? created : null,
+    mintAuthority: rpc ? rpc.mintAuthority : cgAuth(a?.mint_authority),
+    freezeAuthority: rpc ? rpc.freezeAuthority : cgAuth(a?.freeze_authority),
+    isToken2022: rpc?.isToken2022 ?? false,
+    extensions: rpc?.extensions ?? [],
+    gtScore: num(a?.gt_score),
+    top10HolderPct: dist,
+    holderCount: num(a?.holders?.count),
+  };
+}
+
+function parsePools(json: Json | null): Pool[] | null {
+  if (!Array.isArray(json?.data)) return null;
+  const pools: Pool[] = [];
+  for (const p of json.data) {
+    const a = p?.attributes;
+    const price = num(a?.token_price_usd);
+    const reserve = num(a?.reserve_in_usd);
+    if (!a?.address || price === null || reserve === null) continue;
+    pools.push({
+      address: a.address,
+      dex: p.relationships?.dex?.data?.id ?? "unknown",
+      priceUsd: price,
+      reserveUsd: reserve,
+      volume24hUsd: num(a.volume_usd?.h24) ?? 0,
+      createdAt: a.pool_created_at ?? null,
+    });
+  }
+  return pools.sort((x, y) => y.reserveUsd - x.reserveUsd);
+}
+
+function parseTrades(json: Json | null, pool: string): Trade[] | null {
+  if (!Array.isArray(json?.data)) return null;
+  const trades: Trade[] = [];
+  for (const t of json.data) {
+    const a = t?.attributes;
+    const vol = num(a?.volume_in_usd);
+    if (!a || vol === null || !a.tx_from_address || (a.kind !== "buy" && a.kind !== "sell")) continue;
+    trades.push({
+      pool,
+      wallet: a.tx_from_address,
+      kind: a.kind,
+      volumeUsd: vol,
+      blockTime: a.block_timestamp,
+      anomalous: a.is_anomalous === true,
+    });
+  }
+  return trades;
+}
+
+function parseTraders(json: Json | null): TraderStat[] | null {
+  const list = json?.data?.attributes?.traders;
+  if (!Array.isArray(list)) return null;
+  const out: TraderStat[] = [];
+  for (const t of list) {
+    const buy = num(t?.total_buy_usd);
+    const sell = num(t?.total_sell_usd);
+    if (!t?.address || buy === null || sell === null) continue;
+    out.push({ wallet: t.address, buyUsd: buy, sellUsd: sell });
+  }
+  return out;
+}
+
+interface RawHolder { address: string; pct: number; label: string | null }
+
+function parseHolders(json: Json | null): RawHolder[] | null {
+  const list = json?.data?.attributes?.holders;
+  if (!Array.isArray(list)) return null;
+  const out: RawHolder[] = [];
+  for (const h of list) {
+    const pct = num(h?.percentage);
+    if (!h?.address || pct === null) continue;
+    out.push({ address: h.address, pct, label: typeof h.label === "string" ? h.label : null });
+  }
+  return out;
+}
+
+/**
+ * Holder.isPool heuristic (best effort): true when the holder address equals a known pool
+ * address or a Jupiter route AMM key, the CoinGecko label names a pool/DEX, or the address
+ * is an on-chain account owned by a program other than System/Token/Token-2022 (Orca and
+ * Meteora vault authorities are the pool state account itself). Raydium-style PDA authorities
+ * that do not exist as accounts are not detected.
+ */
+async function classifyHolders(
+  f: typeof fetch, rpcUrl: string, raw: RawHolder[], poolAddrs: Set<string>,
+): Promise<Holder[]> {
+  const owners = await fetchProgramOwners(f, rpcUrl, raw.map((h) => h.address));
+  return raw.map((h) => {
+    const owner = owners?.get(h.address) ?? null;
+    const programOwned = owner !== null && !NON_POOL_OWNERS.has(owner);
+    const isPool = poolAddrs.has(h.address) || (h.label !== null && POOL_LABEL.test(h.label)) || programOwned;
+    return { address: h.address, pct: h.pct, isPool };
+  });
+}
+
+async function jupQuote(
+  f: typeof fetch, jupKey: string | undefined, params: URLSearchParams,
+): Promise<Json | null> {
+  const qs = params.toString();
+  const tryUrl = async (url: string, headers: Record<string, string>) => {
+    try {
+      const res = await f(`${url}?${qs}`, { headers });
+      if (res.ok) return { json: await res.json(), retry: false };
+      return { json: null, retry: res.status !== 400 };
+    } catch (e) {
+      if (e instanceof ReplayMissError) throw e;
+      return { json: null, retry: true };
+    }
+  };
+  const lite = await tryUrl(JUP_LITE, {});
+  if (lite.json || !lite.retry || !jupKey) return lite.json;
+  return (await tryUrl(JUP_PRO, { "x-api-key": jupKey })).json;
+}
+
+async function roundTrip(
+  f: typeof fetch, jupKey: string | undefined, mint: string, mult: 0.5 | 1 | 3, sizeUsd: number, ammKeys: Set<string>,
+): Promise<RoundTrip | null> {
+  const inUsd = sizeUsd * mult;
+  const quotedAt = new Date().toISOString();
+  const buy = await jupQuote(f, jupKey, new URLSearchParams({
+    inputMint: USDC, outputMint: mint, amount: String(Math.round(inUsd * 1e6)), slippageBps: "50", swapMode: "ExactIn",
+  }));
+  const buyOut = buy?.outAmount;
+  if (!buyOut || buyOut === "0") return null;
+  const sell = await jupQuote(f, jupKey, new URLSearchParams({
+    inputMint: mint, outputMint: USDC, amount: String(buyOut), slippageBps: "50", swapMode: "ExactIn",
+  }));
+  const sellOut = num(sell?.outAmount);
+  if (sellOut === null) return null;
+  const routeOf = (q: Json): string[] =>
+    (q.routePlan ?? []).map((r: Json) => {
+      if (r?.swapInfo?.ammKey) ammKeys.add(r.swapInfo.ammKey);
+      return r?.swapInfo?.label ?? "unknown";
+    });
+  const outUsd = sellOut / 1e6;
+  return {
+    multiplier: mult, inUsd, outUsd, lossPct: ((inUsd - outUsd) / inUsd) * 100,
+    buyRoute: routeOf(buy), sellRoute: routeOf(sell), quotedAt,
+  };
+}
+
+export async function fetchSnapshot(mint: string, sizeUsd: number, deps: DataDeps): Promise<MarketSnapshot> {
+  if (deps.mode !== "live" && !deps.fetch) {
+    throw new Error(`mode "${deps.mode}" needs the fixture wrapper: import fetchSnapshot from "@checkify/data/node"`);
+  }
+  const f = deps.fetch ?? fetch;
+  const cg = (path: string) =>
+    getJson(f, `${CG_BASE}${path}`, { headers: { "x-cg-pro-api-key": deps.cgKey, accept: "application/json" } });
+  const ammKeys = new Set<string>();
+
+  const [infoJson, poolsJson, holdersJson, tradersJson, rpcMint, trips] = await Promise.all([
+    cg(`${CG_NET}/tokens/${mint}/info`),
+    cg(`${CG_NET}/tokens/${mint}/pools?page=1`),
+    cg(`${CG_NET}/tokens/${mint}/top_holders?holders=40`),
+    cg(`${CG_NET}/tokens/${mint}/top_traders?traders=50`),
+    fetchMint(f, deps.rpcUrl, mint),
+    Promise.all(MULTIPLIERS.map((m) => guard(() => roundTrip(f, deps.jupKey, mint, m, sizeUsd, ammKeys)))),
+  ]);
+
+  const parsedPools = parsePools(poolsJson);
+  const pools = parsedPools ?? [];
+
+  let trades: Trade[] | null = null;
+  if (pools.length) {
+    const results = await Promise.all(
+      pools.slice(0, MAX_TRADE_POOLS).map(async (p) =>
+        parseTrades(await cg(`${CG_NET}/pools/${p.address}/trades`), p.address)),
+    );
+    const ok = results.filter((r): r is Trade[] => r !== null);
+    trades = ok.length ? ok.flat().sort((a, b) => b.blockTime.localeCompare(a.blockTime)) : null;
+  }
+
+  const rawHolders = parseHolders(holdersJson);
+  const topHolders = rawHolders
+    ? await classifyHolders(f, deps.rpcUrl, rawHolders, new Set([...pools.map((p) => p.address), ...ammKeys]))
+    : null;
+
+  const roundTrips = trips.filter((t): t is RoundTrip => t !== null);
+
+  return {
+    mint,
+    fetchedAt: new Date().toISOString(),
+    token: parseTokenInfo(mint, infoJson, rpcMint, pools, parsedPools !== null),
+    pools,
+    trades,
+    topTraders: parseTraders(tradersJson),
+    topHolders,
+    roundTrips: roundTrips.length ? roundTrips : null,
+  };
+}

@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fetchSnapshot as fetchReplay, fsStore } from "../src/node/fixtures.ts";
+import { fetchSnapshot } from "../src/snapshot.ts";
+import { fixtureFetch, ReplayMissError } from "../src/http.ts";
+import type { DataDeps } from "@checkify/core";
+
+const root = resolve(import.meta.dirname, "../../..");
+const fixtureDir = join(root, "fixtures");
+const mints = readdirSync(join(fixtureDir, "snapshots")).map((f) => f.replace(/\.json$/, ""));
+const RPC = "https://rpc.invalid";
+const base = (over: Partial<DataDeps> = {}): DataDeps => ({
+  cgKey: "test-key", rpcUrl: RPC, mode: "replay", fixtureDir, ...over,
+});
+const recorded = (mint: string) => JSON.parse(readFileSync(join(fixtureDir, "snapshots", `${mint}.json`), "utf8"));
+
+describe("replay normalization", () => {
+  it("has 5 recorded mints", () => {
+    expect(mints.length).toBeGreaterThanOrEqual(5);
+  });
+
+  for (const mint of mints) {
+    it(`reproduces the recorded snapshot for ${mint}`, async () => {
+      const { sizeUsd, snapshot } = recorded(mint);
+      const s = await fetchReplay(mint, sizeUsd, base());
+      expect({ ...s, fetchedAt: "", roundTrips: s.roundTrips?.map((r) => ({ ...r, quotedAt: "" })) }).toEqual({
+        ...snapshot, fetchedAt: "", roundTrips: snapshot.roundTrips?.map((r: object) => ({ ...r, quotedAt: "" })),
+      });
+      expect(s.token?.mint).toBe(mint);
+      expect(s.pools.length).toBeGreaterThan(0);
+      for (let i = 1; i < s.pools.length; i++) expect(s.pools[i - 1]!.reserveUsd).toBeGreaterThanOrEqual(s.pools[i]!.reserveUsd);
+      expect(s.trades?.length).toBeGreaterThan(0);
+      expect(new Set(s.trades!.map((t) => t.pool)).size).toBeLessThanOrEqual(3);
+      expect(s.topHolders!.length).toBeLessThanOrEqual(40);
+      expect(s.token?.mintAuthority).not.toBe("unknown");
+      expect(s.roundTrips?.map((r) => r.multiplier)).toEqual([0.5, 1, 3]);
+      for (const r of s.roundTrips ?? []) {
+        expect(r.lossPct).toBeCloseTo(((r.inUsd - r.outUsd) / r.inUsd) * 100, 9);
+        expect(r.buyRoute.length).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it("fails loudly on a replay miss", async () => {
+    await expect(fetchReplay(mints[0]!, 12345, base())).rejects.toBeInstanceOf(ReplayMissError);
+  });
+
+  it("flags pool-owned holders on Bonk", async () => {
+    const mint = mints.find((m) => m.startsWith("DezXAZ"))!;
+    const s = await fetchReplay(mint, recorded(mint).sizeUsd, base());
+    expect(s.topHolders!.every((h) => typeof h.isPool === "boolean")).toBe(true);
+  });
+});
+
+describe("missing sources", () => {
+  const mint = mints.find((m) => m.startsWith("JUPyiw"))!;
+  const sizeUsd = () => recorded(mint).sizeUsd as number;
+
+  const withFailures = (fail: (url: string, body: string) => number | null): DataDeps => {
+    const replay = fixtureFetch("replay", mint, fsStore(fixtureDir), RPC, fetch);
+    const f: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      const status = fail(url, typeof init?.body === "string" ? init.body : "");
+      if (status !== null) return new Response("{}", { status });
+      return replay(input, init);
+    };
+    return { ...base({ mode: "live" }), fetch: f };
+  };
+
+  for (const status of [500, 429]) {
+    it(`everything returns ${status}: no throw, nothing fabricated`, async () => {
+      const s = await fetchSnapshot(mint, sizeUsd(), withFailures(() => status));
+      expect(s.token).toBeNull();
+      expect(s.pools).toEqual([]);
+      expect(s.trades).toBeNull();
+      expect(s.topTraders).toBeNull();
+      expect(s.topHolders).toBeNull();
+      expect(s.roundTrips).toBeNull();
+    });
+
+    it(`CoinGecko ${status}: Jupiter and RPC data survive`, async () => {
+      const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (u.includes("coingecko.com") ? status : null)));
+      expect(s.pools).toEqual([]);
+      expect(s.trades).toBeNull();
+      expect(s.topHolders).toBeNull();
+      expect(s.roundTrips).toHaveLength(3);
+      expect(s.token?.mintAuthority).not.toBe("unknown");
+      expect(s.token?.gtScore).toBeNull();
+      expect(s.token?.createdAt).toBeNull();
+    });
+
+    it(`Jupiter ${status}: roundTrips null, rest intact`, async () => {
+      const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (u.includes("jup.ag") ? status : null)));
+      expect(s.roundTrips).toBeNull();
+      expect(s.trades?.length).toBeGreaterThan(0);
+      expect(s.token?.symbol).toBe("JUP");
+    });
+
+    it(`RPC ${status}: authorities fall back without fabrication`, async () => {
+      const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (u === RPC ? status : null)));
+      expect(s.token?.symbol).toBe("JUP");
+      expect(s.token?.isToken2022).toBe(false);
+      expect(s.token?.extensions).toEqual([]);
+      expect(["unknown", null]).toContain(s.token?.mintAuthority);
+    });
+  }
+
+  it("a single failing pool trades call keeps the other pools", async () => {
+    const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (/pools\/[^/]+\/trades/.test(u) && u.includes(recorded(mint).snapshot.pools[0].address) ? 500 : null)));
+    expect(s.trades?.length).toBeGreaterThan(0);
+    expect(s.trades!.every((t) => t.pool !== recorded(mint).snapshot.pools[0].address)).toBe(true);
+  });
+
+  it("network exceptions are swallowed", async () => {
+    const deps: DataDeps = { ...base({ mode: "live" }), fetch: async () => { throw new TypeError("network down"); } };
+    const s = await fetchSnapshot(mint, sizeUsd(), deps);
+    expect(s.token).toBeNull();
+    expect(s.roundTrips).toBeNull();
+  });
+
+  it("rejects record/replay mode without the fixture wrapper", async () => {
+    await expect(fetchSnapshot(mint, 1, base())).rejects.toThrow(/data\/node/);
+  });
+});
+
+describe("fixtures hygiene", () => {
+  const files: string[] = [];
+  const walk = (d: string) => {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      statSync(p).isDirectory() ? walk(p) : files.push(p);
+    }
+  };
+  walk(fixtureDir);
+
+  it("never contains the API key, key headers or RPC URL", () => {
+    const envPath = join(root, ".env");
+    const secrets: string[] = [];
+    if (existsSync(envPath)) {
+      for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
+        const m = /^(COINGECKO_API_KEY|JUPITER_API_KEY|SOLANA_RPC_URL)\s*=\s*(.+)$/.exec(line);
+        if (m && m[2]!.trim().length > 8) secrets.push(m[2]!.trim());
+      }
+    }
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) {
+      const text = readFileSync(f, "utf8");
+      for (const s of secrets) expect(text.includes(s), f).toBe(false);
+      expect(/x-cg-pro-api-key|x-api-key|CG-[A-Za-z0-9]{20,}/i.test(text), f).toBe(false);
+    }
+  });
+});
