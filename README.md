@@ -1,0 +1,317 @@
+# Checkify
+
+Checkify tells you what it costs to get out of a Solana token before you buy, and whether its market is real.
+
+Live app: https://checkify-web.checkify-worker.workers.dev
+API: https://checkify.checkify-worker.workers.dev
+
+Built for the CoinGecko API x Superteam Earn "Long Tail" hackathon. Tracks: Trading, Analytics, AI Agents, Consumer.
+
+Powered by CoinGecko: https://www.coingecko.com/en/api
+
+## The problem
+
+Long-tail Solana tokens often look tradable when they are not. A few wallets wash the volume, liquidity is too thin for the size you want to trade, prices differ across pools, and holders are concentrated. Rug checkers read contract settings. Jupiter shows a one-way price impact. Nobody gives a reproducible, explained answer to "is this market real, and what will it cost me if it is not?".
+
+Checkify answers that for a token mint and a trade size in USD.
+
+## How it works
+
+1. **Exit test (the headline number).** Checkify asks Jupiter for a buy quote of your size, then a sell-back quote for the tokens that buy would return. It does this at 0.5x, 1x and 3x your size. The result is the dollar loss of a round trip, for example "$500 in, $412 back". Quotes are timestamped and labelled "quote, not a guarantee".
+2. **Detection signals (these decide the verdict).** Checkify reads CoinGecko onchain data and the Solana mint account and scores ten signals. Each signal has a status (pass, caution, fail, insufficient), a threshold, a plain-language reason and a source.
+3. **Verdict.** The worst signal status wins. Labels:
+   - **Market holds**: every signal passes.
+   - **Caution**: at least one signal is borderline or could not be read.
+   - **Market fails**: at least one signal fails.
+   - **Insufficient data**: a gating signal (sample, liquidity and age, exit test) has no data, or three or more signals have no data.
+
+   Checkify never says "safe" or "scam". Market holds also needs the token and its liquidity to be at least 24 hours old. Tokens under 1 hour old always get Insufficient data.
+4. **Confidence.** Low, medium or high, based on sample depth and how many signals were missing. The response includes the trade sample size, a source and endpoint per signal, and a timestamp.
+
+CoinGecko's GT Score is shown as context and is not used to decide.
+
+## Signals and thresholds
+
+Thresholds come from `packages/core/src/policy.ts` (policy version `2026-12-03`).
+
+| Signal | Data | Pass | Fail |
+|---|---|---|---|
+| Volume concentration (context only, never changes the verdict) | CoinGecko pool trades, top traders | top 5 wallets <= 40% of sampled volume | > 70% (shown as Caution) |
+| Round-trip wallets | CoinGecko pool trades | <= 10% of volume | > 30% |
+| Trade-size uniformity | CoinGecko pool trades | <= 25% of trades in one size bucket | > 50% |
+| Volume vs liquidity turnover | CoinGecko pools | 24h volume / reserves <= 10x | > 50x |
+| Cross-pool divergence | CoinGecko pools | <= 3% | > 10% |
+| Holder concentration | CoinGecko top holders | top 10 <= 50% excluding pool accounts | > 80% |
+| Authorities and extensions | Solana RPC mint account | mint and freeze revoked, no transfer fee or hook | freeze authority active, or permanent delegate, pausable, non-transferable or default-frozen extension |
+| Liquidity and age | CoinGecko pools | reserves >= max($50,000, 20x size) and age >= 24h | reserves < 5x size |
+| Sample sufficiency | CoinGecko pool trades | >= 200 trades, >= 120 minutes span, >= 100 wallets | not a fail: missing sample gives Insufficient data |
+| Exit test | Jupiter quotes | loss <= 5% at 1x and <= 10% at 3x | loss > 15% at 1x |
+
+Calibration rules built into the engine:
+
+- Round-trip wallets only counts wallets that trade a single pool, make at least 4 trades after dropping same-second buy and sell pairs, and end within 20% net of flat. It needs 20 trades, otherwise it reports Insufficient.
+- Trade-size uniformity needs 50 trades of at least $1.
+- Pool divergence ignores pump-fun and stonkfun bonding-curve pools, pools under 1% of total reserves or under $1,000, and pools under 1% of 24h volume.
+- Volume concentration is context only. Arbitrage and market-making bots produce high top-5 shares on healthy tokens.
+- When CoinGecko `/rwas/list` lists a token (tokenized assets such as xStocks), issuer controls (freeze, permanent delegate, pausable, default frozen) give Caution with an explanation instead of Fail.
+
+## Benchmark
+
+The benchmark is a forward test. It does not backtest.
+
+- Every live check is logged to D1 with its verdict and a snapshot hash.
+- An hourly cron labels checks that are 24 to 48 hours old. A check is labelled bad when the top pool's maximum drawdown over 24 hours exceeds 50%, or the Jupiter round-trip loss at the checked size exceeds 15%, or top-pool liquidity falls by more than 70%.
+- Mints are split into train and held-out by the last hex digit of `sha256(mint)` (even is train, odd is held-out). Thresholds were set on the train half.
+- The report lists the verdict-by-label table, the count of false holds (verdict Market holds, label bad), and a 95% one-sided Clopper-Pearson upper bound on the false-hold rate.
+
+Current state: the first cohort of 80 tokens (36 train, 44 held-out) was scored on 3 Dec 2026. First labels arrive from 4 Dec. No label counts or false-hold rates are published yet, and none are claimed here. Live numbers: https://checkify-web.checkify-worker.workers.dev/#/benchmark (data from `GET /benchmark`). The offline report is in `bench/REPORT.md`.
+
+## How Coingecko API is used
+
+Checkify uses the CoinGecko Pro API base `https://pro-api.coingecko.com/api/v3`, authenticated with the `x-cg-pro-api-key` header. The key lives only in Worker secrets.
+
+Onchain endpoints, all under `/onchain/networks/solana`:
+
+| Endpoint | Feeds |
+|---|---|
+| `/tokens/{mint}/info` | token name and symbol, GT Score (context), holder count and top-10 share fallback, `coingecko_coin_id` for the tokenized-asset lookup |
+| `/tokens/{mint}/pools?page=1` | pool list with price, reserves, 24h volume and creation time: liquidity and age, turnover, cross-pool divergence, token age |
+| `/pools/{pool}/trades` (top 3 pools by reserves) | wallet, side, USD size and timestamp per trade: round-trip wallets, size uniformity, volume concentration, sample sufficiency, the wallet chart in the web app |
+| `/tokens/{mint}/top_traders?traders=50` | fallback for volume concentration when no trade sample exists |
+| `/tokens/{mint}/top_holders?holders=40` | holder concentration, with pool and program-owned accounts excluded |
+
+Other endpoints:
+
+| Endpoint | Feeds |
+|---|---|
+| `/rwas/list` | tokenized real-world asset lookup (xStocks and similar) so issuer controls give Caution instead of Fail. Cached 24 hours per Worker isolate |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | forward-test labelling: 24h maximum drawdown |
+| `/onchain/networks/solana/pools/{pool}` | forward-test labelling: change in top-pool reserves |
+
+Credit budget. An uncached check makes up to 7 CoinGecko calls (info, pools, top holders, top traders, up to 3 pool trade calls), plus one `/rwas/list` call per isolate per day. Each forward-test label costs 2 calls. At 1 credit per call this is about 7 credits per check. The per-call cost of onchain endpoints was not confirmed from response headers, which carry no credit counters.
+
+Caching and limits:
+
+- Responses are cached per mint and size for 60 seconds in D1, so repeated checks cost no credits.
+- Uncached checks are capped at 10 per minute and 100 per day per client (IPv6 clients are grouped by /64), and 60 per minute and 1,500 per day globally.
+- The user's browser never sees the CoinGecko key. All calls go through the Worker.
+- Pool trades are capped at 300 per call, so the sample covers the most recent trades only.
+
+Attribution: every screen in the web app shows "Powered by CoinGecko" linking to https://www.coingecko.com/en/api. Every `/check` response carries an `attribution` field. The MCP tool output ends with the same attribution. The app shows derived verdicts and a trade sample for the wallet chart, not full raw datasets, and the MCP tool returns verdicts and reasons only.
+
+## How Solana is used
+
+- **Token mints.** The input is a Solana token mint address. Checkify resolves pools, trades and holders for it on the `solana` network.
+- **SPL and Token-2022 mint accounts via RPC.** Checkify calls `getAccountInfo` (jsonParsed) on the mint. It reads the mint authority, the freeze authority and, for Token-2022 mints (owner `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`), the extension list. It flags transfer fee, transfer hook, mint close authority, confidential transfer, permanent delegate, pausable, non-transferable and default-frozen extensions, and any extension it does not recognize.
+- **Holder classification via RPC.** `getMultipleAccounts` reads the owner program of each top holder, so pool vaults and other program-owned accounts do not count as concentrated holders.
+- **Jupiter quotes for the exit test.** Six quotes per check (buy and sell at 0.5x, 1x, 3x) against USDC, with the route (DEX labels) recorded for each leg.
+- **Non-custodial swap.** After a check, the user can swap from the web app. The transaction is built for the user's own wallet and signed there. Checkify never holds keys or funds. The platform fee is 30 bps, the same for every verdict. The Worker's `POST /swap/build` gets the route from Jupiter's Swap API v2 `/build` (SOL in, the checked token out, `platformFeeBps: 30` with a wSOL fee account), compiles a v0 transaction, and the web app sends it to the wallet through Wallet Standard `signAndSendTransaction`. If `FEE_WALLET` is unset or its wSOL token account does not exist, the swap is built with no fee and the app says so.
+- **MCP for agents.** `check_token` lets an agent check a mint before it trades.
+
+## Architecture
+
+```
+web (Cloudflare static assets, Vite + React)
+   |  GET /check?mint&size        GET /benchmark
+   v
+Worker (Hono) ---------------------------------------------+
+   |  POST /mcp (check_token, stateless Streamable HTTP)    |
+   |                                                        |
+   |  performCheck(mint, size)                              |
+   |    1. D1 response cache (60 s)                         |
+   |    2. D1 rate limits (client /64 and global)           |
+   |    3. fetchSnapshot  (packages/data)                   |
+   |         CoinGecko onchain  -> info, pools, trades,     |
+   |                               top traders, top holders |
+   |         Solana RPC         -> mint account, holders    |
+   |         Jupiter quotes     -> exit test, 3 sizes x 2   |
+   |    4. score(snapshot)      (packages/core, pure)       |
+   |    5. log result + snapshot hash -> D1 `checks`        |
+   v                                                        |
+Cron, hourly  -> purge expired rows                         |
+              -> label checks 24-48 h old: CoinGecko OHLCV, |
+                 pool reserves, Jupiter round trip          |
+              -> D1 `outcome_labels` -> GET /benchmark -----+
+```
+
+Repo layout:
+
+| Path | Role |
+|---|---|
+| `packages/core` | deterministic scoring, no I/O, policy thresholds, verdict rules |
+| `packages/data` | CoinGecko, Jupiter and Solana RPC clients, fixture record and replay |
+| `packages/bench` | cohort builder, outcome labelling, train and held-out evaluation |
+| `apps/worker` | Hono API, MCP tool, D1 log, cron labelling |
+| `apps/web` | Vite and React app (check page, how it works, benchmark) |
+| `bench/` | benchmark report output |
+| `fixtures/` | recorded HTTP and snapshots for tests |
+
+## MCP usage
+
+Endpoint: `POST https://checkify.checkify-worker.workers.dev/mcp`. The server is stateless, so there are no sessions. One tool: `check_token` with `mint` (required) and `sizeUsd` (optional, default 500, range 10 to 100,000).
+
+JSON-RPC call with curl:
+
+```bash
+curl -s https://checkify.checkify-worker.workers.dev/mcp \
+  -H "content-type: application/json" \
+  -H "accept: application/json, text/event-stream" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "check_token",
+      "arguments": {
+        "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+        "sizeUsd": 500
+      }
+    }
+  }'
+```
+
+List the tools:
+
+```bash
+curl -s https://checkify.checkify-worker.workers.dev/mcp \
+  -H "content-type: application/json" \
+  -H "accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Client configuration for a Streamable HTTP client (Claude Code style):
+
+```json
+{
+  "mcpServers": {
+    "checkify": {
+      "type": "http",
+      "url": "https://checkify.checkify-worker.workers.dev/mcp"
+    }
+  }
+}
+```
+
+Or from the Claude Code CLI:
+
+```bash
+claude mcp add --transport http checkify https://checkify.checkify-worker.workers.dev/mcp
+```
+
+The tool returns the verdict, confidence, the exit test per multiplier, each signal with status, value, threshold and reason, the sample size, the timestamp, and the CoinGecko attribution. It returns no raw CoinGecko datasets. An agent should treat `fails` and `insufficient` as a reason not to trade.
+
+## REST API
+
+| Route | Description |
+|---|---|
+| `GET /check?mint=<mint>&size=<usd>` | full check. `size` defaults to 500, range 10 to 100,000. Errors: 400 invalid mint or size, 404 no pools, 429 rate limited (`retry-after` header), 502 upstream error |
+| `GET /benchmark` | forward-test summary: cohorts, labelled count, first label date, held-out confusion matrix, false holds, 95% upper bound |
+| `POST /mcp` | MCP, tool `check_token` |
+| `GET /health` | `{"ok":true}` |
+
+```bash
+curl "https://checkify.checkify-worker.workers.dev/check?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&size=500"
+```
+
+## Run locally
+
+Requirements: Node 22 or newer, pnpm 10 (`packageManager` is `pnpm@10.18.3`).
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm test
+pnpm typecheck
+```
+
+`pnpm test` runs the Vitest suite (core signals, adversarial scenarios, worker routes, MCP, labelling) against recorded fixtures. It needs no API key and no network.
+
+API keys:
+
+- `COINGECKO_API_KEY`: a CoinGecko Analyst key is needed for top traders and top holders. A Demo key will run the checks but the top-traders and top-holders endpoints may be unavailable, which lowers confidence. Pool trades and token info need a Basic plan or above. Note that the Analyst key issued for the hackathon expires on 31 Dec 2026. Onchain calls go to `pro-api.coingecko.com`, so the key must be a Pro-API key.
+- `JUPITER_API_KEY`: optional. Quotes first try the keyless endpoint and fall back to the keyed endpoint.
+- `SOLANA_RPC_URL`: any Solana mainnet RPC. The public endpoint in `.env.example` works but is rate limited.
+
+Run the worker:
+
+```bash
+cd apps/worker
+cp .dev.vars.example .dev.vars        # fill in COINGECKO_API_KEY, SOLANA_RPC_URL, optional JUPITER_API_KEY
+pnpm db:migrate:local                 # applies apps/worker/migrations to the local D1
+pnpm dev                              # wrangler dev, default http://localhost:8787
+```
+
+Run the web app against the local worker:
+
+```bash
+cd apps/web
+VITE_API_URL=http://localhost:8787 pnpm dev      # PowerShell: $env:VITE_API_URL="http://localhost:8787"; pnpm dev
+```
+
+Without `VITE_API_URL` the web app runs in demo mode on recorded examples, with no key needed. The example tokens on the check page work offline. Other mints need the API.
+
+Benchmark scripts (need `.env` at the repo root with `COINGECKO_API_KEY`):
+
+```bash
+pnpm --filter @checkify/bench cohort    # build and score a candidate cohort, write bench/cohorts/
+pnpm --filter @checkify/bench label     # label cohort entries after 24 hours
+pnpm --filter @checkify/bench eval      # train and held-out evaluation, writes bench/REPORT.md
+```
+
+## Deploy
+
+From `apps/worker`:
+
+```bash
+# 1. Create the D1 database, then put the returned database_id in apps/worker/wrangler.jsonc
+pnpm exec wrangler d1 create checkify
+
+# 2. Apply migrations to the remote database
+pnpm db:migrate:remote
+
+# 3. Set secrets
+pnpm exec wrangler secret put COINGECKO_API_KEY
+pnpm exec wrangler secret put SOLANA_RPC_URL
+pnpm exec wrangler secret put JUPITER_API_KEY     # optional
+pnpm exec wrangler secret put FEE_WALLET          # wallet that owns an existing wSOL token account for the fee
+
+# 4. Deploy the worker (API, MCP and the hourly cron)
+pnpm run deploy
+```
+
+Web app. Set `VITE_API_URL` in `apps/web/.env.production` to your worker URL, then build and deploy as static assets:
+
+```bash
+pnpm --filter @checkify/web build
+cd apps/worker
+pnpm exec wrangler deploy --config ../web/wrangler.jsonc
+```
+
+## Business model
+
+- Checks are free.
+- Swaps made through Checkify carry a flat 30 bps platform fee. The fee is the same for every verdict, so it does not give Checkify a reason to bias a verdict toward "holds".
+- No resale of raw data, and no paid score API.
+- Non-custodial. The user signs in their own wallet.
+
+## Limits and known gaps
+
+- A verdict describes the market at the time of the check. It is not a prediction and not financial advice.
+- Exit-test quotes are quotes, not a guarantee. Jupiter re-quotes at swap time and the price may differ.
+- The benchmark is young. The first labels arrive from 4 Dec 2026, so the false-hold bound is wide until more checks are labelled. The 10% and 30% round-trip bands are open until the held-out evaluation reports.
+- The label rule (50% drawdown, 15% round-trip loss, 70% liquidity drop) is a choice, and a different rule would change the numbers.
+- Pool trades are capped at 300 per call with no pagination. Busy tokens are judged on the most recent trades only.
+- Holder concentration pool detection is best effort. Raydium-style authority accounts that are not real accounts are not detected.
+- CoinGecko holder data is empty for very new tokens. New tokens under 1 hour old get Insufficient data.
+- Exit-test quotes use Jupiter's v1 quote endpoint on `lite-api.jup.ag` first, then `api.jup.ag` with a key. Jupiter documents v1 as superseded by Swap API v2, and the keyless endpoint can change or be rate limited.
+- Rate limits protect the CoinGecko credit budget (see above). Heavy use returns 429.
+- The platform fee was confirmed in the built swap instruction and in the quote (output 0.30% lower), but not yet by an executed swap with a funded wallet.
+- The public `api.mainnet-beta.solana.com` RPC rejects requests from a local `wrangler dev`. Use a provider URL in `SOLANA_RPC_URL` for local work.
+- CoinGecko API terms for the MCP tool and the swap fee were sent to CoinGecko support on 3 Dec 2026. A reply is pending.
+- Checkify does not support chains other than Solana.
+
+## Attribution
+
+Market data: Powered by CoinGecko, https://www.coingecko.com/en/api
+
+Quotes: Jupiter. Chain data: Solana RPC.
