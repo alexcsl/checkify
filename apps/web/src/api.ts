@@ -147,6 +147,13 @@ export async function checkToken(mint: string, sizeUsd: number): Promise<CheckRe
 
 export type ExitStatus = "quoted" | "stable" | "no_route" | "not_quoted" | "quote_failed";
 
+export interface WalletPnl {
+  realizedUsd: number | null;
+  unrealizedUsd: number | null;
+  totalTokens: number | null;
+  endpoint: string;
+}
+
 export interface PortfolioRow {
   mint: string;
   symbol: string | null;
@@ -157,12 +164,14 @@ export interface PortfolioRow {
   exit: { status: ExitStatus; returnUsd: number | null; lossPct: number | null; priceImpactPct: number | null };
   flag: "loss" | "cannot_sell" | null;
   lastCheck: { verdict: Verdict; sizeUsd: number; checkedAt: string } | null;
+  pnl?: { realizedUsd: number | null; unrealizedUsd: number | null } | null;
 }
 
 export interface PortfolioResponse {
   owner: string;
   asOf: string;
   totals: { quotedValueUsd: number; exitUsd: number; lossPct: number | null; notQuotedValueUsd: number; notQuotedCount: number };
+  pnl?: WalletPnl | null;
   sol: { amount: number; priceUsd: number | null; valueUsd: number | null } | null;
   rows: PortfolioRow[];
   others: { count: number; valueUsd: number };

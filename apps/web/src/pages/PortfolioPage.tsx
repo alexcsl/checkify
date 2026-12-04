@@ -23,6 +23,16 @@ function money(n: number): string {
   return n > 0 && n < 0.01 ? "<$0.01" : usd(n);
 }
 
+const SAMPLE_WALLETS: { label: string; address: string }[] = [
+  { label: "Active trader", address: "Aouh2PN56VzVe1p6HrBHUAyHEVedTgek4nRCSJPJVDn4" },
+  { label: "xStock holder", address: "5ygdNYyzTujVT4XZ3Lqwb8PQSN77nh89msTxyW5LxVjy" },
+];
+
+function signedUsd(n: number): string {
+  const sign = n > 0 ? "+" : n < 0 ? "-" : "";
+  return `${sign}${usd(Math.abs(n))}`;
+}
+
 function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }
@@ -123,6 +133,29 @@ export function PortfolioPage() {
         </form>
       </div>
 
+      {portfolioAvailable && (
+        <div className="examples">
+          <span id="pf-examples-label">Try a live wallet</span>
+          <ul aria-labelledby="pf-examples-label">
+            {SAMPLE_WALLETS.map((w) => (
+              <li key={w.address}>
+                <button
+                  type="button"
+                  className="chip"
+                  disabled={busy}
+                  onClick={() => {
+                    setOwner(w.address);
+                    void run(w.address);
+                  }}
+                >
+                  {w.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div aria-live="polite">
         {!portfolioAvailable && (
           <p className="notice">Demo mode has no live data. The portfolio check works once VITE_API_URL points at the Checkify API.</p>
@@ -174,6 +207,21 @@ function PortfolioResult({ result }: { result: PortfolioResponse }) {
         </p>
         <Headline result={result} />
         <ul className="pf-notes">
+          {result.pnl && (result.pnl.realizedUsd !== null || result.pnl.unrealizedUsd !== null) && (
+            <li>
+              CoinGecko wallet PnL:
+              {result.pnl.realizedUsd !== null ? ` ${signedUsd(result.pnl.realizedUsd)} realized` : ""}
+              {result.pnl.realizedUsd !== null && result.pnl.unrealizedUsd !== null ? "," : ""}
+              {result.pnl.unrealizedUsd !== null ? ` ${signedUsd(result.pnl.unrealizedUsd)} paper unrealized` : ""}
+              {result.pnl.unrealizedUsd !== null && t.quotedValueUsd > 0
+                ? ` (${signedUsd(result.pnl.unrealizedUsd - (t.quotedValueUsd - t.exitUsd))} after current exit loss)`
+                : ""}
+              {result.pnl.totalTokens !== null && result.pnl.totalTokens > 0
+                ? ` across ${plural(result.pnl.totalTokens, "token", "tokens")}`
+                : ""}
+              .
+            </li>
+          )}
           {flagged > 0 && (
             <li className="zone-text-fail">
               {plural(flagged, "holding loses", "holdings lose")} more than 15% on exit or cannot be sold.
@@ -226,7 +274,7 @@ function PortfolioResult({ result }: { result: PortfolioResponse }) {
 
       <p className="pf-attribution">
         <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
-        <span>Prices from CoinGecko onchain token prices.</span>
+        <span>Prices and wallet PnL from CoinGecko onchain API.</span>
         <a href="https://jup.ag" target="_blank" rel="noreferrer">Exit quotes from Jupiter</a>
         <span>Full balance to USDC, 0.5% slippage, quoted at the time above.</span>
       </p>

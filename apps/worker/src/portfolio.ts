@@ -37,6 +37,13 @@ export interface PortfolioContext {
 
 export type ExitStatus = "quoted" | "stable" | "no_route" | "not_quoted" | "quote_failed";
 
+export interface WalletPnl {
+  realizedUsd: number | null;
+  unrealizedUsd: number | null;
+  totalTokens: number | null;
+  endpoint: string;
+}
+
 export interface PortfolioRow {
   mint: string;
   symbol: string | null;
@@ -47,6 +54,7 @@ export interface PortfolioRow {
   exit: { status: ExitStatus; returnUsd: number | null; lossPct: number | null; priceImpactPct: number | null };
   flag: "loss" | "cannot_sell" | null;
   lastCheck: { verdict: string; sizeUsd: number; checkedAt: string } | null;
+  pnl?: { realizedUsd: number | null; unrealizedUsd: number | null } | null;
 }
 
 export interface PortfolioResponse {
@@ -59,6 +67,7 @@ export interface PortfolioResponse {
     notQuotedValueUsd: number;
     notQuotedCount: number;
   };
+  pnl: WalletPnl | null;
   sol: { amount: number; priceUsd: number | null; valueUsd: number | null } | null;
   rows: PortfolioRow[];
   others: { count: number; valueUsd: number };
@@ -184,6 +193,53 @@ async function fetchMeta(ctx: PortfolioContext, mints: string[]): Promise<Map<st
   return meta;
 }
 
+const PNL_ENDPOINT = "/onchain/wallets/{wallet_address}/pnl";
+
+function parseNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+interface RawWalletPnl {
+  data?: {
+    attributes?: {
+      total_realized_pnl_usd?: string | number | null;
+      total_unrealized_pnl_usd?: string | number | null;
+      total_tokens?: number | null;
+      token_stats?: { address?: string; realized_pnl_usd?: string | number | null; unrealized_pnl_usd?: string | number | null }[];
+    };
+  };
+}
+
+async function fetchWalletPnl(
+  ctx: PortfolioContext, owner: string,
+): Promise<{ summary: WalletPnl | null; byMint: Map<string, { realizedUsd: number | null; unrealizedUsd: number | null }> }> {
+  const byMint = new Map<string, { realizedUsd: number | null; unrealizedUsd: number | null }>();
+  const json = await coingecko<RawWalletPnl>(ctx, `/onchain/wallets/${owner}/pnl?networks=solana`);
+  const a = json?.data?.attributes;
+  if (!a) return { summary: null, byMint };
+  const realized = parseNum(a.total_realized_pnl_usd);
+  const unrealized = parseNum(a.total_unrealized_pnl_usd);
+  const totalTokens = parseNum(a.total_tokens);
+  for (const s of a.token_stats ?? []) {
+    if (!s?.address) continue;
+    const r = parseNum(s.realized_pnl_usd);
+    const u = parseNum(s.unrealized_pnl_usd);
+    if (r !== null || u !== null) byMint.set(s.address, { realizedUsd: r === null ? null : round2(r), unrealizedUsd: u === null ? null : round2(u) });
+  }
+  const summary: WalletPnl | null =
+    realized !== null || unrealized !== null || totalTokens !== null
+      ? {
+        realizedUsd: realized === null ? null : round2(realized),
+        unrealizedUsd: unrealized === null ? null : round2(unrealized),
+        totalTokens: totalTokens === null ? null : Math.round(totalTokens),
+        endpoint: PNL_ENDPOINT,
+      }
+      : null;
+  return { summary, byMint };
+}
+
 async function quoteExit(ctx: PortfolioContext, h: Holding): Promise<{ status: ExitStatus; returnUsd: number | null; priceImpactPct: number | null }> {
   const params = new URLSearchParams({
     inputMint: h.mint,
@@ -205,7 +261,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export async function performPortfolio(ctx: PortfolioContext, owner: string, ip: string): Promise<PortfolioOutcome> {
   if (!isAddress(owner)) return { status: "invalid" };
   const nowMs = ctx.now();
-  const cacheKey = `portfolio:${owner}`;
+  const cacheKey = `portfolio:v2:${owner}`;
   const cached = await ctx.repo.getCachedResponse(cacheKey, nowMs);
   if (cached) return { status: "ok", body: JSON.parse(cached) as PortfolioResponse, cached: true };
 
@@ -250,10 +306,11 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
   const quoteSet = new Set(toQuote.map((t) => t.mint));
 
   const sinceIso = new Date(nowMs - VERDICT_WINDOW_MS).toISOString();
-  const [meta, quotes, verdicts] = await Promise.all([
+  const [meta, quotes, verdicts, walletPnl] = await Promise.all([
     fetchMeta(ctx, shown.map((t) => t.mint)),
     Promise.all(toQuote.map((t) => quoteExit(ctx, t))),
     ctx.repo.latestVerdicts(shown.map((t) => t.mint), sinceIso),
+    fetchWalletPnl(ctx, owner),
   ]);
   const quoteByMint = new Map(toQuote.map((t, i) => [t.mint, quotes[i]!]));
   const verdictByMint = new Map(verdicts.map((v) => [v.mint, v]));
@@ -287,6 +344,7 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
       exit,
       flag,
       lastCheck: v ? { verdict: v.verdict, sizeUsd: v.sizeUsd, checkedAt: v.createdAt } : null,
+      pnl: walletPnl.byMint.get(t.mint) ?? null,
     };
   });
 
@@ -319,6 +377,7 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
       notQuotedValueUsd: round2(notQuotedValueUsd),
       notQuotedCount,
     },
+    pnl: walletPnl.summary,
     sol: solRaw > 0n ? { amount: solAmount, priceUsd: solPrice, valueUsd: solPrice === null ? null : round2(solAmount * solPrice) } : null,
     rows,
     others: { count: hidden.length, valueUsd: round2(othersValue) },

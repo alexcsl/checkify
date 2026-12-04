@@ -29,7 +29,7 @@ function account(h: Holding) {
   return { account: mintN(9999), amount: h.raw, decimals: h.decimals, programId: h.programId ?? "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isFrozen: false };
 }
 
-function fakeFetch(market: Market, calls: string[], fail: { holdings?: number; prices?: number } = {}): typeof fetch {
+function fakeFetch(market: Market, calls: string[], fail: { holdings?: number; prices?: number; pnl?: number } = {}): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push(url);
@@ -52,6 +52,19 @@ function fakeFetch(market: Market, calls: string[], fail: { holdings?: number; p
       const mints = url.split("/multi/")[1]!.split(",");
       return json({ data: mints.map((m) => ({ attributes: { address: m, symbol: `S${m.slice(0, 3)}`, name: `Name ${m.slice(0, 3)}` } })) });
     }
+    if (url.includes("/onchain/wallets/") && url.includes("/pnl")) {
+      if (fail.pnl) return json({}, fail.pnl);
+      return json({
+        data: {
+          attributes: {
+            total_realized_pnl_usd: "120.45",
+            total_unrealized_pnl_usd: "-45.2",
+            total_tokens: 4,
+            token_stats: [{ address: JUP, realized_pnl_usd: "80.1", unrealized_pnl_usd: "15.5" }],
+          },
+        },
+      });
+    }
     if (url.includes("/swap/v1/quote")) {
       const mint = new URL(url).searchParams.get("inputMint")!;
       const out = market.outUsd?.[mint];
@@ -62,7 +75,7 @@ function fakeFetch(market: Market, calls: string[], fail: { holdings?: number; p
   }) as typeof fetch;
 }
 
-function setup(market: Market, fail: { holdings?: number; prices?: number } = {}, env = testEnv) {
+function setup(market: Market, fail: { holdings?: number; prices?: number; pnl?: number } = {}, env = testEnv) {
   const repo = memoryRepo();
   const calls: string[] = [];
   const clock = { now: NOW };
@@ -140,6 +153,8 @@ describe("GET /portfolio", () => {
     expect(bonk.flag).toBeNull();
 
     expect(body.totals).toEqual({ quotedValueUsd: 745, exitUsd: 543.8, lossPct: 27, notQuotedValueUsd: 0, notQuotedCount: 0 });
+    expect(body.pnl).toEqual({ realizedUsd: 120.45, unrealizedUsd: -45.2, totalTokens: 4, endpoint: "/onchain/wallets/{wallet_address}/pnl" });
+    expect(jup.pnl).toEqual({ realizedUsd: 80.1, unrealizedUsd: 15.5 });
     expect(body.sol).toEqual({ amount: 2.5, priceUsd: 200, valueUsd: 500 });
     expect(body.dustCount).toBe(1);
     expect(body.unpriced.count).toBe(1);
@@ -174,7 +189,8 @@ describe("GET /portfolio", () => {
     expect(priceCalls[0]).toContain(WSOL_MINT);
     expect(calls.filter((u) => u.includes("/swap/v1/quote"))).toHaveLength(MAX_QUOTES);
     expect(calls.filter((u) => u.includes("/tokens/multi/"))).toHaveLength(1);
-    expect(calls.length).toBe(1 + 2 + 1 + MAX_QUOTES);
+    expect(calls.filter((u) => u.includes("/pnl"))).toHaveLength(1);
+    expect(calls.length).toBe(1 + 2 + 1 + 1 + MAX_QUOTES);
 
     expect(body.rows).toHaveLength(50);
     expect(body.rows[0]!.valueUsd).toBe(199);
@@ -264,8 +280,11 @@ describe("GET /portfolio", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("returns 502 when holdings or prices are unavailable", async () => {
+  it("returns 502 when holdings or prices are unavailable, and degrades cleanly when wallet PnL fails", async () => {
     expect((await setup(basic, { holdings: 500 }).get()).status).toBe(502);
     expect((await setup(basic, { prices: 500 }).get()).status).toBe(502);
+    const pnlDown = await setup(basic, { pnl: 500 }).get();
+    expect(pnlDown.status).toBe(200);
+    expect(((await pnlDown.json()) as PortfolioResponse).pnl).toBeNull();
   });
 });
