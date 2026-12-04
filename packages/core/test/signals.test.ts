@@ -81,6 +81,22 @@ describe("round_trip_wallets", () => {
   });
   it("cautions just below 30%", () => expectStatus(snap({ trades: trades(300, 701) }), "round_trip_wallets", "caution"));
   it("fails just above 30%", () => expectStatus(snap({ trades: trades(300, 699) }), "round_trip_wallets", "fail"));
+  it("passes caution-band round trips when pools are deep", () => {
+    const deepPools = healthyA().pools.map((p) => ({ ...p, reserveUsd: 300_000 }));
+    const s = sig(snap({ trades: trades(200, 800), pools: deepPools, roundTrips: roundTrips(0.1, 0.1, 0.3) }), "round_trip_wallets");
+    expect(s.status).toBe("pass");
+    expect(s.value).toBe(20);
+    expect(s.reason).toContain("market making");
+  });
+  it("keeps caution when the 3x round trip is costly even with deep pools", () => {
+    const deepPools = healthyA().pools.map((p) => ({ ...p, reserveUsd: 300_000 }));
+    const costly = roundTrips(0.5, 1, 2);
+    expectStatus(snap({ trades: trades(200, 800), pools: deepPools, roundTrips: costly }), "round_trip_wallets", "caution");
+  });
+  it("still fails above 30% when pools are deep", () => {
+    const deepPools = healthyA().pools.map((p) => ({ ...p, reserveUsd: 300_000 }));
+    expectStatus(snap({ trades: trades(300, 699), pools: deepPools, roundTrips: roundTrips(0.1, 0.1, 0.3) }), "round_trip_wallets", "fail");
+  });
   it("excludes arbitrage wallets trading two pools", () => {
     const t = tradesFrom([...washer("arb", [150, 150, 150, 150], ["PoolA", "PoolB"]), ...filler(400)]);
     expect(sig(snap({ trades: t }), "round_trip_wallets").value).toBe(0);

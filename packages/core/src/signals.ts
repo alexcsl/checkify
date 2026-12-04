@@ -16,6 +16,8 @@ export const MIN_POOL_RESERVE_USD = 1000;
 export const MIN_SIZE_SAMPLE = 50;
 export const MIN_WASH_SAMPLE = 20;
 export const MIN_WASH_TRADES_PER_WALLET = 4;
+export const DEEP_MARKET_RESERVE_USD = 250_000;
+export const DEEP_MARKET_LOSS_PCT = 1;
 export const WASH_NET_TOLERANCE = 0.2;
 export const MIN_POOL_VOLUME_SHARE = 0.01;
 export const BUNDLE_SIZE_TOLERANCE = 0.1;
@@ -137,8 +139,11 @@ function roundTripWallets(s: MarketSnapshot, p: Policy): Signal {
     wallets++;
   }
   const v = (wash * 100) / total;
-  return make("round_trip_wallets", band(v, b), round1(v), threshold,
-    `${wallets} single-pool wallet${wallets === 1 ? "" : "s"} trading back and forth with near-zero net position produced ${pct(v)} of sampled volume (limit ${b.pass}%). Cross-pool arbitrage and same-second sandwich trades are excluded.`,
+  const reserve = s.pools.reduce((sum, pl) => sum + pl.reserveUsd, 0);
+  const three = s.roundTrips?.find((r) => r.multiplier === 3);
+  const deep = band(v, b) === "caution" && reserve >= DEEP_MARKET_RESERVE_USD && three !== undefined && three.lossPct <= DEEP_MARKET_LOSS_PCT;
+  return make("round_trip_wallets", deep ? "pass" : band(v, b), round1(v), threshold,
+    `${wallets} single-pool wallet${wallets === 1 ? "" : "s"} trading back and forth with near-zero net position produced ${pct(v)} of sampled volume (limit ${b.pass}%). Cross-pool arbitrage and same-second sandwich trades are excluded.${deep ? ` Pools hold ${usd(reserve)} and a 3x round trip loses ${pct(three!.lossPct)}, deep enough that this level reads as market making, so it passes; above ${b.fail}% it still fails.` : ""}`,
     "coingecko", ENDPOINTS.trades);
 }
 
