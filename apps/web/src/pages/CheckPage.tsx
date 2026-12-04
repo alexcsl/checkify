@@ -59,6 +59,15 @@ export function CheckPage() {
 
   useEffect(() => {
     if (initial.mint) void run(initial.mint, initial.size);
+    const onHash = () => {
+      const next = readQuery();
+      if (!next.mint) return;
+      setMint(next.mint);
+      setSize(String(next.size));
+      void run(next.mint, next.size);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   function onSubmit(e: FormEvent) {
@@ -131,7 +140,13 @@ export function CheckPage() {
         </ul>
       </div>
 
-      {recent.length > 0 && state.kind !== "done" && (
+      <ul className="trust-line" aria-label="What Checkify does with your wallet">
+        <li>Free, no wallet or sign-up needed</li>
+        <li>Never holds your funds</li>
+        <li><a href="#/safety">How Checkify stays safe</a></li>
+      </ul>
+
+      {recent.length > 0 && state.kind !== "done" && state.kind !== "loading" && (
         <section className="recent" aria-labelledby="recent-title">
           <div className="recent-head">
             <h2 id="recent-title" className="subsection-title">Checked recently</h2>
@@ -150,7 +165,18 @@ export function CheckPage() {
       )}
 
       <div aria-live="polite">
-        {state.kind === "loading" && <p className="status-line">Quoting the round trip and reading pool trades.</p>}
+        {state.kind === "loading" && (
+          <div className="skeleton-result" aria-busy="true">
+            <p className="status-line">Quoting the round trip and reading pool trades. This takes a few seconds.</p>
+            <div className="skeleton sk-title" />
+            <div className="skeleton sk-line" />
+            <div className="skeleton sk-bar" />
+            <div className="sk-grid">
+              <div className="skeleton sk-card" />
+              <div className="skeleton sk-card" />
+            </div>
+          </div>
+        )}
         {state.kind === "error" && <p className="error-line" role="alert">{state.message}</p>}
       </div>
 

@@ -22,9 +22,11 @@ export function StatsStrip() {
   }, []);
 
   if (!stats) return null;
+  const shown = fields.filter((f) => stats[f.key] > 0);
+  if (shown.length === 0) return null;
   return (
     <dl className="stats-strip" aria-label="Checkify so far">
-      {fields.map((f) => (
+      {shown.map((f) => (
         <div key={f.key}>
           <dt>{f.label}</dt>
           <dd>{stats[f.key].toLocaleString("en-US")}</dd>

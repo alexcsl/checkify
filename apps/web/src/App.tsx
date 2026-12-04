@@ -6,14 +6,16 @@ import { BoardPage } from "./pages/BoardPage.tsx";
 import { StatsStrip } from "./components/StatsStrip.tsx";
 import { HowPage } from "./pages/HowPage.tsx";
 import { PortfolioPage } from "./pages/PortfolioPage.tsx";
+import { SafetyPage } from "./pages/SafetyPage.tsx";
 
-type Route = "check" | "board" | "portfolio" | "benchmark" | "how";
+type Route = "check" | "board" | "portfolio" | "benchmark" | "how" | "safety";
 type Theme = "light" | "dark";
 
 function readRoute(): Route {
   const path = window.location.hash.replace(/^#/, "").split("?")[0];
   if (path === "/benchmark") return "benchmark";
   if (path === "/how") return "how";
+  if (path === "/safety") return "safety";
   if (path === "/portfolio") return "portfolio";
   if (path === "/board") return "board";
   return "check";
@@ -58,7 +60,7 @@ export function App() {
   }
 
   useEffect(() => {
-    const titles: Record<Route, string> = { check: "Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify" };
+    const titles: Record<Route, string> = { check: "Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify", safety: "Safety and fees - Checkify" };
     document.title = titles[route];
   }, [route]);
 
@@ -98,10 +100,16 @@ export function App() {
         {route === "portfolio" && <PortfolioPage />}
         {route === "how" && <HowPage />}
         {route === "benchmark" && <BenchmarkPage />}
+        {route === "safety" && <SafetyPage />}
       </main>
 
       <footer className="footer">
         {route !== "benchmark" && <StatsStrip />}
+        <nav className="footer-links" aria-label="More">
+          <a href="#/safety">Safety and fees</a>
+          <a href="#/how">How it works</a>
+          <a href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">Telegram bot</a>
+        </nav>
         <p className="attribution">
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
           <span>Data provided by CoinGecko. Exit quotes from Jupiter. Mint data from Solana RPC.</span>
