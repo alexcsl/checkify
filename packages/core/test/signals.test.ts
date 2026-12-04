@@ -270,6 +270,15 @@ describe("holder_concentration", () => {
   });
   it("still fails on token info fallback above 80%", () =>
     expectStatus(snap({ topHolders: null, token: token({ top10HolderPct: 85 }) }), "holder_concentration", "fail"));
+  it("caps concentration above 80% at caution for verified CoinGecko RWAs", () => {
+    const s = sig(snap({ topHolders: holders(9.5), token: token({ rwaAssetType: "stock" }) }), "holder_concentration");
+    expect(s.status).toBe("caution");
+    expect(s.value).toBe(95);
+    expect(s.reason).toContain("tokenized stock");
+    const fb = sig(snap({ topHolders: null, token: token({ top10HolderPct: 92, rwaAssetType: "stock" }) }), "holder_concentration");
+    expect(fb.status).toBe("caution");
+    expect(fb.reason).toContain("tokenized stock");
+  });
   it("is insufficient with no holder data", () => {
     expectStatus(snap({ topHolders: null, token: token({ top10HolderPct: null }) }), "holder_concentration", "insufficient");
     expectStatus(snap({ topHolders: null, token: null }), "holder_concentration", "insufficient");
@@ -337,6 +346,16 @@ describe("authorities", () => {
     it("fails the same token without rwaAssetType", () => {
       expectStatus(snap({ token: xStock(null) }), "authorities", "fail");
       expectStatus(snap({ token: xStock(null, { freezeAuthority: null }) }), "authorities", "fail");
+    });
+    it("keeps tokenized asset context when RPC mint authorities are unknown", () => {
+      const s = sig(snap({
+        token: xStock("stock", { mintAuthority: "unknown", freezeAuthority: "unknown", extensions: [] }),
+      }), "authorities");
+      expect(s.status).toBe("caution");
+      expect(s.source).toBe("coingecko");
+      expect(s.endpoint).toBe("/rwas/list");
+      expect(s.reason).toContain("tokenized stock");
+      expect(s.reason).toContain("could not be read");
     });
     it("falls through to the normal checks for an RWA with no controls", () => {
       const clean = sig(snap({ token: xStock("stock", { freezeAuthority: null, extensions: ["metadataPointer"] }) }), "authorities");

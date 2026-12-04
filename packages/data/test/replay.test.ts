@@ -244,6 +244,33 @@ describe("missing sources", () => {
     expect(s.trades!.every((t) => t.pool !== recorded(mint).snapshot.pools[0].address)).toBe(true);
   });
 
+  it("retries transient RPC failures and uses fallback RPC when configured", async () => {
+    const replay = fixtureFetch("replay", mint, fsStore(fixtureDir), RPC, fetch);
+    let rpcHits = 0;
+    const retryFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url === RPC && ++rpcHits <= 2) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32005, message: "rate limited" } }), { status: 200 });
+      return replay(input, init);
+    };
+    const retried = await fetchSnapshot(mint, sizeUsd(), { ...base({ mode: "live" }), fetch: retryFetch });
+    expect(retried.token?.mintAuthority).not.toBe("unknown");
+
+    const fallback = "https://rpc-fallback.invalid";
+    let usedFallback = false;
+    const fbFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url === RPC) return new Response("{}", { status: 429 });
+      if (url === fallback) {
+        usedFallback = true;
+        return replay(RPC, init);
+      }
+      return replay(input, init);
+    };
+    const recovered = await fetchSnapshot(mint, sizeUsd(), { ...base({ mode: "live", rpcFallbackUrl: fallback }), fetch: fbFetch });
+    expect(usedFallback).toBe(true);
+    expect(recovered.token?.mintAuthority).not.toBe("unknown");
+  });
+
   it("network exceptions are swallowed", async () => {
     const deps: DataDeps = { ...base({ mode: "live" }), fetch: async () => { throw new TypeError("network down"); } };
     const s = await fetchSnapshot(mint, sizeUsd(), deps);

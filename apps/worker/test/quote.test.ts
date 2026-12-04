@@ -89,4 +89,28 @@ describe("check caches", () => {
     await get(`/check?mint=${BONK}&size=2000`);
     expect(snapshotCalls).toHaveLength(2);
   });
+
+  it("does not cache snapshots whose mint authorities could not be read from RPC", async () => {
+    const repo = memoryRepo();
+    const base = recorded(BONK).snapshot;
+    let calls = 0;
+    const app = createApp({
+      repo: () => repo,
+      now: () => NOW,
+      fetchSnapshot: async (): Promise<MarketSnapshot> => {
+        calls++;
+        return calls === 1 && base.token
+          ? { ...base, token: { ...base.token, mintAuthority: "unknown", freezeAuthority: "unknown" } }
+          : base;
+      },
+      fetchRoundTrips: async () => ({ roundTrips: base.roundTrips, ammKeys: [] }),
+    });
+    const first = await app.request(`/check?mint=${BONK}&size=500`, { headers: { "cf-connecting-ip": "1.1.1.1" } }, testEnv);
+    expect(first.headers.get("x-checkify-cache")).toBe("miss");
+    const second = await app.request(`/check?mint=${BONK}&size=500`, { headers: { "cf-connecting-ip": "1.1.1.1" } }, testEnv);
+    expect(second.headers.get("x-checkify-cache")).toBe("miss");
+    const third = await app.request(`/check?mint=${BONK}&size=500`, { headers: { "cf-connecting-ip": "1.1.1.1" } }, testEnv);
+    expect(third.headers.get("x-checkify-cache")).toBe("hit");
+    expect(calls).toBe(2);
+  });
 });

@@ -51,12 +51,33 @@ interface MintInfo {
   extensions: string[];
 }
 
-async function fetchMint(f: typeof fetch, rpcUrl: string, mint: string): Promise<MintInfo | null> {
-  const json = await getJson(f, rpcUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [mint, { encoding: "jsonParsed" }] }),
-  });
+async function rpcJson(
+  f: typeof fetch, rpcUrl: string, body: string, opts: { fallbackUrl?: string; retry?: boolean } = {},
+): Promise<Json | null> {
+  const attempt = async (url: string): Promise<Json | null> => {
+    const json = await getJson(f, url, { method: "POST", headers: { "content-type": "application/json" }, body });
+    return json && json.error === undefined ? json : null;
+  };
+  const first = await attempt(rpcUrl);
+  if (first) return first;
+  if (opts.fallbackUrl && opts.fallbackUrl !== rpcUrl) {
+    const second = await attempt(opts.fallbackUrl);
+    if (second) return second;
+  }
+  if (!opts.retry) return null;
+  await new Promise((r) => setTimeout(r, 100));
+  return attempt(rpcUrl);
+}
+
+async function fetchMint(
+  f: typeof fetch, rpcUrl: string, mint: string, opts: { fallbackUrl?: string; retry?: boolean } = {},
+): Promise<MintInfo | null> {
+  const json = await rpcJson(
+    f,
+    rpcUrl,
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [mint, { encoding: "jsonParsed" }] }),
+    opts,
+  );
   const value = json?.result?.value;
   const parsed = value?.data?.parsed;
   if (!value || parsed?.type !== "mint") return null;
@@ -72,16 +93,19 @@ async function fetchMint(f: typeof fetch, rpcUrl: string, mint: string): Promise
   };
 }
 
-async function fetchProgramOwners(f: typeof fetch, rpcUrl: string, addresses: string[]): Promise<Map<string, string | null> | null> {
+async function fetchProgramOwners(
+  f: typeof fetch, rpcUrl: string, addresses: string[], opts: { fallbackUrl?: string; retry?: boolean } = {},
+): Promise<Map<string, string | null> | null> {
   if (!addresses.length) return new Map();
-  const json = await getJson(f, rpcUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
+  const json = await rpcJson(
+    f,
+    rpcUrl,
+    JSON.stringify({
       jsonrpc: "2.0", id: 1, method: "getMultipleAccounts",
       params: [addresses, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }],
     }),
-  });
+    opts,
+  );
   const values = json?.result?.value;
   if (!Array.isArray(values) || values.length !== addresses.length) return null;
   const out = new Map<string, string | null>();
@@ -247,9 +271,9 @@ function parseHolders(json: Json | null): RawHolder[] | null {
  * that do not exist as accounts are not detected.
  */
 async function classifyHolders(
-  f: typeof fetch, rpcUrl: string, raw: RawHolder[], poolAddrs: Set<string>,
+  f: typeof fetch, rpcUrl: string, raw: RawHolder[], poolAddrs: Set<string>, opts: { fallbackUrl?: string; retry?: boolean } = {},
 ): Promise<Holder[]> {
-  const owners = await fetchProgramOwners(f, rpcUrl, raw.map((h) => h.address));
+  const owners = await fetchProgramOwners(f, rpcUrl, raw.map((h) => h.address), opts);
   return raw.map((h) => {
     const owner = owners?.get(h.address) ?? null;
     const programOwned = owner !== null && !NON_POOL_OWNERS.has(owner);
@@ -379,7 +403,8 @@ export async function fetchSnapshot(
     return ok.length ? ok.flat().sort((a, b) => b.blockTime.localeCompare(a.blockTime)) : null;
   });
   const tripsReq = pre.trips ? Promise.resolve(pre.trips) : fetchRoundTrips(mint, sizeUsd, deps);
-  const tokenReq = Promise.all([cg(`${CG_NET}/tokens/${mint}/info`), poolsReq, fetchMint(f, deps.rpcUrl, mint)]).then(
+  const rpcOpts = { fallbackUrl: deps.rpcFallbackUrl, retry: deps.mode === "live" };
+  const tokenReq = Promise.all([cg(`${CG_NET}/tokens/${mint}/info`), poolsReq, fetchMint(f, deps.rpcUrl, mint, rpcOpts)]).then(
     async ([infoJson, poolsJson, rpcMint]) => {
       const parsed = parsePools(poolsJson);
       const token = parseTokenInfo(mint, infoJson, rpcMint, parsed ?? [], parsed !== null);
@@ -392,7 +417,7 @@ export async function fetchSnapshot(
       const raw = parseHolders(holdersJson);
       if (!raw) return null;
       const pools = parsePools(poolsJson) ?? [];
-      return classifyHolders(f, deps.rpcUrl, raw, new Set([...pools.map((p) => p.address), ...trips.ammKeys]));
+      return classifyHolders(f, deps.rpcUrl, raw, new Set([...pools.map((p) => p.address), ...trips.ammKeys]), rpcOpts);
     },
   );
   const [poolsJson, tradersJson, trips, token, topHolders, trades] = await Promise.all([

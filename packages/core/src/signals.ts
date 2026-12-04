@@ -230,25 +230,33 @@ function poolDivergence(s: MarketSnapshot, p: Policy): Signal {
 function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
   const b = p.holderTop10Pct;
   const threshold = bandText(b, "% held by top 10");
+  const rwa = s.token?.rwaAssetType ?? null;
   const dev = s.token?.developerHoldingPct;
   const devNote = dev != null
     ? ` The developer wallet holds ${pct(dev)} of supply per CoinGecko token info; shown as context, it does not change this status.`
     : "";
+  const rwaNote = (capped: boolean) =>
+    capped
+      ? ` CoinGecko lists this token as a tokenized ${rwa}; issuer and custodian omnibus accounts commonly hold large shares of regulated tokenized assets, so concentration is capped at Caution.`
+      : "";
   const holders = (s.topHolders ?? [])
     .filter((h) => !h.isPool)
     .sort((x, y) => y.pct - x.pct || (x.address < y.address ? -1 : x.address > y.address ? 1 : 0));
   if (holders.length > 0) {
     const top = holders.slice(0, 10);
     const v = top.reduce((sum, h) => sum + h.pct, 0);
-    return make("holder_concentration", band(v, b), round1(v), threshold,
-      `Top ${top.length} non-pool holders own ${pct(v)} of supply (limit ${b.pass}%).${devNote}`,
+    const raw = band(v, b);
+    const capped = rwa !== null && raw === "fail";
+    return make("holder_concentration", capped ? "caution" : raw, round1(v), threshold,
+      `Top ${top.length} non-pool holders own ${pct(v)} of supply (limit ${b.pass}%).${rwaNote(capped)}${devNote}`,
       "coingecko", ENDPOINTS.topHolders);
   }
   const fallback = s.token?.top10HolderPct;
   if (fallback != null) {
     const raw = band(fallback, b);
-    return make("holder_concentration", raw === "pass" ? "caution" : raw, round1(fallback), threshold,
-      `Top 10 holders own ${pct(fallback)} of supply per token info, which may include pool accounts, so this cannot fully pass (limit ${b.pass}%).${devNote}`,
+    const capped = rwa !== null && raw === "fail";
+    return make("holder_concentration", raw === "pass" || capped ? "caution" : raw, round1(fallback), threshold,
+      `Top 10 holders own ${pct(fallback)} of supply per token info, which may include pool accounts, so this cannot fully pass (limit ${b.pass}%).${rwaNote(capped)}${devNote}`,
       "coingecko", ENDPOINTS.tokenInfo);
   }
   return make("holder_concentration", "insufficient", null, threshold,
@@ -292,6 +300,11 @@ function authorities(s: MarketSnapshot): Signal {
     if (controls.length > 0) {
       return make("authorities", "caution", controls.length, threshold,
         `CoinGecko lists this token as a tokenized ${t.rwaAssetType}. Its issuer can ${controls.join(", ")}, which is standard for regulated tokenized assets but means the issuer, not the market, has final control.`,
+        "coingecko", "/rwas/list");
+    }
+    if (t.mintAuthority === "unknown" || t.freezeAuthority === "unknown") {
+      return make("authorities", "caution", 1, threshold,
+        `CoinGecko lists this token as a tokenized ${t.rwaAssetType}. Its on-chain mint authorities could not be read right now, so issuer controls could not be verified.`,
         "coingecko", "/rwas/list");
     }
   }

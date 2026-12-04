@@ -186,6 +186,7 @@ export interface DataDeps {
   cgKey: string;
   jupKey?: string;
   rpcUrl: string;
+  rpcFallbackUrl?: string;
   mode: "live" | "record" | "replay";
   fixtureDir?: string;
   fetch?: typeof fetch;

@@ -43,7 +43,7 @@ export interface CheckResponse extends CheckResult {
 }
 
 export interface CheckContext {
-  env: Pick<Env, "COINGECKO_API_KEY" | "JUPITER_API_KEY" | "SOLANA_RPC_URL">;
+  env: Pick<Env, "COINGECKO_API_KEY" | "JUPITER_API_KEY" | "SOLANA_RPC_URL" | "SOLANA_RPC_FALLBACK_URL">;
   repo: Repo;
   fetchSnapshot: FetchSnapshotFn;
   /** When set, round trips and size-independent market data are cached per mint so a new size only re-quotes Jupiter. */
@@ -72,9 +72,14 @@ function dataDeps(ctx: CheckContext): DataDeps {
     cgKey: ctx.env.COINGECKO_API_KEY,
     jupKey: ctx.env.JUPITER_API_KEY || undefined,
     rpcUrl: ctx.env.SOLANA_RPC_URL,
+    rpcFallbackUrl: ctx.env.SOLANA_RPC_FALLBACK_URL || undefined,
     mode: "live",
     fetch: ctx.fetch,
   };
+}
+
+function hasMintAuthorities(snapshot: MarketSnapshot): boolean {
+  return snapshot.token !== null && snapshot.token.mintAuthority !== "unknown" && snapshot.token.freezeAuthority !== "unknown";
 }
 
 const tripsKey = (mint: string, sizeUsd: number) => `trips:${mint}:${sizeUsd}`;
@@ -121,7 +126,9 @@ async function snapshotFor(ctx: CheckContext, mint: string, sizeUsd: number, use
   if (market) return { ...(JSON.parse(market) as MarketSnapshot), roundTrips: trips.roundTrips, fetchedAt: new Date(nowMs).toISOString() };
   const snapshot = await ctx.fetchSnapshot(mint, sizeUsd, deps, { trips });
   const text = JSON.stringify({ ...snapshot, roundTrips: null });
-  if (snapshot.pools.length && text.length <= MAX_MARKET_CACHE_CHARS) await ctx.repo.putCachedResponse(marketKey(mint), text, nowMs + CACHE_TTL_MS);
+  if (snapshot.pools.length && hasMintAuthorities(snapshot) && text.length <= MAX_MARKET_CACHE_CHARS) {
+    await ctx.repo.putCachedResponse(marketKey(mint), text, nowMs + CACHE_TTL_MS);
+  }
   return snapshot;
 }
 
@@ -211,6 +218,6 @@ export async function logCheck(
     name: snapshot.token?.name ?? null,
     rwaAssetType: snapshot.token?.rwaAssetType ?? null,
   });
-  if (useCache) await repo.putCachedResponse(key, JSON.stringify(body), nowMs + CACHE_TTL_MS);
+  if (useCache && hasMintAuthorities(snapshot)) await repo.putCachedResponse(key, JSON.stringify(body), nowMs + CACHE_TTL_MS);
   return { status: "ok", body, cached: false };
 }
