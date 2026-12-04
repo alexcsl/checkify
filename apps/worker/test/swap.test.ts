@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
-import { WSOL_MINT, SWAP_LIMIT_PER_MINUTE, deriveAta } from "../src/swap.ts";
+import { USDC_MINT, WSOL_MINT, SWAP_LIMIT_PER_MINUTE, deriveAta } from "../src/swap.ts";
 import { BONK, memoryRepo, testEnv } from "./helpers.ts";
 import type { Env } from "../src/env.ts";
 
@@ -69,6 +69,13 @@ describe("POST /swap/build validation", () => {
       [{ ...valid, sizeUsd: 9.99 }, "invalid_size"],
       [{ ...valid, sizeUsd: 100001 }, "invalid_size"],
       [{ ...valid, sizeUsd: "500" }, "invalid_size"],
+      [{ ...valid, mint: USDC_MINT }, "invalid_mint"],
+      [{ ...valid, side: "short" }, "invalid_side"],
+      [{ side: "sell", mint: BONK, userPublicKey: TAKER }, "invalid_amount"],
+      [{ side: "sell", mint: BONK, userPublicKey: TAKER, amount: "0" }, "invalid_amount"],
+      [{ side: "sell", mint: BONK, userPublicKey: TAKER, amount: 1000 }, "invalid_amount"],
+      [{ side: "sell", mint: BONK, userPublicKey: TAKER, amount: "1.5" }, "invalid_amount"],
+      [{ side: "sell", mint: BONK, userPublicKey: TAKER, amount: "18446744073709551616" }, "invalid_amount"],
     ];
     for (const [body, error] of cases) {
       const res = await post(body);
@@ -152,5 +159,37 @@ describe("POST /swap/build", () => {
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
     expect((await post(valid, {}, "2.2.2.2")).status).toBe(200);
+  });
+});
+
+describe("POST /swap/build sell side", () => {
+  const sell = { side: "sell", mint: BONK, userPublicKey: TAKER, amount: "324833344972" };
+
+  it("sells the exact raw amount to USDC with no SOL pricing call", async () => {
+    const { post, jupiterCalls, repo } = setup();
+    const res = await post(sell);
+    expect(res.status).toBe(200);
+    expect(repo.counters.get("swaps_built")).toBe(1);
+    expect(jupiterCalls.some((u) => u.pathname.endsWith("/order"))).toBe(false);
+    const build = jupiterCalls.find((u) => u.pathname.endsWith("/build"))!;
+    expect(build.searchParams.get("inputMint")).toBe(BONK);
+    expect(build.searchParams.get("outputMint")).toBe(USDC_MINT);
+    expect(build.searchParams.get("amount")).toBe("324833344972");
+    expect(build.searchParams.get("taker")).toBe(TAKER);
+    const body = (await res.json()) as { quote: Record<string, unknown> };
+    expect(body.quote).toMatchObject({ side: "sell", inputMint: BONK, outputMint: USDC_MINT, inDecimals: 5, outDecimals: 6 });
+  });
+
+  it("takes the 30 bps fee into the fee wallet USDC account", async () => {
+    const { post, jupiterCalls } = setup({ feeAccountExists: true });
+    const body = (await (await post(sell, { FEE_WALLET })).json()) as { quote: { feeBps: number } };
+    expect(body.quote.feeBps).toBe(30);
+    const build = jupiterCalls.find((u) => u.pathname.endsWith("/build"))!;
+    expect(build.searchParams.get("feeAccount")).toBe(await deriveAta(FEE_WALLET, USDC_MINT));
+  });
+
+  it("maps a missing route to 422", async () => {
+    const { post } = setup({ buildStatus: 400 });
+    expect((await post(sell)).status).toBe(422);
   });
 });

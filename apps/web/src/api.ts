@@ -48,16 +48,24 @@ export class CheckError extends Error {
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
 
 export const usingMocks = !API_URL;
+
+export function blinkUrl(mint: string, sizeUsd: number): string | null {
+  if (!API_URL) return null;
+  const action = `${API_URL}/actions/check?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
+  return `https://dial.to/?action=${encodeURIComponent(`solana-action:${action}`)}`;
+}
 export const examples = mockIndex as ExampleToken[];
 
 const mocks = import.meta.glob<CheckResponse>(["./mocks/*.json", "!./mocks/index.json"], { import: "default" });
 
 export interface SwapQuote {
+  side: "buy" | "sell";
   inputMint: string;
   outputMint: string;
   inAmount: string;
   outAmount: string;
   minOutAmount: string;
+  inDecimals: number;
   outDecimals: number;
   sizeUsd: number;
   priceImpactPct: number;
@@ -76,14 +84,18 @@ export interface SwapBuild {
 
 export const swapAvailable = !!API_URL;
 
-export async function buildSwap(mint: string, sizeUsd: number, userPublicKey: string): Promise<SwapBuild> {
+export type SwapRequest =
+  | { side: "buy"; mint: string; sizeUsd: number }
+  | { side: "sell"; mint: string; amount: string };
+
+export async function buildSwap(req: SwapRequest, userPublicKey: string): Promise<SwapBuild> {
   if (!API_URL) throw new CheckError("server", "Swaps need the live API.");
   let res: Response;
   try {
     res = await fetch(`${API_URL}/swap/build`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ mint, sizeUsd, userPublicKey }),
+      body: JSON.stringify({ ...req, userPublicKey }),
     });
   } catch {
     throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
@@ -94,7 +106,9 @@ export async function buildSwap(mint: string, sizeUsd: number, userPublicKey: st
     const when = Number.isFinite(wait) && wait > 0 && wait < 120 ? `in ${wait} seconds` : "later";
     throw new CheckError("server", `Too many quotes right now. Try again ${when}.`);
   }
-  if (res.status === 400) throw new CheckError("invalid", "This token or size cannot be bought through Checkify.");
+  if (res.status === 400) {
+    throw new CheckError("invalid", req.side === "sell" ? "This token or amount cannot be sold through Checkify." : "This token or size cannot be bought through Checkify.");
+  }
   if (!res.ok) throw new CheckError("server", "Could not build the swap right now. Try again in a minute.");
   return (await res.json()) as SwapBuild;
 }
@@ -159,6 +173,8 @@ export interface PortfolioRow {
   symbol: string | null;
   name: string | null;
   amount: number;
+  raw: string;
+  sellRaw: string;
   priceUsd: number;
   valueUsd: number;
   exit: { status: ExitStatus; returnUsd: number | null; lossPct: number | null; priceImpactPct: number | null };

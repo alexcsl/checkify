@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Wallet } from "@wallet-standard/base";
+import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { CheckError, getPortfolio, portfolioAvailable, type PortfolioResponse, type PortfolioRow } from "../api.ts";
+import { SellPanel } from "../components/SellPanel.tsx";
 import { shortAddress, usd, utcStamp, verdictLabel } from "../format.ts";
 import { classifyFailure, connectWallet, useWallets } from "../wallet.ts";
 
@@ -42,6 +43,7 @@ export function PortfolioPage() {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [connecting, setConnecting] = useState<string | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
+  const [connected, setConnected] = useState<{ wallet: Wallet; account: WalletAccount } | null>(null);
   const wallets = useWallets();
   const resultRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
@@ -71,6 +73,7 @@ export function PortfolioPage() {
     setConnecting(w.name);
     try {
       const account = await connectWallet(w);
+      setConnected({ wallet: w, account });
       setOwner(account.address);
       void run(account.address);
     } catch (err) {
@@ -93,7 +96,8 @@ export function PortfolioPage() {
         <h1 id="pf-title">What your tokens return if you sell them now</h1>
         <p>
           Connect a wallet or paste any Solana wallet address. Each holding is valued at its CoinGecko price, then Jupiter
-          quotes selling the full balance to USDC. Read only: nothing is signed.
+          quotes selling the full balance to USDC. Checking is read only. If you connect the wallet, you can sell a holding to
+          USDC yourself; nothing is signed unless you approve it.
         </p>
       </section>
 
@@ -169,7 +173,7 @@ export function PortfolioPage() {
 
       {state.kind === "done" && (
         <div className="result" ref={resultRef} tabIndex={-1} aria-label="Portfolio result">
-          <PortfolioResult result={state.result} />
+          <PortfolioResult result={state.result} signer={connected && connected.account.address === state.result.owner ? connected : null} />
         </div>
       )}
     </>
@@ -195,7 +199,23 @@ function Headline({ result }: { result: PortfolioResponse }) {
   );
 }
 
-function PortfolioResult({ result }: { result: PortfolioResponse }) {
+type Signer = { wallet: Wallet; account: WalletAccount };
+
+function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer: Signer | null }) {
+  const [sellingMint, setSellingMint] = useState<string | null>(null);
+  const [sold, setSold] = useState<ReadonlySet<string>>(new Set());
+  const [scope, setScope] = useState({ result, signer });
+  if (scope.result !== result || scope.signer !== signer) {
+    if (scope.result.owner !== result.owner || scope.signer !== signer) setSold(new Set());
+    setScope({ result, signer });
+    setSellingMint(null);
+  }
+  const selling = sellingMint ? (result.rows.find((r) => r.mint === sellingMint) ?? null) : null;
+  function closeSell() {
+    const mint = sellingMint;
+    setSellingMint(null);
+    if (mint) requestAnimationFrame(() => document.getElementById(sellButtonId(mint))?.focus());
+  }
   const t = result.totals;
   const flagged = result.rows.filter((r) => r.flag !== null).length;
   return (
@@ -257,14 +277,28 @@ function PortfolioResult({ result }: { result: PortfolioResponse }) {
               <th scope="col">If sold now</th>
               <th scope="col">Loss</th>
               <th scope="col">Last check</th>
+              {signer && <th scope="col">Exit</th>}
             </tr>
           </thead>
           <tbody>
             {result.rows.map((r) => (
-              <Row key={r.mint} row={r} />
+              <Row key={r.mint} row={r} canSell={signer !== null} sold={sold.has(r.mint)} onSell={() => setSellingMint(r.mint)} />
             ))}
           </tbody>
         </table>
+      )}
+      {signer && selling && (
+        <SellPanel
+          key={`${result.owner}:${selling.mint}`}
+          row={selling}
+          wallet={signer.wallet}
+          account={signer.account}
+          onClose={closeSell}
+          onSent={() => setSold((prev) => new Set(prev).add(selling.mint))}
+        />
+      )}
+      {!signer && result.rows.some((r) => r.flag === "loss") && (
+        <p className="quote-note">Connect this wallet to sell a holding to USDC in one signed transaction. Checkify never holds your funds.</p>
       )}
       {result.others.count > 0 && (
         <p className="quote-note">
@@ -297,7 +331,11 @@ function exitCell(r: PortfolioRow): { value: string; loss: string } {
   }
 }
 
-function Row({ row }: { row: PortfolioRow }) {
+function sellButtonId(mint: string): string {
+  return `pf-sell-${mint}`;
+}
+
+function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boolean; sold: boolean; onSell: () => void }) {
   const label = row.symbol ? row.symbol.replace(/^\$/, "") : shortAddress(row.mint);
   const cell = exitCell(row);
   const tone = row.flag ? "is-flagged" : undefined;
@@ -323,6 +361,30 @@ function Row({ row }: { row: PortfolioRow }) {
           <a href={checkHref}>Check</a>
         )}
       </td>
+      {canSell && (
+        <td data-label="Exit">
+          {sold ? (
+            <span className="pf-muted" id={sellButtonId(row.mint)} tabIndex={-1}>
+              Sale sent
+            </span>
+          ) : row.exit.status === "quoted" && /^[1-9]\d*$/.test(row.sellRaw) ? (
+            <button
+              type="button"
+              id={sellButtonId(row.mint)}
+              className={row.flag ? "chip pf-sell-flagged" : "chip"}
+              aria-label={`Sell ${label} to USDC`}
+              onClick={onSell}
+            >
+              Sell to USDC
+            </button>
+          ) : (
+            <span className="pf-muted">
+              <span aria-hidden="true">-</span>
+              <span className="sr-only">Not sellable here</span>
+            </span>
+          )}
+        </td>
+      )}
     </tr>
   );
 }

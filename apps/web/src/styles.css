@@ -1339,6 +1339,14 @@ main {
 .verdict-text-fails { color: var(--fail); }
 .verdict-text-insufficient { color: var(--insufficient); }
 
+.pf-sell {
+  margin-top: 16px;
+}
+
+.pf-sell-flagged {
+  border-color: var(--fail);
+}
+
 .pf-attribution {
   display: flex;
   flex-wrap: wrap;

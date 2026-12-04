@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { getAddressDecoder } from "@solana/addresses";
 import { createApp } from "../src/app.ts";
 import {
-  MAX_QUOTES, PORTFOLIO_GLOBAL_PER_DAY, PORTFOLIO_LIMIT_PER_DAY, PORTFOLIO_LIMIT_PER_MINUTE, PRICE_BATCH, parseHoldings,
+  MAX_QUOTES, PORTFOLIO_GLOBAL_PER_DAY, PORTFOLIO_LIMIT_PER_DAY, PORTFOLIO_LIMIT_PER_MINUTE, PRICE_BATCH, parseHoldings, sellableRaw,
 } from "../src/portfolio.ts";
 import type { PortfolioResponse } from "../src/portfolio.ts";
-import { USDC_MINT, WSOL_MINT } from "../src/swap.ts";
+import { TOKEN_PROGRAM, USDC_MINT, WSOL_MINT, deriveAta } from "../src/swap.ts";
 import { BONK, memoryRepo, testEnv } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -113,7 +113,27 @@ describe("parseHoldings", () => {
       },
     });
     expect(lamports).toBe(123n);
-    expect(tokens).toEqual([{ mint: JUP, raw: 12n, decimals: 6 }]);
+    expect(tokens).toEqual([{ mint: JUP, raw: 12n, decimals: 6, accounts: [] }]);
+  });
+});
+
+describe("sellableRaw", () => {
+  it("counts only the unfrozen associated token account, per token program", async () => {
+    const ata = await deriveAta(OWNER, JUP, TOKEN_2022);
+    const other = await deriveAta(OWNER, JUP, TOKEN_PROGRAM);
+    const h = (frozen: boolean) => ({
+      mint: JUP,
+      raw: 12n,
+      decimals: 6,
+      accounts: [
+        { address: mintN(9999), raw: 5n, programId: TOKEN_PROGRAM, frozen: false },
+        { address: other, raw: 3n, programId: TOKEN_2022, frozen: false },
+        { address: ata, raw: 7n, programId: TOKEN_2022, frozen },
+      ],
+    });
+    expect(await sellableRaw(OWNER, h(false))).toBe(7n);
+    expect(await sellableRaw(OWNER, h(true))).toBe(0n);
+    expect(await sellableRaw(OWNER, { mint: JUP, raw: 12n, decimals: 6 })).toBe(0n);
   });
 });
 

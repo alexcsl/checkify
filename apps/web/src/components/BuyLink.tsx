@@ -81,7 +81,7 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
     setError(null);
     setStep({ kind: "quoting" });
     try {
-      const swap = await buildSwap(mint, sizeUsd, account.address);
+      const swap = await buildSwap({ side: "buy", mint, sizeUsd }, account.address);
       if (id === run.current) setStep({ kind: "quoted", swap });
     } catch (err) {
       if (id !== run.current) return;

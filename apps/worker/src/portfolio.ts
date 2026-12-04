@@ -2,7 +2,7 @@ import { isAddress } from "@solana/addresses";
 import { rateLimitKey, sha256Hex } from "./check.ts";
 import type { Env } from "./env.ts";
 import type { Repo } from "./repo.ts";
-import { USDC_MINT, WSOL_MINT } from "./swap.ts";
+import { TOKEN_PROGRAM, USDC_MINT, WSOL_MINT, deriveAta } from "./swap.ts";
 
 export const CG_BASE = "https://pro-api.coingecko.com/api/v3";
 export const JUP_LITE = "https://lite-api.jup.ag";
@@ -49,6 +49,8 @@ export interface PortfolioRow {
   symbol: string | null;
   name: string | null;
   amount: number;
+  raw: string;
+  sellRaw: string;
   priceUsd: number;
   valueUsd: number;
   exit: { status: ExitStatus; returnUsd: number | null; lossPct: number | null; priceImpactPct: number | null };
@@ -82,15 +84,23 @@ export type PortfolioOutcome =
   | { status: "rate_limited"; retryAfterSec: number }
   | { status: "error" };
 
+export interface HoldingAccount {
+  address: string;
+  raw: bigint;
+  programId: string;
+  frozen: boolean;
+}
+
 export interface Holding {
   mint: string;
   raw: bigint;
   decimals: number;
+  accounts?: HoldingAccount[];
 }
 
 interface HoldingsJson {
   amount?: string;
-  tokens?: Record<string, { amount?: string; decimals?: number }[]>;
+  tokens?: Record<string, { account?: string; amount?: string; decimals?: number; programId?: string; isFrozen?: boolean }[]>;
 }
 
 export function parseHoldings(json: HoldingsJson): { lamports: bigint; tokens: Holding[] } {
@@ -98,11 +108,17 @@ export function parseHoldings(json: HoldingsJson): { lamports: bigint; tokens: H
   for (const [mint, accounts] of Object.entries(json.tokens ?? {})) {
     let raw = 0n;
     let decimals: number | null = null;
+    const list: HoldingAccount[] = [];
     for (const a of accounts ?? []) {
-      if (typeof a.amount === "string" && /^\d+$/.test(a.amount)) raw += BigInt(a.amount);
+      if (typeof a.amount === "string" && /^\d+$/.test(a.amount)) {
+        raw += BigInt(a.amount);
+        if (typeof a.account === "string" && isAddress(a.account)) {
+          list.push({ address: a.account, raw: BigInt(a.amount), programId: a.programId ?? TOKEN_PROGRAM, frozen: a.isFrozen === true });
+        }
+      }
       if (typeof a.decimals === "number") decimals = a.decimals;
     }
-    if (raw > 0n && decimals !== null) tokens.push({ mint, raw, decimals });
+    if (raw > 0n && decimals !== null) tokens.push({ mint, raw, decimals, accounts: list });
   }
   const lamports = typeof json.amount === "string" && /^\d+$/.test(json.amount) ? BigInt(json.amount) : 0n;
   return { lamports, tokens };
@@ -258,10 +274,19 @@ async function quoteExit(ctx: PortfolioContext, h: Holding): Promise<{ status: E
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** One swap spends only the owner's associated token account, so only an unfrozen ATA balance is sellable in one transaction. */
+export async function sellableRaw(owner: string, h: Holding): Promise<bigint> {
+  for (const a of h.accounts ?? []) {
+    if (a.frozen || !isAddress(a.programId)) continue;
+    if (a.address === (await deriveAta(owner, h.mint, a.programId))) return a.raw;
+  }
+  return 0n;
+}
+
 export async function performPortfolio(ctx: PortfolioContext, owner: string, ip: string): Promise<PortfolioOutcome> {
   if (!isAddress(owner)) return { status: "invalid" };
   const nowMs = ctx.now();
-  const cacheKey = `portfolio:v2:${owner}`;
+  const cacheKey = `portfolio:v3:${owner}`;
   const cached = await ctx.repo.getCachedResponse(cacheKey, nowMs);
   if (cached) return { status: "ok", body: JSON.parse(cached) as PortfolioResponse, cached: true };
 
@@ -315,6 +340,7 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
   const quoteByMint = new Map(toQuote.map((t, i) => [t.mint, quotes[i]!]));
   const verdictByMint = new Map(verdicts.map((v) => [v.mint, v]));
 
+  const sellable = new Map(await Promise.all(shown.map(async (t) => [t.mint, await sellableRaw(owner, t)] as const)));
   const rows: PortfolioRow[] = shown.map((t) => {
     let exit: PortfolioRow["exit"];
     if (t.mint === USDC_MINT) {
@@ -339,6 +365,8 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
       symbol: m?.symbol ?? null,
       name: m?.name ?? null,
       amount: t.amount,
+      raw: t.raw.toString(),
+      sellRaw: (sellable.get(t.mint) ?? 0n).toString(),
       priceUsd: t.priceUsd,
       valueUsd: round2(t.valueUsd),
       exit,

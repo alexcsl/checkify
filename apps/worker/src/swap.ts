@@ -46,12 +46,16 @@ export interface SwapContext {
   fetch?: typeof fetch;
 }
 
+export type SwapSide = "buy" | "sell";
+
 export interface SwapQuote {
+  side: SwapSide;
   inputMint: string;
   outputMint: string;
   inAmount: string;
   outAmount: string;
   minOutAmount: string;
+  inDecimals: number;
   outDecimals: number;
   sizeUsd: number;
   priceImpactPct: number;
@@ -70,7 +74,7 @@ export interface SwapBuild {
 
 export type SwapOutcome =
   | { status: "ok"; body: SwapBuild }
-  | { status: "invalid"; error: "invalid_mint" | "invalid_size" | "invalid_user" }
+  | { status: "invalid"; error: SwapInputError }
   | { status: "rate_limited"; retryAfterSec: number }
   | { status: "no_route" }
   | { status: "error"; busy: boolean };
@@ -145,19 +149,34 @@ export function buildTransactionBase64(res: BuildResponse, payer: string): strin
   return getBase64EncodedWireTransaction(compileTransaction(message));
 }
 
-export function validateSwapInput(
-  body: unknown,
-): { ok: true; mint: string; sizeUsd: number; user: string } | { ok: false; error: "invalid_mint" | "invalid_size" | "invalid_user" } {
+export type SwapInputError = "invalid_mint" | "invalid_size" | "invalid_user" | "invalid_amount" | "invalid_side";
+
+export type SwapInput =
+  | { ok: true; side: "buy"; mint: string; sizeUsd: number; user: string }
+  | { ok: true; side: "sell"; mint: string; amount: bigint; user: string };
+
+const MAX_RAW_AMOUNT = 2n ** 64n - 1n;
+
+export function validateSwapInput(body: unknown): SwapInput | { ok: false; error: SwapInputError } {
   const b = (body ?? {}) as Record<string, unknown>;
   const mint = b.mint;
   const user = b.userPublicKey;
-  const size = b.sizeUsd;
-  if (typeof mint !== "string" || !isAddress(mint) || mint === WSOL_MINT) return { ok: false, error: "invalid_mint" };
+  const side = b.side ?? "buy";
+  if (side !== "buy" && side !== "sell") return { ok: false, error: "invalid_side" };
+  if (typeof mint !== "string" || !isAddress(mint) || mint === WSOL_MINT || mint === USDC_MINT) return { ok: false, error: "invalid_mint" };
   if (typeof user !== "string" || !isAddress(user)) return { ok: false, error: "invalid_user" };
+  if (side === "sell") {
+    const amount = b.amount;
+    if (typeof amount !== "string" || !/^[1-9]\d{0,19}$/.test(amount) || BigInt(amount) > MAX_RAW_AMOUNT) {
+      return { ok: false, error: "invalid_amount" };
+    }
+    return { ok: true, side, mint, amount: BigInt(amount), user };
+  }
+  const size = b.sizeUsd;
   if (typeof size !== "number" || !Number.isFinite(size) || size < MIN_SIZE_USD || size > MAX_SIZE_USD) {
     return { ok: false, error: "invalid_size" };
   }
-  return { ok: true, mint, sizeUsd: size, user };
+  return { ok: true, side, mint, sizeUsd: size, user };
 }
 
 async function rateLimit(ctx: SwapContext, ip: string): Promise<number | null> {
@@ -209,11 +228,11 @@ async function mintDecimals(ctx: SwapContext, mint: string): Promise<number | nu
   return parsed?.type === "mint" && typeof parsed.info?.decimals === "number" ? parsed.info.decimals : null;
 }
 
-async function resolveFee(ctx: SwapContext): Promise<{ feeAccount: string | null; reason: string | null }> {
+async function resolveFee(ctx: SwapContext, feeMint: string): Promise<{ feeAccount: string | null; reason: string | null }> {
   const wallet = ctx.env.FEE_WALLET;
   if (!wallet) return { feeAccount: null, reason: "fee_wallet_not_configured" };
   if (!isAddress(wallet)) return { feeAccount: null, reason: "fee_wallet_invalid" };
-  const ata = await deriveAta(wallet, WSOL_MINT);
+  const ata = await deriveAta(wallet, feeMint);
   let info: AccountInfo;
   try {
     info = await rpc<AccountInfo>(ctx, "getAccountInfo", [ata, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, commitment: "confirmed" }]);
@@ -231,26 +250,37 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string): Pr
   if (limited !== null) return { status: "rate_limited", retryAfterSec: limited };
 
   try {
-    const [priced, decimals, fee] = await Promise.all([
-      jupiter<{ outAmount: string }>(ctx, "/order", {
-        inputMint: USDC_MINT,
-        outputMint: WSOL_MINT,
-        amount: String(Math.round(input.sizeUsd * 1_000_000)),
-      }),
-      mintDecimals(ctx, input.mint),
-      resolveFee(ctx),
-    ]);
-    if (decimals === null) return { status: "invalid", error: "invalid_mint" };
-    const lamports = BigInt(priced.outAmount);
-    if (lamports <= 0n) return { status: "error", busy: false };
-
-    const params: Record<string, string> = {
-      inputMint: WSOL_MINT,
-      outputMint: input.mint,
-      amount: lamports.toString(),
-      taker: input.user,
-      slippageBps: String(SLIPPAGE_BPS),
-    };
+    let params: Record<string, string>;
+    let inDecimals: number;
+    let outDecimals: number;
+    let fee: { feeAccount: string | null; reason: string | null };
+    if (input.side === "buy") {
+      const [priced, decimals, buyFee] = await Promise.all([
+        jupiter<{ outAmount: string }>(ctx, "/order", {
+          inputMint: USDC_MINT,
+          outputMint: WSOL_MINT,
+          amount: String(Math.round(input.sizeUsd * 1_000_000)),
+        }),
+        mintDecimals(ctx, input.mint),
+        resolveFee(ctx, WSOL_MINT),
+      ]);
+      if (decimals === null) return { status: "invalid", error: "invalid_mint" };
+      const lamports = BigInt(priced.outAmount);
+      if (lamports <= 0n) return { status: "error", busy: false };
+      params = { inputMint: WSOL_MINT, outputMint: input.mint, amount: lamports.toString() };
+      inDecimals = 9;
+      outDecimals = decimals;
+      fee = buyFee;
+    } else {
+      const [decimals, sellFee] = await Promise.all([mintDecimals(ctx, input.mint), resolveFee(ctx, USDC_MINT)]);
+      if (decimals === null) return { status: "invalid", error: "invalid_mint" };
+      params = { inputMint: input.mint, outputMint: USDC_MINT, amount: input.amount.toString() };
+      inDecimals = decimals;
+      outDecimals = 6;
+      fee = sellFee;
+    }
+    params.taker = input.user;
+    params.slippageBps = String(SLIPPAGE_BPS);
     if (fee.feeAccount) {
       params.platformFeeBps = String(PLATFORM_FEE_BPS);
       params.feeAccount = fee.feeAccount;
@@ -259,6 +289,7 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string): Pr
     const transaction = buildTransactionBase64(built, input.user);
     const nowMs = ctx.now();
     await ctx.repo.bumpCounter("swaps_built").catch(() => {});
+    const sizeUsd = input.side === "buy" ? input.sizeUsd : Math.round(Number(built.outAmount) / 10_000) / 100;
     return {
       status: "ok",
       body: {
@@ -266,13 +297,15 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string): Pr
         expiresAt: new Date(nowMs + QUOTE_TTL_SEC * 1000).toISOString(),
         lastValidBlockHeight: built.blockhashWithMetadata.lastValidBlockHeight,
         quote: {
-          inputMint: WSOL_MINT,
-          outputMint: input.mint,
+          side: input.side,
+          inputMint: params.inputMint!,
+          outputMint: params.outputMint!,
           inAmount: built.inAmount,
           outAmount: built.outAmount,
           minOutAmount: built.otherAmountThreshold,
-          outDecimals: decimals,
-          sizeUsd: input.sizeUsd,
+          inDecimals,
+          outDecimals,
+          sizeUsd,
           priceImpactPct: Math.abs(Number(built.priceImpactPct ?? 0)),
           routeLabels: [...new Set(built.routePlan.map((r) => r.swapInfo.label).filter((l): l is string => !!l))],
           slippageBps: built.slippageBps ?? SLIPPAGE_BPS,
