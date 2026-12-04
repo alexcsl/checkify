@@ -1,25 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import type { Verdict } from "@checkify/core";
+import { defaultPolicy, safeExitSize, type Verdict } from "@checkify/core";
 import type { CheckResponse } from "../api.ts";
 import { signedPct, usd, verdictLabel } from "../format.ts";
 
 const W = 1200;
 const H = 675;
 const PAD = 72;
-const FONT = "Archivo, 'Arial Narrow', Arial, sans-serif";
+const FONT = "Geist, system-ui, -apple-system, 'Segoe UI', sans-serif";
+const MONO = "'Geist Mono', ui-monospace, Consolas, monospace";
 const TWEET_MAX = 280;
 const URL_WEIGHT = 24;
 
 const palette = {
-  bg: "#0b1322",
-  surface: "#111c30",
-  ink: "#e4eaf3",
-  muted: "#98a4b8",
-  line: "#24324a",
-  brand: "#8fa2ff",
+  bg: "#0e0e10",
+  surface: "#161619",
+  ink: "#ececef",
+  muted: "#a1a1aa",
+  line: "#2a2a2f",
+  pass: "#4dc79b",
+  fail: "#ff7a70",
 };
 
-const tone: Record<Verdict, string> = { holds: "#4dc79b", caution: "#eab54b", fails: "#ff7a70", insufficient: "#9aa5b6" };
+const tone: Record<Verdict, string> = { holds: "#4dc79b", caution: "#eab54b", fails: "#ff7a70", insufficient: "#a1a1aa" };
 
 export interface ShareInput {
   result: CheckResponse;
@@ -84,19 +86,22 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, max
   return lines;
 }
 
-function setFont(ctx: CanvasRenderingContext2D, weight: number, size: number, condensed = false) {
-  ctx.font = `${weight} ${size}px ${FONT}`;
-  const styles = ctx as CanvasRenderingContext2D & { fontStretch?: string };
-  if ("fontStretch" in styles) styles.fontStretch = condensed ? "condensed" : "normal";
+function setFont(ctx: CanvasRenderingContext2D, weight: number, size: number, mono = false) {
+  ctx.font = `${weight} ${size}px ${mono ? MONO : FONT}`;
 }
 
 async function loadFonts(): Promise<void> {
   if (!("fonts" in document)) return;
-  const wanted = ["800 160px Archivo", "700 44px Archivo", "500 30px Archivo"];
+  const wanted = ["700 120px Geist", "600 40px Geist", "400 28px Geist", "600 28px 'Geist Mono'"];
   await Promise.race([
     Promise.all(wanted.map((f) => document.fonts.load(f))).catch(() => undefined),
     new Promise((resolve) => setTimeout(resolve, 1500)),
   ]);
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
 }
 
 function drawMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
@@ -110,7 +115,7 @@ function drawMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   ctx.beginPath();
   ctx.arc(cx, cy, r, start, start + Math.PI * 2 * 0.8);
   ctx.stroke();
-  ctx.strokeStyle = palette.brand;
+  ctx.strokeStyle = palette.pass;
   ctx.beginPath();
   ctx.arc(cx, cy, r, start + Math.PI * 2 * 0.855, start + Math.PI * 2 * 0.945);
   ctx.stroke();
@@ -118,68 +123,112 @@ function drawMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
 
 export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInput): Promise<void> {
   await loadFonts();
-  const { result, reason } = input;
+  const { result } = input;
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is not available.");
   const color = tone[result.verdict];
+  const main = result.roundTrips?.find((r) => r.multiplier === 1);
 
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, W, 14);
   ctx.textBaseline = "alphabetic";
 
-  drawMark(ctx, PAD, 52, 44);
+  drawMark(ctx, PAD, 52, 40);
   ctx.fillStyle = palette.ink;
-  setFont(ctx, 800, 34);
-  ctx.fillText("Checkify", PAD + 58, 86);
-
+  setFont(ctx, 700, 32);
+  ctx.fillText("Checkify", PAD + 54, 83);
   ctx.textAlign = "right";
   ctx.fillStyle = palette.muted;
-  setFont(ctx, 500, 26);
+  setFont(ctx, 400, 24);
   const date = new Date(result.asOf).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  ctx.fillText(`Checked ${date}`, W - PAD, 86);
+  ctx.fillText(`Checked ${date}`, W - PAD, 83);
   ctx.textAlign = "left";
 
-  ctx.fillStyle = palette.muted;
-  setFont(ctx, 700, 44);
-  ctx.fillText(trimTo(cashtag(result), 28), PAD, 190);
-
-  ctx.fillStyle = color;
-  let size = 150;
-  const word = verdictLabel[result.verdict];
-  setFont(ctx, 800, size, true);
-  while (ctx.measureText(word).width > W - PAD * 2 && size > 60) {
-    size -= 6;
-    setFont(ctx, 800, size, true);
-  }
-  ctx.fillText(word, PAD - 4, 190 + size * 0.95);
-
-  let y = 190 + size * 0.95 + 76;
+  setFont(ctx, 600, 40);
   ctx.fillStyle = palette.ink;
-  setFont(ctx, 700, 44);
-  ctx.fillText(exitLine(result) ?? "No round-trip quote right now", PAD, y);
+  const tag = trimTo(cashtag(result), 24);
+  ctx.fillText(tag, PAD, 184);
+  const tagW = ctx.measureText(tag).width;
+  const label = verdictLabel[result.verdict];
+  setFont(ctx, 600, 26);
+  const pillW = ctx.measureText(label).width + 36;
+  ctx.fillStyle = color + "26";
+  roundRect(ctx, PAD + tagW + 20, 150, pillW, 46, 23);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.fillText(label, PAD + tagW + 38, 182);
 
-  if (reason && result.verdict !== "holds") {
+  if (main) {
     ctx.fillStyle = palette.muted;
-    setFont(ctx, 500, 30);
-    for (const line of wrap(ctx, reason, W - PAD * 2, 2)) {
-      y += 46;
-      ctx.fillText(line, PAD, y);
+    setFont(ctx, 400, 26);
+    ctx.fillText("You put in", PAD, 262);
+    ctx.textAlign = "right";
+    ctx.fillText("You get back", W - PAD, 262);
+    setFont(ctx, 700, 120);
+    ctx.fillStyle = color;
+    ctx.fillText(usd(main.outUsd), W - PAD, 372);
+    ctx.textAlign = "left";
+    ctx.fillStyle = palette.ink;
+    ctx.fillText(usd(main.inUsd), PAD, 372);
+
+    const barY = 412;
+    const barW = W - PAD * 2;
+    const kept = Math.min(Math.max(main.outUsd / main.inUsd, 0), 1);
+    ctx.fillStyle = palette.fail;
+    roundRect(ctx, PAD, barY, barW, 22, 11);
+    ctx.fill();
+    ctx.save();
+    roundRect(ctx, PAD, barY, barW, 22, 11);
+    ctx.clip();
+    ctx.strokeStyle = palette.bg + "80";
+    ctx.lineWidth = 5;
+    for (let x = PAD + barW * kept - 30; x < PAD + barW + 30; x += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x, barY + 30);
+      ctx.lineTo(x + 30, barY - 8);
+      ctx.stroke();
     }
+    ctx.fillStyle = palette.ink;
+    ctx.fillRect(PAD, barY, barW * kept, 22);
+    ctx.restore();
+
+    setFont(ctx, 400, 28);
+    ctx.fillStyle = palette.muted;
+    ctx.fillText("Round-trip cost ", PAD, 486);
+    const costX = PAD + ctx.measureText("Round-trip cost ").width;
+    setFont(ctx, 600, 28);
+    ctx.fillStyle = palette.ink;
+    ctx.fillText(usd(main.inUsd - main.outUsd), costX, 486);
+    ctx.textAlign = "right";
+    setFont(ctx, 600, 28, true);
+    ctx.fillStyle = color;
+    ctx.fillText(signedPct(-main.lossPct), W - PAD, 486);
+    ctx.textAlign = "left";
+
+    const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
+    if (safe) {
+      const text = safe.kind === "below" ? `under ${usd(safe.usd)}` : safe.kind === "above" ? `over ${usd(safe.usd)}` : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
+      setFont(ctx, 400, 28);
+      ctx.fillStyle = palette.muted;
+      ctx.fillText(`Safe exit size ${text} with ${safe.maxLossPct}% or less lost`, PAD, 532);
+    }
+  } else {
+    setFont(ctx, 600, 56);
+    ctx.fillStyle = palette.ink;
+    ctx.fillText("No round-trip quote right now.", PAD, 340);
   }
 
   ctx.fillStyle = palette.line;
   ctx.fillRect(PAD, H - 92, W - PAD * 2, 2);
-  setFont(ctx, 700, 26);
-  ctx.fillStyle = palette.brand;
-  ctx.fillText(window.location.host || "checkify", PAD, H - 46);
+  setFont(ctx, 600, 26);
+  ctx.fillStyle = palette.ink;
+  ctx.fillText(window.location.host || "usecheckify.vercel.app", PAD, H - 46);
   ctx.textAlign = "right";
   ctx.fillStyle = palette.muted;
-  setFont(ctx, 500, 26);
-  ctx.fillText("Data: CoinGecko, quotes: Jupiter", W - PAD, H - 46);
+  setFont(ctx, 400, 24);
+  ctx.fillText("Data: CoinGecko. Quotes: Jupiter.", W - PAD, H - 46);
   ctx.textAlign = "left";
 }
 
