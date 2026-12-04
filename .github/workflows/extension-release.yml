@@ -1,0 +1,40 @@
+name: Extension release
+
+on:
+  push:
+    tags:
+      - "extension-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check manifest version matches tag
+        if: startsWith(github.ref, 'refs/tags/extension-v')
+        run: |
+          want="${GITHUB_REF_NAME#extension-v}"
+          have="$(jq -r .version apps/extension/manifest.json)"
+          test "$want" = "$have" || { echo "tag $want does not match manifest $have"; exit 1; }
+      - name: Zip extension
+        run: |
+          version="$(jq -r .version apps/extension/manifest.json)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          cd apps/extension
+          zip -r "../../checkify-extension-$version.zip" . -x "README.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkify-extension-${{ env.VERSION }}
+          path: checkify-extension-${{ env.VERSION }}.zip
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/extension-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "checkify-extension-$VERSION.zip" \
+            --title "Checkify extension $VERSION" \
+            --notes "Unzip, open chrome://extensions, turn on Developer mode, click Load unpacked and pick the unzipped folder."
