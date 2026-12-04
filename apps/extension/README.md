@@ -1,10 +1,10 @@
 # Checkify browser extension
 
-Adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages. It opens Checkify with that token's mint filled in, so you can see the round-trip cost before you buy. Click the toolbar icon to see the token on the current page or paste any Solana mint.
+Adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages. Clicking it opens the exit analysis right on the page: the verdict, what you get back at $100, $500, $1,000 or $5,000, the round trip at 0.5x, 1x and 3x, the safe exit size and any flagged signals. The toolbar icon shows the same analysis for the current page, or for any Solana mint you paste. **Open full check** goes to the website for the history chart, holders and the buy button.
 
 pump.fun and DexScreener also list tokens from other chains (Base, Starknet and more). On those pages the button reads "Solana tokens only", because Checkify quotes exits through Jupiter on Solana.
 
-It reads only the page URL. On DexScreener it asks the public DexScreener API which token a pair belongs to. It does not read your wallet, page content or browsing history, and it sends nothing to Checkify until you click.
+It reads only the page URL. On DexScreener it asks the public DexScreener API which token a pair belongs to. When you open the panel, its background worker sends the mint and trade size to the Checkify API, and nothing else. It does not read your wallet, page content or browsing history.
 
 ## Install (unpacked)
 

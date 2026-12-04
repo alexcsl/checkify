@@ -1,4 +1,3 @@
-const CHECKIFY = "https://usecheckify.vercel.app/#/?mint=";
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const OTHER_CHAIN = /^0x[0-9a-fA-F]{40,64}$/;
 const pairCache = new Map();
@@ -35,12 +34,35 @@ async function readPage() {
 function pill() {
   let el = document.getElementById("checkify-exit");
   if (el) return el;
-  el = document.createElement("a");
+  el = document.createElement("button");
   el.id = "checkify-exit";
-  el.rel = "noopener";
+  el.type = "button";
+  el.addEventListener("click", togglePanel);
   document.body.appendChild(el);
   return el;
 }
+
+function closePanel() {
+  document.getElementById("checkify-panel")?.remove();
+  document.getElementById("checkify-exit")?.setAttribute("aria-expanded", "false");
+}
+
+function togglePanel() {
+  if (state.kind !== "solana") return;
+  if (document.getElementById("checkify-panel")) {
+    closePanel();
+    return;
+  }
+  const host = document.createElement("div");
+  host.id = "checkify-panel";
+  document.body.appendChild(host);
+  document.getElementById("checkify-exit")?.setAttribute("aria-expanded", "true");
+  globalThis.CheckifyPanel.mount(host, state.mint, { onClose: closePanel });
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePanel();
+});
 
 let lastPath = "";
 let state = { kind: "none" };
@@ -49,6 +71,7 @@ async function update() {
   lastPath = location.pathname;
   const next = await readPage();
   if (location.pathname !== lastPath) return;
+  if (next.kind !== state.kind || next.mint !== state.mint) closePanel();
   state = next;
   if (state.kind === "none") {
     document.getElementById("checkify-exit")?.remove();
@@ -57,14 +80,14 @@ async function update() {
   const el = pill();
   if (state.kind === "solana") {
     el.className = "";
-    el.href = CHECKIFY + encodeURIComponent(state.mint);
-    el.target = "_blank";
+    el.disabled = false;
+    el.setAttribute("aria-expanded", document.getElementById("checkify-panel") ? "true" : "false");
     el.innerHTML = '<span class="checkify-dot"></span>Check exit';
     el.title = "See what you get back if you sell right after buying";
   } else {
     el.className = "is-muted";
-    el.removeAttribute("href");
-    el.removeAttribute("target");
+    el.disabled = true;
+    el.removeAttribute("aria-expanded");
     el.innerHTML = '<span class="checkify-dot"></span>Checkify: Solana tokens only';
     el.title = "This token is on another chain. Checkify checks Solana tokens.";
   }

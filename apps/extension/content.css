@@ -42,3 +42,27 @@
 #checkify-exit.is-muted .checkify-dot {
   background: #71717a;
 }
+
+#checkify-exit {
+  cursor: pointer;
+}
+
+#checkify-exit:disabled {
+  cursor: default;
+}
+
+#checkify-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 76px;
+  z-index: 2147483000;
+  width: 360px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid #2a2a2f;
+  background: #0e0e10;
+  box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.6);
+}

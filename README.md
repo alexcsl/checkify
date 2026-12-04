@@ -280,7 +280,7 @@ curl "https://checkify.checkify-worker.workers.dev/check?mint=DezXAZ8z7PnrnRJjz3
 
 ## Browser extension
 
-`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages. It opens Checkify with the token filled in. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked; see [apps/extension/README.md](apps/extension/README.md).
+`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages that shows the exit analysis in a panel on the page. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked; see [apps/extension/README.md](apps/extension/README.md).
 
 ## Run locally
 
