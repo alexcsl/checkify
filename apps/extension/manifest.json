@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Checkify: exit check",
+  "version": "0.1.0",
+  "description": "Adds a Check exit button to pump.fun and DexScreener Solana pages. Opens Checkify with the token filled in.",
+  "content_scripts": [
+    {
+      "matches": ["https://pump.fun/*", "https://dexscreener.com/solana/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": ["https://api.dexscreener.com/*"]
+}

@@ -26,6 +26,8 @@ DexScreener, Birdeye and GeckoTerminal show what the last trades paid. Checkify 
 | Fake volume | Volume shown as reported | Round-trip wallets, size uniformity, turnover and pool divergence, each with a threshold and a source |
 | Answer | You read the chart | A verdict (holds, caution, fails, insufficient data) with the signals that decided it |
 | Accountability | None | A public benchmark that labels each verdict against what the market did 24h later |
+| Choosing between two | Two charts in two tabs | Two exit receipts side by side at the same trade size |
+| History | Price over time | Exit cost over time, re-quoted in the background for board tokens |
 | After you buy | Price alerts | Telegram alerts when the exit cost of a watched token gets worse |
 | Wallet view | Holdings at last price | What each holding returns if sold now, and which ones you cannot leave |
 | Agents | Price APIs | MCP tool and pay-per-check over x402 |
@@ -265,6 +267,7 @@ The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/
 | Route | Description |
 |---|---|
 | `GET /check?mint=<mint>&size=<usd>` | full check. `size` defaults to 500, range 10 to 100,000. Errors: 400 invalid mint or size, 404 no pools, 429 rate limited (`retry-after` header), 502 upstream error |
+| `GET /history?mint=<mint>` | the last 7 days of checks and background exit re-quotes for one token, up to 96 points |
 | `GET /stats` | public counters: checks, tokens, labels, swaps built, portfolio checks, Telegram checks, watches |
 | `POST /telegram/webhook` | Telegram updates, needs the webhook secret header |
 | `GET /benchmark` | forward-test summary: cohorts, labelled count, first label date, held-out confusion matrix, false holds, 95% upper bound |
@@ -274,6 +277,10 @@ The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/
 ```bash
 curl "https://checkify.checkify-worker.workers.dev/check?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&size=500"
 ```
+
+## Browser extension
+
+`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages. It opens Checkify with the token filled in. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked; see [apps/extension/README.md](apps/extension/README.md).
 
 ## Run locally
 

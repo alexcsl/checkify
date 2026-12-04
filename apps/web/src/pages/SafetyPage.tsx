@@ -86,6 +86,12 @@ export function SafetyPage() {
           checks a mint in chat and alerts you when the exit cost of a token you watch gets worse.
         </li>
         <li>
+          Browser extension: a Check exit button on pump.fun and DexScreener token pages. It reads only the page URL.{" "}
+          <a href="https://github.com/alexcsl/checkify/tree/main/apps/extension" target="_blank" rel="noreferrer">
+            Install from GitHub
+          </a>
+        </li>
+        <li>
           AI agents: an MCP endpoint with a <code>check_token</code> tool, and a pay-per-check endpoint at 0.01 USDC over
           x402.
         </li>
