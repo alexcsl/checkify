@@ -1,37 +1,54 @@
-# Checkify: plan to win (3 Dec 2026)
+# Checkify: plan to win (4 Dec 2026)
 
-Sources: two research passes on 3 Dec (Long Tail pages, CoinGecko MCP Hackathon 2025 winners, Colosseum Breakout/Cypherpunk/Frontier winners, Helius Redacted winners, Solana token-safety competitors). Links are in the research notes below.
+Sources: Long Tail Superteam Earn track pages (4 Dec), CoinGecko MCP Hackathon 2025 winners, Colosseum Breakout/Cypherpunk/Frontier winners, Helius Redacted winners, and live production audit on 4 Dec 2026.
 
-## What judges will look at
+## Track decision
 
-- Long Tail publishes no rubric. Hard rules: CoinGecko data is core, Solana used (data, wallet, tx, payment or program), key server-side, attribution on every data surface, README with "How Coingecko API is used" and "How Solana is used", `env.example`, judge can run it end to end, video under 3 minutes, X post tagging @coingecko_api and @superteam.
+**Primary track: Consumer Apps** ("Long Tail: Consumer Apps with Coingecko Data").
+
+The Superteam Earn Consumer Apps brief explicitly calls for practical everyday apps (wallet companions, browser extensions, Telegram bots, Blinks) that hide heavy data work behind jargon-free answers, and names "pre-swap token check" as its first example. Checkify already delivers every piece of that brief: a plain-dollar exit receipt, a Chrome extension on pump.fun and DexScreener, a Telegram bot with watch alerts, a read-only wallet exit companion, and a one-click non-custodial swap.
+
+**Secondary track: Trading & Financial Markets** only if Superteam Earn permits submitting one project to multiple tracks. Do not pitch AI Agents or Analytics as primary tracks; both require dedicated autonomous agents or finished research studies to beat specialist entries.
+
+## What judges check
+
+- Hard rules: CoinGecko API data is core, built natively on Solana, API keys server-side only, "Powered by CoinGecko" attribution on every data surface, README sections "How Coingecko API is used" and "How Solana is used", `.env.example`, judge can run it end-to-end, demo video under 3 minutes, live demo URL, X post tagging `@coingecko_api` and `@superteam`.
 - "A recipe with a new skin won't be considered for prizes."
-- Organizer-highlighted endpoints: `tokens/{address}/info`, `trending_pools`, `pools/megafilter`, `wallets/{address}/pnl`, `/rwas/list`, webhooks on request, x402.
-- CoinGecko's last hackathon (MCP 2025) scored Innovation, Usefulness and Community Love (social engagement and votes).
-- Colosseum: the video decides the shortlist; judges want real users and a business that continues.
-- Winners turn analysis into an action (GeckoPilot, Plutus, Agent Arc), use the sponsor's own primitives (chainprobe on RugCheck, Latinum on MCP payments), and show traction.
+- Organizer-highlighted CoinGecko endpoints and themes: `tokens/{address}/info`, `trending_pools`, `pools/megafilter`, `wallets/{address}/pnl`, `/rwas/list` (tokenized stocks, ETFs, commodities), webhooks, x402, MCP.
+- Past winners turn analysis into action, ship real user touchpoints, and show real numbers instead of empty states.
 
-## Where Checkify already wins
+## Already shipped (as of 4 Dec 2026)
 
-No consumer tool quotes the exit cost in dollars at several sizes. The closest is an agent-only MCP tool (`soldefi-mcp can_i_sell`) with no verdict. Jupiter Shield has a yes/no "Not Sellable" and an opaque organic score. Checkify adds a forward-tested public benchmark, which no scanner has.
+1. Core 11-signal scoring engine (`packages/core`), 336+ fixture and adversarial tests, and Jupiter 0.5x/1x/3x exit test with safe exit size.
+2. Live web app on Vercel (`https://usecheckify.vercel.app`) with animated hero exit receipt, interactive trade-size slider, quote-first loading (`/quote`), sticky summary, compare page, exit cost history chart, X share card, and wallet swap via Jupiter Swap v2 with 30 bps fee.
+3. Insider panel (`developer_holding_percentage`, holder distribution, launchpad graduation, honeypot flag, GT Score breakdown, launch bundle).
+4. Portfolio exit check (`/portfolio`): connect a wallet or paste an address to see paper value vs instant Jupiter sell-back return.
+5. Live market board (`/board`) sampled every 30 minutes from CoinGecko trending and new pools, with filter chips including Tokenized stocks and assets.
+6. Chrome extension v0.4.1 (`apps/extension`): prefetches `$500` check on pump.fun and DexScreener Solana pages, shows verdict on the button, opens on-page exit panel.
+7. Telegram bot (`@Checkify_SOL_Bot`): `/check`, `/watch`, `/unwatch`, `/list`, and 15-minute exit-cost alert cron.
+8. MCP endpoint (`POST /mcp`, tool `check_token`) and paid x402 endpoint (`GET /x402/check`, 0.01 USDC on Solana mainnet via PayAI).
+9. Forward-test cohort logging and hourly 24h outcome labelling cron (`apps/worker/src/label.ts`).
 
-## Gaps against what traders check first
+## Remaining blockers and build order (4 Dec to 15 Dec)
 
-Dev holding %, top holders split, launchpad status, honeypot flag, bundle or sniper share on new tokens. GMGN and Axiom show these at a glance; without them Checkify looks incomplete.
+### P0: Fix live bugs and empty states (do first)
 
-## Build order
+1. **Solana RPC resilience and RWA fallback (`packages/data/src/snapshot.ts`, `packages/core/src/signals.ts`, `apps/worker/src/check.ts`):** Add retry and optional secondary RPC fallback for `fetchMint` and `fetchProgramOwners`. Do not cache `market:${mint}` when RPC mint read fails. Preserve the `/rwas/list` explanation in `authorities` even when RPC mint read is unavailable. Configure a keyed Solana RPC secret in the Worker if available.
+2. **RWA holder concentration and board sampling (`packages/core/src/signals.ts`, `apps/worker/src/cohort.ts`):** Cap `holder_concentration` at `caution` (not `fail`) for verified CoinGecko RWAs (`rwaAssetType !== null`), since issuer and custodian omnibus vaults legitimately hold high shares (fixing false `Market fails` on tokens such as `BRK.Bx`). Sample Solana tokenized stocks in `cohort.ts` so `GET /board?filter=rwa` is never empty.
+3. **Board signal quality (`apps/worker/src/board.ts`, `apps/web/src/pages/BoardPage.tsx`):** Exclude unquoted `insufficient` tokens from the default `all` board view (or sort quoted tokens first and add an `Insufficient` filter) so homepage "Checked recently" and the board lead with real dollar receipts instead of "No exit quote".
+4. **Benchmark labels and plain-English summary (`bench/REPORT.md`, `apps/web/src/pages/BenchmarkPage.tsx`):** Run `pnpm --filter @checkify/bench label` and `eval` on `bench/cohorts/2026-12-03-0508`, verify D1 hourly labelling populates once the 24h mark passes (`2026-12-04T13:30Z`), and display a one-line outcome headline above the confusion matrix.
+5. **Real mainnet transaction proofs:** Execute one small real swap through the live UI (`FEE_WALLET` 30 bps transfer) and one real `0.01 USDC` call to `/x402/check`, then link both Solscan transactions in `README.md`.
 
-1. Portfolio exit check: connect a wallet, see what every holding returns if sold now, in dollars, with a verdict per token. No competitor has it. Consumer and Trading tracks.
-2. Insider panel: dev holding %, holder distribution, launchpad and graduation, honeypot flag and GT Score from `tokens/{address}/info`; a launch-bundle badge for new tokens from same-block, similar-size buys in pool trades.
-3. Live market board: the 30-minute cohort already checks trending and new tokens; show the latest verdicts as "what is moving now and can you get out", with a filter for tokenized stocks.
-4. Exit-cost alerts through a Telegram bot: `/check <mint>`, `/watch <mint>`, cron re-quotes watched tokens and alerts when the exit cost jumps or the verdict changes. Retention and the Telegram user group.
-5. Share card: an image for X with the verdict and "put in $500, get back $X". Growth and Community Love.
-6. x402 pay-per-check on the MCP tool, paid in USDC on Solana. AI Agents track, matches CoinGecko's own x402 push.
-7. Submission: `env.example` at the root, README run-through by a fresh clone, demo video, X thread, public counters (checks run, tokens benchmarked, labels).
+### P1: High-leverage winning upgrades (5 Dec to 11 Dec)
 
-## Traction plan (builder can only post on X)
+6. **Portfolio upgrades (`apps/worker/src/portfolio.ts`, `apps/web/src/pages/PortfolioPage.tsx`, `apps/worker/src/swap.ts`):** Add one-click sample wallet buttons so judges without a browser wallet see a live exit gap immediately. Probe CoinGecko `wallets/{address}/pnl` on the Analyst key and surface paper PnL vs real exit value if supported. Add `Token -> USDC` exit swaps on flagged rows so users can leave trapped positions from the same screen.
+7. **CoinGecko `pools/megafilter` trap feed (`apps/worker/src/cohort.ts`):** Query `/onchain/pools/megafilter` for high-volume, thin-liquidity Solana pools to catch wash-traded traps proactively and reduce `insufficient` noise on the board.
+8. **Consumer Apps clincher:** Ship a Solana Blink / Action endpoint (`GET/POST /actions/check` + `actions.json`) for shareable exit receipts on X, and publish a zipped `apps/extension` artifact on GitHub Releases for 10-second judge installs.
 
-- Daily X post from the live board: one token that fails with its exit cost, one that holds.
-- Reply to trending token threads with a Checkify link and the dollar exit cost.
-- Publish the benchmark the day labels pass 50 tokens.
-- Public counters on the site and in the README.
+### P2: Traction, video, and submission (daily through 15 Dec)
+
+- Daily X post from the live board using the built-in Exit Receipt PNG: one failing token with its dollar exit loss, one token that holds.
+- Reply to trending Solana token threads with a Checkify deep link and the dollar exit cost.
+- Get 15 to 30 real traders to run checks, try `/portfolio`, install the extension, and set Telegram `/watch` alerts so public counters (`GET /stats`) show real organic adoption.
+- Publish the benchmark thread once labelled tokens pass 50.
+- Record the under-3-minute demo video from `docs/demo-script.md` (13 to 14 Dec) and submit on Superteam Earn before 15 Dec 12:00 UTC.

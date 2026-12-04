@@ -1,6 +1,6 @@
 # Checkify: PLAN
 
-Supersedes docs/idea-v3.md. Hackathon: Long Tail (CoinGecko API x Superteam Earn). Deadline 15 Dec 2026 23:59 UTC (16 Dec 06:59 WIB). Target submission: 15 Dec 12:00 UTC.
+Supersedes docs/idea-v3.md. Hackathon: Long Tail (CoinGecko API x Superteam Earn). Primary track: Consumer Apps (secondary: Trading & Financial Markets only if multi-track entry is permitted). Deadline 15 Dec 2026 23:59 UTC (16 Dec 06:59 WIB). Target submission: 15 Dec 12:00 UTC. Last updated: 4 Dec 2026.
 
 ## 1. Problem and user
 
@@ -38,7 +38,7 @@ Calibration decisions (3 Dec, from 5 recorded tokens and the day-1 spikes):
 - Round-trip wallets is a deciding wash discriminator: only wallets trading a single pool, with at least 4 trades after dropping same-second buy+sell sandwich pairs, and a net position within 20% of gross. Blue chips score 0.4 to 3.9%; fake markets score 100%. Needs 20 trades, otherwise Insufficient. The benchmark decides whether the 10/30% bands hold.
 - Size uniformity needs 50 trades of at least $1.
 - Divergence ignores pump-fun and stonkfun bonding-curve pools (stale after graduation), pools under 1% of total reserves or under $1,000, and pools under 1% of 24h volume.
-- Tokenized assets: when CoinGecko `/rwas/list` lists the token (xStocks and similar), issuer controls (freeze, permanent delegate, pausable, default frozen) give Caution with an explanation instead of Fail.
+- Tokenized assets: when CoinGecko `/rwas/list` lists the token (xStocks and similar), issuer controls (freeze, permanent delegate, pausable, default frozen) give Caution with an explanation instead of Fail. Planned 4 Dec update: also cap `holder_concentration` at Caution for verified RWAs so custodian omnibus vaults do not trigger false Fails (e.g., `BRK.Bx`), and keep the RWA explanation if RPC mint read fails.
 - Tokens under 1 hour old get Insufficient data; Market holds still needs 24 hours.
 - A measured Caution beats Insufficient data (4 Dec): the overnight cohort showed new tokens with 7 to 15% exit losses labelled Insufficient data because holder or size data was missing, which hid a real warning. Such results are now Caution with low confidence.
 - Deep markets and round trips (4 Dec): BONK showed Caution because 2 to 3 single-pool wallets produced 11.3% of sampled volume. When sampled pools hold at least $250K and a 3x round trip loses 1% or less, a round-trip share in the caution band (10 to 30%) now passes and the reason says so; above 30% it still fails. Wash trading misleads when it hides thin liquidity, and the exit test shows the liquidity is real. BONK: $801K reserves, 0.3% at 3x.
@@ -51,22 +51,23 @@ Exit test (the headline number): buy quote for size X, then sell quote for the b
 
 Every result shows "Powered by CoinGecko" with a link to https://www.coingecko.com/en/api and a not-financial-advice line.
 
-## 3. Scope
+## 3. Scope and current status (4 Dec 2026)
 
-MVP (must ship by 14 Dec):
-1. `packages/core`: deterministic scoring, no I/O, fixture-tested.
-2. Data layer: CoinGecko, Jupiter and Solana RPC clients with fixture record and replay.
-3. Worker API: `GET /check`, check log in D1, forward-test scorer on cron.
-4. Web app: check page (exit test, signals, wallet chart, sources), benchmark page, Jupiter buy in the user's wallet.
-5. Benchmark: outcome-labelled set, train/held-out split, published results.
-6. MCP tool `check_token` (stateless Streamable HTTP).
-7. README, demo video, X post.
+Shipped and live:
+1. `packages/core`: deterministic 11-signal scoring, safe exit size, Insider panel parsing, fixture and adversarial tests.
+2. `packages/data`: CoinGecko onchain + `/rwas/list`, Jupiter round-trip quotes, Solana RPC clients, fixture record and replay.
+3. `apps/worker`: Hono API (`/check`, `/quote`, `/portfolio`, `/board`, `/history`, `/stats`, `/swap/build`, `/x402/check`, `/benchmark`, `/telegram/webhook`, `/mcp`, `/health`), D1 log, 3 crons (hourly labelling, 30-min cohort, 15-min watch alerts and exit tracking).
+4. `apps/web` (Vercel at `https://usecheckify.vercel.app`): Check page with animated hero receipt and trade-size slider, Compare, Live Board, Portfolio exit check, Benchmark, How it works, Safety and fees, X share card, non-custodial Jupiter buy.
+5. `apps/extension` (v0.4.1): Chrome extension for pump.fun and DexScreener Solana pages with delayed prefetch and on-page exit panel.
+6. Telegram bot (`@Checkify_SOL_Bot`): `/check`, `/watch`, `/unwatch`, `/list`, exit-cost deterioration alerts.
+7. MCP (`check_token`) and x402 (`0.01 USDC` on Solana mainnet via PayAI).
 
-Stretch: Telegram bot, daily megafilter "market fails" list automation, OG share images, WebSocket live re-score, held-token exit monitor.
+Remaining work before 15 Dec (see `docs/winning-plan.md` for full detail):
+1. P0 fixes: Solana RPC retry/fallback and cache guard, RWA holder-concentration rule and RWA board sampling, de-noising unquoted `insufficient` rows on the board, running benchmark labels and adding a headline outcome summary, real mainnet swap and x402 tx proofs.
+2. P1 upgrades: Portfolio sample wallet buttons, CoinGecko `wallets/{address}/pnl` integration (if Analyst plan returns data), `Token -> USDC` exit sell swaps, `pools/megafilter` trap scanning, Solana Blink / Action or packaged extension release.
+3. P2 launch: daily X traction posts, real trader usage on counters, fresh-clone README verification, <3 min demo video, Superteam Earn submission.
 
-Cut order if late: Telegram, WebSocket, scan automation (post manually), OG images, swap fee (fallback: deep link to Jupiter), MCP. Never cut: core, exit test, benchmark, web check, README, demo video.
-
-Business: flat 30 bps platform fee on swaps through Checkify, the same for every verdict. Checks are free. No raw data or paid score API. Non-custodial. North-star: weekly swaps after a check. CoinGecko terms email sent 3 Dec; pending reply.
+Business: flat 30 bps platform fee on swaps through Checkify, the same for every verdict. Checks are free. Paid agent checks cost 0.01 USDC over x402. Non-custodial. North-star: weekly swaps executed after a check. CoinGecko terms email sent 3 Dec; pending reply.
 
 ## 4. Architecture and data flow
 
@@ -219,21 +220,24 @@ Lead (me) writes types first, reviews every merge, owns thresholds, README and t
 
 ## 12. Demo (under 3 min) and submission checklist
 
-Demo:
-1. 0:00 A wash-traded token that looks fine on a rug checker. Checkify: Market fails. Exit test: $500 in, $412 back.
-2. 0:25 Why: wallet chart with round-trip wallets, pool divergence, holder concentration. CoinGecko source on each signal.
-3. 1:00 A healthy token: Market holds, buy in the user's own wallet, fee shown.
-4. 1:30 An agent calls `check_token` via MCP on three tokens and refuses one.
-5. 2:00 Benchmark: held-out results with intervals, forward-test log.
-6. 2:40 Architecture, README run command, CoinGecko and Solana usage.
+Full shot list and voiceover live in `docs/demo-script.md` (updated 4 Dec for the Consumer Apps track). Summary flow:
+1. 0:00 Live Chrome extension on pump.fun or DexScreener showing `Check exit | Fails` and "$500 in, $X back" immediately.
+2. 0:25 Full check on the web: exit receipt, 0.5x/1x/3x ruler, safe exit size, wash-trade wallet chart, Insider panel, CoinGecko sources.
+3. 0:55 Portfolio exit check (paper value vs sell-now return) and a tokenized stock (xStock) via `/rwas/list`.
+4. 1:20 Clean token (`Market holds`, BONK) and non-custodial swap with the 30 bps fee line.
+5. 1:45 Telegram bot `/watch` alert and Live Board with trade-size slider.
+6. 2:05 Forward-test Benchmark (labelled 24h outcomes) and agent call via MCP / x402.
+7. 2:30 Close on README CoinGecko and Solana sections and live URL.
 
 Checklist:
 - [ ] Public GitHub repo; judge can run from README (replay mode works without a key)
-- [ ] `.env.example`, no real keys committed
-- [ ] README sections "How Coingecko API is used" and "How Solana is used"
-- [ ] Attribution wherever data is shown
+- [x] `.env.example` at root and `apps/worker/.dev.vars.example`, no real keys committed
+- [x] README sections "How Coingecko API is used" and "How Solana is used"
+- [x] Attribution wherever data is shown
+- [ ] P0 live fixes deployed (RPC resilience, RWA scoring and board sampling, board noise filter, labelled benchmark)
+- [ ] Real mainnet swap tx (30 bps fee) and x402 tx linked in README
 - [ ] Demo video under 3 minutes, viewable by link
-- [ ] Live demo URL
-- [ ] Tracks: Trading, AI Agents (Consumer only if Telegram ships)
-- [ ] X post tagging @coingecko_api and @superteam
+- [x] Live demo URL (`https://usecheckify.vercel.app`)
+- [ ] Track: Consumer Apps (primary)
+- [ ] X post tagging `@coingecko_api` and `@superteam`
 - [ ] Submitted on Superteam Earn before 15 Dec 12:00 UTC

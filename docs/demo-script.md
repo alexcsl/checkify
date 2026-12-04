@@ -1,131 +1,104 @@
 # Checkify demo script
 
-Target length 2:40. Hard limit 3:00. Record at 1080p, one screen, browser at 125% zoom so the exit-test numbers read on a phone.
+Track: Consumer Apps (CoinGecko API x Superteam Earn "Long Tail").
+Target length: 2:40. Hard limit: 3:00. Record at 1080p, one screen, browser at 125% zoom so the dollar receipts read on a phone.
 
 Live app: https://usecheckify.vercel.app
 API: https://checkify.checkify-worker.workers.dev
+Telegram bot: https://t.me/Checkify_SOL_Bot
 
 ## Before recording
 
-- Run a check on every token you plan to show, 5 minutes before recording. Results are cached for 60 seconds, so check again right before each take or you will show a stale timestamp.
-- Pick the tokens on the day. Open `https://checkify.checkify-worker.workers.dev/benchmark` and the check page, then choose:
-  - A "Market holds" token: BONK, mint `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`. Confirm it returns Market holds at $500 on the day. If it returns Caution, use whichever blue chip does, and change the voiceover word "holds" only if the verdict changes.
-  - A "Market fails" or "Caution" token with a visible round-trip wallet share or a large exit loss. Take it from the latest cohort in `bench/REPORT.md` or from a pump.fun token about a day old. Confirm the exit-test loss is visibly above 5%.
-- Have a funded Phantom or Backpack wallet on mainnet with a few dollars of SOL for the buy flow (the swap spends SOL, plus a little for network fees). Use a small amount and show only the signing screen.
-- Terminal ready with the MCP curl command below, and an agent client (Claude Code) with the `checkify` MCP server added.
-- Clear the browser history bar and close other tabs.
+- Load `apps/extension` (v0.4.1) in Chrome and verify it shows the prefetched verdict badge on a live pump.fun or DexScreener Solana page.
+- Pick your live tokens 5 minutes before recording (re-check right before take so timestamps are fresh):
+  - **Failing token:** pick a live `Market fails` token from `https://usecheckify.vercel.app/#/board` with a clear exit loss (15% to 50%) or visible wash-trade round-trip wallets, and open its DexScreener or pump.fun tab first.
+  - **Clean token:** BONK (`DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`) at `$500` (confirm `Market holds`).
+  - **Tokenized stock (RWA):** SpaceX xStock (`Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8`) or another sampled xStock from the board's Tokenized stocks filter.
+  - **Portfolio wallet:** a real Solana wallet holding multiple SPL tokens (or connect a small demo wallet).
+- Have a funded throwaway Phantom or Backpack wallet with a few dollars of SOL for the swap signing screen.
+- Open `@Checkify_SOL_Bot` in Telegram with one completed `/check` and `/watch`.
+- Keep one terminal tab ready for the MCP / x402 shot.
 
 ## Shot list and voiceover
 
-### 0:00 to 0:15 Problem (on screen: the check page, empty input)
+### 0:00 to 0:25 Hook: the exit trap right on DexScreener or pump.fun
+
+Action: start on a live DexScreener or pump.fun page for the failing token. The chart looks active. Point at Checkify's floating button in the bottom right: it already reads **Check exit | Fails**. Click it to open the on-page panel showing `$500 in -> $X back`.
 
 Voiceover:
-"Long-tail Solana tokens often look tradable when they are not. Volume is washed by a few wallets and liquidity is thin. Checkify tells you what it costs to get out before you buy, and whether the market is real."
+"Charts show what the last trade paid. They do not show what happens when you try to leave. Checkify sits right on pump.fun and DexScreener. Before you click buy, it quotes buying and selling straight back at your size: put in five hundred dollars, get back this much."
 
-Action: show the landing page and the "Powered by CoinGecko" footer line.
+### 0:25 to 0:55 Full check: why the market fails
 
-### 0:15 to 0:50 A token that holds: BONK
-
-Action: paste the BONK mint, size 500, press Check.
+Action: click **Open full check** to land on `usecheckify.vercel.app`. Show the Exit Receipt, the 0.5x / 1x / 3x exit ruler and safe exit size, then scroll to the wash-trading wallet chart, Insiders panel, and signal rows with CoinGecko source labels.
 
 Voiceover:
-"This is BONK at a five hundred dollar size. The verdict is Market holds. The headline number is the exit test. Checkify asks Jupiter to buy five hundred dollars of the token and then sell it straight back, at half size, full size and three times size. Here a full round trip loses under a dollar or two."
+"The receipt shows the dollar cost. CoinGecko onchain data explains why. Checkify scores eleven signals across pools, recent trades, top holders, and the Solana mint account. Here, single-pool wallets trading back and forth produced this share of volume. Every signal shows its threshold, plain-English reason, and CoinGecko endpoint."
 
-Action: zoom on the exit-test ruler at 0.5x, 1x, 3x. Point at the dollars out.
+### 0:55 to 1:20 Portfolio exit check and tokenized stocks (xStocks)
 
-Voiceover:
-"Holds does not mean safe. It means every signal passed at this size, right now."
-
-### 0:50 to 1:25 A token that fails or needs caution
-
-Action: paste the second token. Show the verdict, then the exit-test ruler.
+Action: click **Portfolio** in the nav, load the sample/connected wallet, and show `"Your tokens show $X. Selling everything now returns $Y"` with flagged rows. Then click **Board** and press the **Tokenized stocks and assets** filter (or open `SPCXx`), showing the `/rwas/list` issuer-control note.
 
 Voiceover:
-"Now a token from yesterday's launches. The verdict is Market fails. Put in five hundred dollars and you get back this much."
+"Already holding tokens? Connect a wallet or paste any address. Portfolio compares CoinGecko paper prices against live Jupiter sell-back quotes so you see which holdings you can actually exit. And for tokenized stocks like xStocks, Checkify reads CoinGecko's RWA list so regulated issuer controls show as Caution with an explanation instead of a false rug fail."
 
-Action: zoom on the dollar loss at 1x.
+### 1:20 to 1:45 Clean token, size slider, and non-custodial buy
 
-Action: scroll to the signals list. Open the wallet chart.
-
-Voiceover:
-"The exit test shows the cost. The signals show why. This chart is the wallets in the latest trade sample. These wallets buy and sell the same pool and end flat. That is the round-trip wallet share."
-
-### 1:25 to 1:55 Signals and sources
-
-Action: open two or three signal rows. Show the threshold, the reason and the source label on each.
+Action: open the homepage trade-size slider for 3 seconds (drag from `$250` to `$1,500` past the 5% line), then open **BONK** (`Market holds`), click **Review buy**, show the flat 30 bps fee line, and stop at the wallet signing prompt.
 
 Voiceover:
-"Every signal shows its threshold, the reason in plain words, and where the data came from. Pool trades, pools and holders come from CoinGecko's onchain API. Mint and freeze authority and Token-2022 extensions come from the Solana mint account. The exit test comes from Jupiter quotes. The verdict is the worst signal. One failing signal fails the market."
+"Size matters too: the same token can lose under five percent at two hundred fifty dollars and blow past fifteen percent at fifteen hundred. When a market holds, like BONK here, you can swap right from the page. Checkify is non-custodial, signs in your wallet, and charges a flat thirty basis points regardless of verdict."
 
-Action: scroll to the CoinGecko attribution and the not-financial-advice line.
+### 1:45 to 2:05 Telegram exit alerts
 
-### 1:55 to 2:15 Buy flow
-
-Action: go back to the BONK result and press the buy button. Connect the wallet. Show the quote with the 30 bps fee line. Stop at the wallet signing prompt and cancel, or sign a small amount.
+Action: switch to Telegram (`@Checkify_SOL_Bot`). Show pasting a mint, the verdict card with safe exit size, and tapping **Watch exit cost**.
 
 Voiceover:
-"If you still want in, you swap from the same page. Checkify is non-custodial. The transaction is signed in your own wallet. The platform fee is 30 basis points, the same for every verdict, so the fee never pushes the verdict one way. Jupiter re-quotes before you sign."
+"After you buy, the Telegram bot watches your exit. Every fifteen minutes a worker re-quotes watched tokens and messages you if the exit cost jumps five points, crosses fifteen percent, or loses its sell route."
 
-For a failed market, show the extra confirmation step before the buy button appears.
+### 2:05 to 2:30 Forward-test benchmark and agent access (MCP + x402)
 
-### 2:15 to 2:30 Benchmark
-
-Action: open the Benchmark page.
+Action: open the **Benchmark** page showing real 24-hour labelled outcomes and the false-hold count. Then flash the terminal showing a `check_token` MCP call (or `GET /x402/check` returning the `402` Solana USDC payment requirement).
 
 Voiceover:
-"Checkify scores itself. Every check is logged. After 24 hours, the same token is re-priced and labelled. Thresholds were set on the train half. The held-out half reports false holds with a ninety-five percent upper bound. The first labels arrive on the fourth of December, so the page says so and shows no invented numbers."
+"Checkify scores itself. Every check is logged and re-priced twenty-four hours later on a held-out split to measure false holds, not vibes. AI agents get the same verdict over a stateless MCP endpoint, or pay one cent in USDC on Solana over x402."
 
-Action: show the page as it stands that day. If labels exist, read the false-hold count and the bound exactly as displayed.
+### 2:30 to 2:45 Close
 
-### 2:30 to 2:50 Agent calls the tool over MCP
-
-Action: in the agent client, ask: "Check these two mints before buying, and refuse any that fail." Show the tool call to `check_token`, then the agent's answer.
-
-Fallback if the agent is slow: run the curl from the README and show the JSON verdict and signals.
+Action: show the README "How Coingecko API is used" and "How Solana is used" headings, then end on `https://usecheckify.vercel.app` with the "Powered by CoinGecko" footer visible.
 
 Voiceover:
-"Agents get the same check. The check_token tool is a stateless MCP endpoint. The agent calls it with a mint and a size, gets the verdict and reasons, and declines the token that fails."
-
-### 2:50 to 2:58 Close
-
-Action: show the README "How Coingecko API is used" and "How Solana is used" headings, then the live URL.
-
-Voiceover:
-"Checkify. Free checks, an exit test in dollars, a verdict that explains itself. Powered by CoinGecko. Live at the link below."
+"Checkify. Know what it costs to get out before you buy. Web app, Chrome extension, Telegram bot, and MCP. Powered by CoinGecko. Try it live at the link below."
 
 ## Timing table
 
 | Time | Segment | Visual |
 |---|---|---|
-| 0:00 | Problem | check page |
-| 0:15 | Holds (BONK) | verdict, exit-test ruler |
-| 0:50 | Fails or caution | verdict, exit loss, wallet chart |
-| 1:25 | Signals and sources | signal rows, attribution |
-| 1:55 | Buy flow | wallet, fee line |
-| 2:15 | Benchmark | benchmark page |
-| 2:30 | MCP | agent calls `check_token` |
-| 2:50 | Close | README headings, URL |
+| 0:00 | Hook: failing token | Chrome extension live on DexScreener or pump.fun |
+| 0:25 | Full check & signals | Exit receipt, wallet chart, Insider panel, CoinGecko sources |
+| 0:55 | Portfolio + RWAs | Wallet exit gap + Tokenized stocks board/check |
+| 1:20 | Slider + clean buy | Hero size slider, BONK `Market holds`, 30 bps swap prompt |
+| 1:45 | Telegram alerts | `@Checkify_SOL_Bot` check + Watch exit cost |
+| 2:05 | Benchmark + MCP/x402 | Labelled benchmark table + MCP / x402 terminal flash |
+| 2:30 | Close | README sections + `usecheckify.vercel.app` |
 
-Total about 2:58 if every segment runs full. Trim the signals segment first to land near 2:40.
+Total target: 2:45. Trim the Telegram or slider beat first if you run over 2:50.
 
-## MCP command for the shot
+## MCP and x402 commands for the shot
 
 ```bash
 curl -s https://checkify.checkify-worker.workers.dev/mcp \
   -H "content-type: application/json" \
   -H "accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check_token","arguments":{"mint":"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263","sizeUsd":500}}}'
+
+curl -i "https://checkify.checkify-worker.workers.dev/x402/check?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&size=500"
 ```
 
 ## Recording tips for a solo builder
 
-- Write the voiceover first, read it aloud with a timer, and cut until it runs 2:30 to 2:40. Recording the screen is easier than fixing a script that runs long.
-- Record audio separately from the screen, in a quiet room, with a phone voice-memo app held a hand-width from your mouth. Lay the audio over the screen capture in the editor. This avoids retakes of the screen when you stumble on a word.
-- Record each segment as its own clip. Redo only the segment that went wrong.
-- Pre-load every page in its own browser tab and switch with Ctrl+Tab. Waiting for a live check on camera costs 10 to 20 seconds. Cut waits in the edit, but do not hide the timestamp.
-- Make the cursor large and move it slowly. Zoom in on the exit-test numbers and the signal reasons. Those are the frames the judges will pause on.
-- Use a throwaway wallet with a few dollars for the buy flow. Never show a seed phrase screen, and blur the wallet address if it is your main one.
-- Do not read the terminal output aloud. Show it for two seconds and summarize.
-- Keep the music off or very low. The explanation matters more.
-- Export at 1080p, check the length is under 3:00 on the exported file, upload as unlisted, and test the link in a private window before submitting.
-- Add captions. Many judges watch muted.
+- Read the voiceover aloud with a stopwatch first; cut until it finishes in 2:35 to 2:45.
+- Record audio separately with a quiet voice memo and lay it over clean screen clips.
+- Pre-load each tab (DexScreener with extension, full check, Portfolio, Board, BONK, Benchmark) and cut network waits without hiding timestamps.
+- Add burned-in captions. Judges frequently watch on mute.
+- Never display a seed phrase or private key, and blur personal wallet addresses if needed.
