@@ -12,6 +12,8 @@ import { buildMcpServer } from "./mcp.ts";
 import { performPortfolio } from "./portfolio.ts";
 import { d1Repo } from "./repo.ts";
 import type { Repo } from "./repo.ts";
+import { handleUpdate, safeEqual } from "./telegram.ts";
+import type { TgUpdate } from "./telegram.ts";
 import { registerX402 } from "./x402.ts";
 
 export interface AppOptions {
@@ -125,6 +127,30 @@ export function createApp(options: AppOptions = {}) {
     c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
     c.header("cache-control", "public, max-age=60");
     return c.json(outcome.body);
+  });
+
+  app.post("/telegram/webhook", async (c) => {
+    const secret = c.env.TELEGRAM_WEBHOOK_SECRET;
+    const given = c.req.header("x-telegram-bot-api-secret-token") ?? "";
+    if (!secret || !(await safeEqual(given, secret))) return c.json({ error: "unauthorized" }, 401);
+    let update: TgUpdate;
+    try {
+      update = (await c.req.json()) as TgUpdate;
+    } catch {
+      return c.json({ ok: true });
+    }
+    const result = await handleUpdate(
+      { check: ctxFor(c.env), fetch: options.fetch ?? fetch, token: c.env.TELEGRAM_BOT_TOKEN },
+      update ?? {},
+    );
+    if (result.work) {
+      try {
+        c.executionCtx.waitUntil(result.work);
+      } catch {
+        await result.work;
+      }
+    }
+    return c.json(result.reply ?? { ok: true });
   });
 
   registerX402(app, { ctxFor, fetch: options.fetch });

@@ -258,23 +258,68 @@ async function classifyHolders(
   });
 }
 
-async function jupQuote(
+interface QuoteResult {
+  json: Json | null;
+  rejected: boolean;
+}
+
+async function jupQuoteResult(
   f: typeof fetch, jupKey: string | undefined, params: URLSearchParams,
-): Promise<Json | null> {
+): Promise<QuoteResult> {
   const qs = params.toString();
   const tryUrl = async (url: string, headers: Record<string, string>) => {
     try {
       const res = await f(`${url}?${qs}`, { headers });
-      if (res.ok) return { json: await res.json(), retry: false };
-      return { json: null, retry: res.status !== 400 };
+      if (res.ok) return { json: await res.json(), rejected: false, retry: false };
+      return { json: null, rejected: res.status === 400, retry: res.status !== 400 };
     } catch (e) {
       if (e instanceof ReplayMissError) throw e;
-      return { json: null, retry: true };
+      return { json: null, rejected: false, retry: true };
     }
   };
   const lite = await tryUrl(JUP_LITE, {});
-  if (lite.json || !lite.retry || !jupKey) return lite.json;
-  return (await tryUrl(JUP_PRO, { "x-api-key": jupKey })).json;
+  if (lite.json || !lite.retry || !jupKey) return lite;
+  return tryUrl(JUP_PRO, { "x-api-key": jupKey });
+}
+
+async function jupQuote(
+  f: typeof fetch, jupKey: string | undefined, params: URLSearchParams,
+): Promise<Json | null> {
+  return (await jupQuoteResult(f, jupKey, params)).json;
+}
+
+export const EXIT_QUOTE_CALLS_WORST = 4;
+
+export type ExitQuote =
+  | { status: "ok"; inUsd: number; outUsd: number; lossPct: number; quotedAt: string }
+  | { status: "no_route" }
+  | { status: "error" };
+
+/**
+ * 1x round trip (USDC -> token -> USDC) through Jupiter only. Two quote calls, up to four when
+ * the lite endpoint fails and a pro key is set. A 400 from Jupiter or a zero sell output counts
+ * as no route; network errors and 5xx/429 count as error so callers can skip instead of alerting.
+ */
+export async function quoteExit(
+  mint: string, sizeUsd: number, deps: { jupKey?: string; fetch?: typeof fetch },
+): Promise<ExitQuote> {
+  const f = deps.fetch ?? fetch;
+  const quotedAt = new Date().toISOString();
+  const buy = await jupQuoteResult(f, deps.jupKey, new URLSearchParams({
+    inputMint: USDC, outputMint: mint, amount: String(Math.round(sizeUsd * 1e6)), slippageBps: "50", swapMode: "ExactIn",
+  }));
+  if (!buy.json) return { status: buy.rejected ? "no_route" : "error" };
+  const buyOut = buy.json.outAmount;
+  if (!buyOut || buyOut === "0") return { status: "no_route" };
+  const sell = await jupQuoteResult(f, deps.jupKey, new URLSearchParams({
+    inputMint: mint, outputMint: USDC, amount: String(buyOut), slippageBps: "50", swapMode: "ExactIn",
+  }));
+  if (!sell.json) return { status: sell.rejected ? "no_route" : "error" };
+  const sellOut = num(sell.json.outAmount);
+  if (sellOut === null) return { status: "error" };
+  if (sellOut === 0) return { status: "no_route" };
+  const outUsd = sellOut / 1e6;
+  return { status: "ok", inUsd: sizeUsd, outUsd, lossPct: ((sizeUsd - outUsd) / sizeUsd) * 100, quotedAt };
 }
 
 async function roundTrip(

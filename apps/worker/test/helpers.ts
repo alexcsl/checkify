@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import type { MarketSnapshot } from "@checkify/core";
 import type { Env } from "../src/env.ts";
 import type {
-  BoardRow, CheckRow, CheckStats, CounterName, LabelRow, LabelledCheck, PendingCheck, PublicStats, Repo,
+  BoardRow, CheckRow, CheckStats, CounterName, LabelRow, LabelledCheck, PendingCheck, PublicStats, Repo, WatchRow,
 } from "../src/repo.ts";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -21,6 +21,7 @@ export interface MemoryRepo extends Repo {
   cache: Map<string, { body: string; expiresAt: number }>;
   hits: Map<string, number>;
   counters: Map<CounterName, number>;
+  watches: WatchRow[];
 }
 
 export function memoryRepo(): MemoryRepo {
@@ -29,7 +30,9 @@ export function memoryRepo(): MemoryRepo {
   const cache: MemoryRepo["cache"] = new Map();
   const hits: MemoryRepo["hits"] = new Map();
   const counters: MemoryRepo["counters"] = new Map();
+  const watches: WatchRow[] = [];
   return {
+    watches,
     checks,
     labels,
     cache,
@@ -128,10 +131,35 @@ export function memoryRepo(): MemoryRepo {
         labels: labels.length,
         swapsBuilt: counters.get("swaps_built") ?? 0,
         portfolioChecks: counters.get("portfolio_checks") ?? 0,
+        telegramChecks: counters.get("telegram_checks") ?? 0,
+        watches: watches.length,
       };
     },
     async purgeExpired(nowMs) {
       for (const [k, v] of cache) if (v.expiresAt <= nowMs) cache.delete(k);
+    },
+    async listWatches(chatId) {
+      return watches.filter((w) => w.chatId === chatId).sort((a, b) => a.createdAt - b.createdAt).map((w) => ({ ...w }));
+    },
+    async countWatches() {
+      return watches.length;
+    },
+    async upsertWatch(row) {
+      const i = watches.findIndex((w) => w.chatId === row.chatId && w.mint === row.mint);
+      if (i < 0) watches.push({ ...row });
+      else watches[i] = { ...row, createdAt: watches[i]!.createdAt };
+    },
+    async deleteWatch(chatId, mint) {
+      const i = watches.findIndex((w) => w.chatId === chatId && w.mint === mint);
+      if (i >= 0) watches.splice(i, 1);
+      return i >= 0;
+    },
+    async oldestWatches(limit) {
+      return [...watches].sort((a, b) => a.lastCheckedAt - b.lastCheckedAt).slice(0, limit).map((w) => ({ ...w }));
+    },
+    async updateWatch(chatId, mint, update) {
+      const w = watches.find((x) => x.chatId === chatId && x.mint === mint);
+      if (w) Object.assign(w, update);
     },
   };
 }

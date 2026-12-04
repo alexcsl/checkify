@@ -1,4 +1,5 @@
 import { fetchSnapshot } from "@checkify/data";
+import { ALERT_CRON, runAlerts } from "./alerts.ts";
 import { COHORT_CRON, runCohort } from "./cohort.ts";
 import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
@@ -17,6 +18,10 @@ export async function runScheduled(env: Env, cron: string, deps: ScheduledDeps =
   const repo = deps.repo ?? d1Repo(env.DB);
   const now = deps.now ?? Date.now;
   const f = deps.fetch ?? fetch;
+  if (cron === ALERT_CRON) {
+    await runAlerts({ env, repo, fetch: f, now });
+    return;
+  }
   if (cron === COHORT_CRON) {
     await runCohort({ env, repo, fetchSnapshot: deps.fetchSnapshot ?? fetchSnapshot, fetch: f, now });
     return;

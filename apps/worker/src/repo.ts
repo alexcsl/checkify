@@ -32,7 +32,7 @@ export interface BoardRow {
   createdAt: string;
 }
 
-export type CounterName = "swaps_built" | "portfolio_checks";
+export type CounterName = "swaps_built" | "portfolio_checks" | "telegram_checks";
 
 export interface PublicStats {
   totalChecks: number;
@@ -41,6 +41,28 @@ export interface PublicStats {
   labels: number;
   swapsBuilt: number;
   portfolioChecks: number;
+  telegramChecks: number;
+  watches: number;
+}
+
+export interface WatchRow {
+  chatId: string;
+  mint: string;
+  sizeUsd: number;
+  symbol: string | null;
+  baselineLossPct: number | null;
+  baselineVerdict: string;
+  lastLossPct: number | null;
+  createdAt: number;
+  lastCheckedAt: number;
+  lastAlertedAt: number | null;
+}
+
+export interface WatchUpdate {
+  lastCheckedAt: number;
+  lastLossPct: number | null;
+  baselineLossPct: number | null;
+  lastAlertedAt: number | null;
 }
 
 export interface PendingCheck {
@@ -98,7 +120,42 @@ export interface Repo {
   bumpCounter(name: CounterName): Promise<void>;
   publicStats(): Promise<PublicStats>;
   purgeExpired(nowMs: number, windowFloor: number): Promise<void>;
+  listWatches(chatId: string): Promise<WatchRow[]>;
+  countWatches(): Promise<number>;
+  upsertWatch(row: WatchRow): Promise<void>;
+  deleteWatch(chatId: string, mint: string): Promise<boolean>;
+  oldestWatches(limit: number): Promise<WatchRow[]>;
+  updateWatch(chatId: string, mint: string, update: WatchUpdate): Promise<void>;
 }
+
+interface WatchDbRow {
+  chat_id: string;
+  mint: string;
+  size_usd: number;
+  symbol: string | null;
+  baseline_loss_pct: number | null;
+  baseline_verdict: string;
+  last_loss_pct: number | null;
+  created_at: number;
+  last_checked_at: number;
+  last_alerted_at: number | null;
+}
+
+const WATCH_COLUMNS =
+  "chat_id, mint, size_usd, symbol, baseline_loss_pct, baseline_verdict, last_loss_pct, created_at, last_checked_at, last_alerted_at";
+
+const toWatch = (r: WatchDbRow): WatchRow => ({
+  chatId: r.chat_id,
+  mint: r.mint,
+  sizeUsd: r.size_usd,
+  symbol: r.symbol,
+  baselineLossPct: r.baseline_loss_pct,
+  baselineVerdict: r.baseline_verdict,
+  lastLossPct: r.last_loss_pct,
+  createdAt: r.created_at,
+  lastCheckedAt: r.last_checked_at,
+  lastAlertedAt: r.last_alerted_at,
+});
 
 export function d1Repo(db: D1Database): Repo {
   return {
@@ -272,9 +329,14 @@ export function d1Repo(db: D1Database): Repo {
             "COUNT(DISTINCT CASE WHEN source = 'cohort' THEN mint END) AS cohort, " +
             "(SELECT COUNT(*) FROM outcome_labels) AS labels, " +
             "(SELECT value FROM counters WHERE name = 'swaps_built') AS swaps, " +
-            "(SELECT value FROM counters WHERE name = 'portfolio_checks') AS portfolios FROM checks",
+            "(SELECT value FROM counters WHERE name = 'portfolio_checks') AS portfolios, " +
+            "(SELECT value FROM counters WHERE name = 'telegram_checks') AS telegram, " +
+            "(SELECT COUNT(*) FROM watches) AS watches FROM checks",
         )
-        .first<{ checks: number; tokens: number; cohort: number; labels: number; swaps: number | null; portfolios: number | null }>();
+        .first<{
+          checks: number; tokens: number; cohort: number; labels: number; swaps: number | null; portfolios: number | null;
+          telegram: number | null; watches: number;
+        }>();
       return {
         totalChecks: row?.checks ?? 0,
         distinctTokens: row?.tokens ?? 0,
@@ -282,6 +344,8 @@ export function d1Repo(db: D1Database): Repo {
         labels: row?.labels ?? 0,
         swapsBuilt: row?.swaps ?? 0,
         portfolioChecks: row?.portfolios ?? 0,
+        telegramChecks: row?.telegram ?? 0,
+        watches: row?.watches ?? 0,
       };
     },
 
@@ -290,6 +354,57 @@ export function d1Repo(db: D1Database): Repo {
         db.prepare("DELETE FROM response_cache WHERE expires_at <= ?").bind(nowMs),
         db.prepare("DELETE FROM rate_limits WHERE window < ?").bind(windowFloor),
       ]);
+    },
+
+    async listWatches(chatId) {
+      const res = await db
+        .prepare(`SELECT ${WATCH_COLUMNS} FROM watches WHERE chat_id = ? ORDER BY created_at`)
+        .bind(chatId)
+        .all<WatchDbRow>();
+      return res.results.map(toWatch);
+    },
+
+    async countWatches() {
+      const row = await db.prepare("SELECT COUNT(*) AS n FROM watches").first<{ n: number }>();
+      return row?.n ?? 0;
+    },
+
+    async upsertWatch(w) {
+      await db
+        .prepare(
+          `INSERT INTO watches (${WATCH_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
+            "ON CONFLICT (chat_id, mint) DO UPDATE SET size_usd = excluded.size_usd, symbol = excluded.symbol, " +
+            "baseline_loss_pct = excluded.baseline_loss_pct, baseline_verdict = excluded.baseline_verdict, " +
+            "last_loss_pct = excluded.last_loss_pct, last_checked_at = excluded.last_checked_at, last_alerted_at = excluded.last_alerted_at",
+        )
+        .bind(
+          w.chatId, w.mint, w.sizeUsd, w.symbol, w.baselineLossPct, w.baselineVerdict, w.lastLossPct,
+          w.createdAt, w.lastCheckedAt, w.lastAlertedAt,
+        )
+        .run();
+    },
+
+    async deleteWatch(chatId, mint) {
+      const res = await db.prepare("DELETE FROM watches WHERE chat_id = ? AND mint = ?").bind(chatId, mint).run();
+      return (res.meta.changes ?? 0) > 0;
+    },
+
+    async oldestWatches(limit) {
+      const res = await db
+        .prepare(`SELECT ${WATCH_COLUMNS} FROM watches ORDER BY last_checked_at LIMIT ?`)
+        .bind(limit)
+        .all<WatchDbRow>();
+      return res.results.map(toWatch);
+    },
+
+    async updateWatch(chatId, mint, u) {
+      await db
+        .prepare(
+          "UPDATE watches SET last_checked_at = ?, last_loss_pct = ?, baseline_loss_pct = ?, last_alerted_at = ? " +
+            "WHERE chat_id = ? AND mint = ?",
+        )
+        .bind(u.lastCheckedAt, u.lastLossPct, u.baselineLossPct, u.lastAlertedAt, chatId, mint)
+        .run();
     },
   };
 }

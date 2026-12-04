@@ -5,4 +5,6 @@ export interface Env {
   SOLANA_RPC_URL: string;
   FEE_WALLET?: string;
   X402_FACILITATOR_URL?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
 }

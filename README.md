@@ -220,11 +220,38 @@ curl -i "https://checkify.checkify-worker.workers.dev/x402/check?mint=DezXAZ8z7P
 
 Any x402 v2 client with Solana (SVM) support can pay, such as the client libraries in the coinbase/x402 repository.
 
+## Telegram bot
+
+[@Checkify_SOL_Bot](https://t.me/Checkify_SOL_Bot) runs the same check in Telegram and can watch the exit cost for you.
+
+| Command | What it does |
+|---|---|
+| `/check <mint> [size]` | verdict, "put in $500, get back $X" at 1x and 3x, up to three deciding reasons, confidence, and a link to the full check. Pasting a mint address does the same. `size` is USD, default 500 |
+| `/watch <mint> [size]` | stores the current 1x exit loss and verdict as a baseline. The "Watch exit cost" button under a check does the same |
+| `/unwatch <mint>` | stops alerts for that token. Alerts also carry an Unwatch button |
+| `/list` | the watches in this chat |
+| `/start`, `/help` | short help |
+
+Checks from the bot share the per-client limits of `/check`, keyed by chat id instead of IP. A chat can watch 10 tokens and the bot watches at most 500 in total.
+
+Alerts. A cron every 15 minutes re-quotes the watches that were checked longest ago with a Jupiter 1x round trip only (buy, then sell; no CoinGecko calls). It sends an alert when the 1x exit loss is 5 points or more above the baseline, crosses 15%, or Jupiter finds no sell route. The alert shows the old and new loss, a re-check link and an Unwatch button. After an alert the baseline moves to the new value, and a watch alerts at most once every 6 hours. A run stays within 40 subrequests: one D1 read, then per watch two quotes (four if the keyless Jupiter endpoint fails and the keyed one is tried), one D1 write, and one Telegram message when it alerts. That is 3 subrequests per watch normally and 6 at worst, so a run re-quotes up to 12 watches (37 subrequests), or 6 in the worst case.
+
+Set the webhook after deploying. Put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in `apps/worker/.dev.vars` and as worker secrets, then:
+
+```bash
+cd apps/worker
+node scripts/set-telegram-webhook.mjs      # optional argument: another webhook URL
+```
+
+The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/telegram/webhook` with the secret token and `allowed_updates` `message` and `callback_query`, registers the command list, and prints `getWebhookInfo` without the token or secret. The worker rejects webhook calls whose `X-Telegram-Bot-Api-Secret-Token` header does not match.
+
 ## REST API
 
 | Route | Description |
 |---|---|
 | `GET /check?mint=<mint>&size=<usd>` | full check. `size` defaults to 500, range 10 to 100,000. Errors: 400 invalid mint or size, 404 no pools, 429 rate limited (`retry-after` header), 502 upstream error |
+| `GET /stats` | public counters: checks, tokens, labels, swaps built, portfolio checks, Telegram checks, watches |
+| `POST /telegram/webhook` | Telegram updates, needs the webhook secret header |
 | `GET /benchmark` | forward-test summary: cohorts, labelled count, first label date, held-out confusion matrix, false holds, 95% upper bound |
 | `POST /mcp` | MCP, tool `check_token` |
 | `GET /health` | `{"ok":true}` |
@@ -294,8 +321,10 @@ pnpm exec wrangler secret put COINGECKO_API_KEY
 pnpm exec wrangler secret put SOLANA_RPC_URL
 pnpm exec wrangler secret put JUPITER_API_KEY     # optional
 pnpm exec wrangler secret put FEE_WALLET          # wallet that owns an existing wSOL token account for the fee
+pnpm exec wrangler secret put TELEGRAM_BOT_TOKEN   # optional, for the Telegram bot
+pnpm exec wrangler secret put TELEGRAM_WEBHOOK_SECRET
 
-# 4. Deploy the worker (API, MCP and the hourly cron)
+# 4. Deploy the worker (API, MCP and the crons)
 pnpm run deploy
 ```
 

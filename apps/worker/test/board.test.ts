@@ -194,6 +194,8 @@ describe("GET /stats", () => {
       labels: 1,
       swapsBuilt: 1,
       portfolioChecks: 2,
+      telegramChecks: 0,
+      watches: 0,
       asOf: new Date(NOW).toISOString(),
     });
 
