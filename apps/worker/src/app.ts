@@ -2,6 +2,7 @@ import { fetchRoundTrips, fetchSnapshot } from "@checkify/data";
 import { createMcpHandler } from "agents/mcp/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { registerActions } from "./actions.ts";
 import { buildBenchmark } from "./benchmark.ts";
 import { performBoard, performStats } from "./board.ts";
 import { performHistory } from "./history.ts";
@@ -185,6 +186,7 @@ export function createApp(options: AppOptions = {}) {
   });
 
   registerX402(app, { ctxFor, fetch: options.fetch });
+  registerActions(app, { ctxFor, repoFor, now, fetch: options.fetch });
 
   app.all("/mcp", (c) => {
     const handler = createMcpHandler(() => buildMcpServer(ctxFor(c.env), ipOf(c.req.raw)));

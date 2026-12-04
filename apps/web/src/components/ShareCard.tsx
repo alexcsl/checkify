@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { defaultPolicy, safeExitSize, type Verdict } from "@checkify/core";
-import type { CheckResponse } from "../api.ts";
+import { blinkUrl, type CheckResponse } from "../api.ts";
 import { signedPct, usd, verdictLabel } from "../format.ts";
 
 const W = 1200;
@@ -270,6 +270,7 @@ export function ShareCard(input: ShareInput) {
   const { result, requestedSize } = input;
   const symbol = (result.token?.symbol ?? result.mint.slice(0, 6)).replace(/[^A-Za-z0-9_-]/g, "");
   const fileName = `checkify-${symbol || "token"}-${result.asOf.slice(0, 10)}.png`;
+  const blink = blinkUrl(result.mint, requestedSize);
   const intent = `https://x.com/intent/post?text=${encodeURIComponent(shareText(input))}&url=${encodeURIComponent(deepLink(result.mint, requestedSize))}`;
 
   return (
@@ -292,6 +293,12 @@ export function ShareCard(input: ShareInput) {
           <div className="share-actions">
             <a className="primary" href={state.url} download={fileName}>Download image</a>
             <a className="secondary" href={intent} target="_blank" rel="noreferrer">Post on X</a>
+            {blink && (
+              <a className="secondary" href={blink} target="_blank" rel="noreferrer">
+                Open as Blink
+                <span className="sr-only"> (opens dial.to in a new tab)</span>
+              </a>
+            )}
             <button type="button" className="buy-text" onClick={() => setState({ kind: "closed" })}>Close</button>
           </div>
           <p className="share-note">X does not attach images from a link. Download the image, then add it to the post.</p>
