@@ -192,4 +192,11 @@ export interface DataDeps {
 }
 
 export type ScoreFn = (snapshot: MarketSnapshot, sizeUsd: number, policy?: Policy) => CheckResult;
-export type FetchSnapshotFn = (mint: string, sizeUsd: number, deps: DataDeps) => Promise<MarketSnapshot>;
+/** Round trips at 0.5x, 1x and 3x plus the AMM accounts their routes touched (used to tell pools from holders). */
+export interface RoundTripSet {
+  roundTrips: RoundTrip[] | null;
+  ammKeys: string[];
+}
+
+export type FetchRoundTripsFn = (mint: string, sizeUsd: number, deps: DataDeps) => Promise<RoundTripSet>;
+export type FetchSnapshotFn = (mint: string, sizeUsd: number, deps: DataDeps, pre?: { trips?: RoundTripSet }) => Promise<MarketSnapshot>;

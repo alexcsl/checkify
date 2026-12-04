@@ -1,5 +1,5 @@
 import { score } from "@checkify/core";
-import type { CheckResult, DataDeps, FetchSnapshotFn } from "@checkify/core";
+import type { CheckResult, DataDeps, FetchRoundTripsFn, FetchSnapshotFn, MarketSnapshot, RoundTrip, RoundTripSet } from "@checkify/core";
 import type { Env } from "./env.ts";
 import type { CheckSource, Repo } from "./repo.ts";
 
@@ -10,6 +10,8 @@ export const MAX_SIZE_USD = 100_000;
 export const MAX_SAMPLE_TRADES = 300;
 export const CACHE_TTL_MS = 60_000;
 export const RATE_LIMIT_PER_MINUTE = 10;
+export const QUOTE_LIMIT_PER_MINUTE = 30;
+export const MAX_MARKET_CACHE_CHARS = 800_000;
 export const CLIENT_LIMIT_PER_DAY = 100;
 export const GLOBAL_LIMIT_PER_MINUTE = 60;
 export const GLOBAL_LIMIT_PER_DAY = 1500;
@@ -43,6 +45,8 @@ export interface CheckContext {
   env: Pick<Env, "COINGECKO_API_KEY" | "JUPITER_API_KEY" | "SOLANA_RPC_URL">;
   repo: Repo;
   fetchSnapshot: FetchSnapshotFn;
+  /** When set, round trips and size-independent market data are cached per mint so a new size only re-quotes Jupiter. */
+  fetchRoundTrips?: FetchRoundTripsFn;
   now: () => number;
   fetch?: typeof fetch;
 }
@@ -52,6 +56,70 @@ export type CheckOutcome =
   | { status: "not_found" }
   | { status: "rate_limited"; retryAfterSec: number }
   | { status: "error" };
+
+export interface QuoteResponse {
+  mint: string;
+  sizeUsd: number;
+  roundTrips: RoundTrip[] | null;
+  quotedAt: string;
+}
+
+export type QuoteOutcome = { status: "ok"; body: QuoteResponse; cached: boolean } | { status: "rate_limited"; retryAfterSec: number } | { status: "error" };
+
+function dataDeps(ctx: CheckContext): DataDeps {
+  return {
+    cgKey: ctx.env.COINGECKO_API_KEY,
+    jupKey: ctx.env.JUPITER_API_KEY || undefined,
+    rpcUrl: ctx.env.SOLANA_RPC_URL,
+    mode: "live",
+    fetch: ctx.fetch,
+  };
+}
+
+const tripsKey = (mint: string, sizeUsd: number) => `trips:${mint}:${sizeUsd}`;
+const marketKey = (mint: string) => `market:${mint}`;
+
+async function cachedTrips(ctx: CheckContext, fetchTrips: FetchRoundTripsFn, mint: string, sizeUsd: number): Promise<{ trips: RoundTripSet; cached: boolean }> {
+  const nowMs = ctx.now();
+  const hit = await ctx.repo.getCachedResponse(tripsKey(mint, sizeUsd), nowMs);
+  if (hit) return { trips: JSON.parse(hit) as RoundTripSet, cached: true };
+  const trips = await fetchTrips(mint, sizeUsd, dataDeps(ctx));
+  await ctx.repo.putCachedResponse(tripsKey(mint, sizeUsd), JSON.stringify(trips), nowMs + CACHE_TTL_MS);
+  return { trips, cached: false };
+}
+
+/** Round trips only: the receipt, in about half a second. Shares its cache with the full check. */
+export async function performQuote(ctx: CheckContext, mint: string, sizeUsd: number, ip: string): Promise<QuoteOutcome> {
+  if (!ctx.fetchRoundTrips) return { status: "error" };
+  const nowMs = ctx.now();
+  const window = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC);
+  const client = await sha256Hex(rateLimitKey(ip));
+  if ((await ctx.repo.countHit(`${client}:quote`, window)) > QUOTE_LIMIT_PER_MINUTE) {
+    return { status: "rate_limited", retryAfterSec: (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000) };
+  }
+  try {
+    const { trips, cached } = await cachedTrips(ctx, ctx.fetchRoundTrips, mint, sizeUsd);
+    const quotedAt = trips.roundTrips?.find((t) => t.multiplier === 1)?.quotedAt ?? new Date(nowMs).toISOString();
+    return { status: "ok", body: { mint, sizeUsd, roundTrips: trips.roundTrips, quotedAt }, cached };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+async function snapshotFor(ctx: CheckContext, mint: string, sizeUsd: number, useCache: boolean): Promise<MarketSnapshot> {
+  const deps = dataDeps(ctx);
+  if (!useCache || !ctx.fetchRoundTrips) return ctx.fetchSnapshot(mint, sizeUsd, deps);
+  const nowMs = ctx.now();
+  const [{ trips }, market] = await Promise.all([
+    cachedTrips(ctx, ctx.fetchRoundTrips, mint, sizeUsd),
+    ctx.repo.getCachedResponse(marketKey(mint), nowMs),
+  ]);
+  if (market) return { ...(JSON.parse(market) as MarketSnapshot), roundTrips: trips.roundTrips, fetchedAt: new Date(nowMs).toISOString() };
+  const snapshot = await ctx.fetchSnapshot(mint, sizeUsd, deps, { trips });
+  const text = JSON.stringify({ ...snapshot, roundTrips: null });
+  if (snapshot.pools.length && text.length <= MAX_MARKET_CACHE_CHARS) await ctx.repo.putCachedResponse(marketKey(mint), text, nowMs + CACHE_TTL_MS);
+  return snapshot;
+}
 
 export function parseSize(raw: string | null | undefined): number | null {
   if (raw === null || raw === undefined || raw === "") return DEFAULT_SIZE_USD;
@@ -100,16 +168,9 @@ export async function logCheck(
   const { repo } = ctx;
   const nowMs = ctx.now();
   const key = `${mint}:${sizeUsd}`;
-  const deps: DataDeps = {
-    cgKey: ctx.env.COINGECKO_API_KEY,
-    jupKey: ctx.env.JUPITER_API_KEY || undefined,
-    rpcUrl: ctx.env.SOLANA_RPC_URL,
-    mode: "live",
-    fetch: ctx.fetch,
-  };
   let snapshot;
   try {
-    snapshot = await ctx.fetchSnapshot(mint, sizeUsd, deps);
+    snapshot = await snapshotFor(ctx, mint, sizeUsd, useCache);
   } catch {
     return { status: "error" };
   }

@@ -267,6 +267,7 @@ The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/
 | Route | Description |
 |---|---|
 | `GET /check?mint=<mint>&size=<usd>` | full check. `size` defaults to 500, range 10 to 100,000. Errors: 400 invalid mint or size, 404 no pools, 429 rate limited (`retry-after` header), 502 upstream error |
+| `GET /quote?mint=<mint>&size=<usd>` | only the Jupiter round trips at 0.5x, 1x and 3x, in about 2 seconds. A `/check` at the same mint and size within 60 seconds reuses them. 30 per minute per IP |
 | `GET /history?mint=<mint>` | the last 7 days of checks and background exit re-quotes for one token, up to 96 points |
 | `GET /stats` | public counters: checks, tokens, labels, swaps built, portfolio checks, Telegram checks, watches |
 | `POST /telegram/webhook` | Telegram updates, needs the webhook secret header |

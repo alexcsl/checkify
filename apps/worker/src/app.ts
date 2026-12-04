@@ -1,11 +1,11 @@
-import { fetchSnapshot } from "@checkify/data";
+import { fetchRoundTrips, fetchSnapshot } from "@checkify/data";
 import { createMcpHandler } from "agents/mcp/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { buildBenchmark } from "./benchmark.ts";
 import { performBoard, performStats } from "./board.ts";
 import { performHistory } from "./history.ts";
-import { MINT_PATTERN, parseSize, performCheck } from "./check.ts";
+import { MINT_PATTERN, parseSize, performCheck, performQuote } from "./check.ts";
 import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
 import { buildSwap } from "./swap.ts";
@@ -20,6 +20,7 @@ import { registerX402 } from "./x402.ts";
 export interface AppOptions {
   repo?: (env: Env) => Repo;
   fetchSnapshot?: CheckContext["fetchSnapshot"];
+  fetchRoundTrips?: CheckContext["fetchRoundTrips"] | null;
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -32,6 +33,7 @@ export function createApp(options: AppOptions = {}) {
     env,
     repo: repoFor(env),
     fetchSnapshot: options.fetchSnapshot ?? fetchSnapshot,
+    fetchRoundTrips: options.fetchRoundTrips === null ? undefined : (options.fetchRoundTrips ?? (options.fetchSnapshot ? undefined : fetchRoundTrips)),
     fetch: options.fetch,
     now,
   });
@@ -40,6 +42,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use("/health", publicCors);
   app.use("/check", publicCors);
+  app.use("/quote", publicCors);
   app.use("/benchmark", publicCors);
   app.use("/portfolio", publicCors);
   app.use("/board", publicCors);
@@ -62,6 +65,24 @@ export function createApp(options: AppOptions = {}) {
         return c.json(outcome.body);
       case "not_found":
         return c.json({ error: "not_found" }, 404);
+      case "rate_limited":
+        c.header("retry-after", String(outcome.retryAfterSec));
+        return c.json({ error: "rate_limited" }, 429);
+      default:
+        return c.json({ error: "upstream_error" }, 502);
+    }
+  });
+
+  app.get("/quote", async (c) => {
+    const mint = c.req.query("mint") ?? "";
+    if (!MINT_PATTERN.test(mint)) return c.json({ error: "invalid_mint" }, 400);
+    const size = parseSize(c.req.query("size"));
+    if (size === null) return c.json({ error: "invalid_size" }, 400);
+    const outcome = await performQuote(ctxFor(c.env), mint, size, ipOf(c.req.raw));
+    switch (outcome.status) {
+      case "ok":
+        c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
+        return c.json(outcome.body);
       case "rate_limited":
         c.header("retry-after", String(outcome.retryAfterSec));
         return c.json({ error: "rate_limited" }, 429);
