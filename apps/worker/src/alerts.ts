@@ -1,7 +1,7 @@
 import { EXIT_QUOTE_CALLS_WORST, quoteExit } from "@checkify/data";
 import type { ExitQuote } from "@checkify/data";
 import type { Env } from "./env.ts";
-import type { Repo, WatchRow, WatchUpdate } from "./repo.ts";
+import type { ExitQuoteRow, Repo, WatchRow, WatchUpdate } from "./repo.ts";
 import { checkUrl, lossText, sendMessage, tokenLabel, unwatchButton, usd, verdictWord } from "./telegram.ts";
 import type { OutMessage } from "./telegram.ts";
 
@@ -37,6 +37,7 @@ export interface AlertRun {
   alerts: number;
   removed: number;
   subrequests: number;
+  recorded: ExitQuoteRow[];
 }
 
 export function decideAlert(w: WatchRow, q: ExitQuote, nowMs: number): AlertDecision {
@@ -83,7 +84,7 @@ export function formatAlert(w: WatchRow, q: ExitQuote): OutMessage {
 }
 
 export async function runAlerts(ctx: AlertContext): Promise<AlertRun> {
-  const run: AlertRun = { watches: 0, quoted: 0, alerts: 0, removed: 0, subrequests: 0 };
+  const run: AlertRun = { watches: 0, quoted: 0, alerts: 0, removed: 0, subrequests: 0, recorded: [] };
   const token = ctx.env.TELEGRAM_BOT_TOKEN;
   if (!token) return run;
   const upstream = ctx.fetch;
@@ -106,6 +107,9 @@ export async function runAlerts(ctx: AlertContext): Promise<AlertRun> {
       q = await quoteExit(w.mint, w.sizeUsd, { jupKey: ctx.env.JUPITER_API_KEY || undefined, fetch: counting });
       quotes.set(key, q);
       run.quoted++;
+      if (q.status === "ok") {
+        run.recorded.push({ mint: w.mint, sizeUsd: w.sizeUsd, lossPct: q.lossPct, outUsd: q.outUsd, createdAt: q.quotedAt });
+      }
     }
     const nowMs = ctx.now();
     const decision = decideAlert(w, q, nowMs);

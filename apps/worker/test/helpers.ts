@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import type { MarketSnapshot } from "@checkify/core";
 import type { Env } from "../src/env.ts";
 import type {
-  BoardRow, CheckRow, CheckStats, CounterName, LabelRow, LabelledCheck, PendingCheck, PublicStats, Repo, WatchRow,
+  BoardRow, CheckRow, ExitQuoteRow, CheckStats, CounterName, LabelRow, LabelledCheck, PendingCheck, PublicStats, Repo, WatchRow,
 } from "../src/repo.ts";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -22,6 +22,7 @@ export interface MemoryRepo extends Repo {
   hits: Map<string, number>;
   counters: Map<CounterName, number>;
   watches: WatchRow[];
+  exitQuotes: ExitQuoteRow[];
 }
 
 export function memoryRepo(): MemoryRepo {
@@ -31,8 +32,10 @@ export function memoryRepo(): MemoryRepo {
   const hits: MemoryRepo["hits"] = new Map();
   const counters: MemoryRepo["counters"] = new Map();
   const watches: WatchRow[] = [];
+  const exitQuotes: ExitQuoteRow[] = [];
   return {
     watches,
+    exitQuotes,
     checks,
     labels,
     cache,
@@ -119,6 +122,32 @@ export function memoryRepo(): MemoryRepo {
           id: c.id, mint: c.mint, sizeUsd: c.sizeUsd, verdict: c.verdict, confidence: c.confidence, resultJson: c.resultJson,
           symbol: c.symbol ?? null, name: c.name ?? null, rwaAssetType: c.rwaAssetType ?? null, createdAt: c.createdAt,
         }));
+    },
+    async mintHistory(mint, sinceIso, limit) {
+      return checks
+        .filter((c) => c.mint === mint && c.createdAt >= sinceIso)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, limit)
+        .map((c) => ({ sizeUsd: c.sizeUsd, verdict: c.verdict, resultJson: c.resultJson, createdAt: c.createdAt }));
+    },
+    async insertExitQuotes(rows) {
+      exitQuotes.push(...rows.map((r) => ({ ...r })));
+    },
+    async exitQuotesSince(mint, sinceIso, limit) {
+      return exitQuotes
+        .filter((q) => q.mint === mint && q.createdAt >= sinceIso)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, limit)
+        .map((q) => ({ ...q }));
+    },
+    async trackableMints(sinceIso) {
+      const latest = new Map<string, CheckRow & { id: number }>();
+      for (const c of checks) {
+        if (c.source !== "cohort" || c.createdAt < sinceIso) continue;
+        const prev = latest.get(c.mint);
+        if (!prev || c.id > prev.id) latest.set(c.mint, c);
+      }
+      return [...latest.values()].sort((a, b) => a.id - b.id).map((c) => ({ mint: c.mint, sizeUsd: c.sizeUsd }));
     },
     async bumpCounter(name) {
       counters.set(name, (counters.get(name) ?? 0) + 1);

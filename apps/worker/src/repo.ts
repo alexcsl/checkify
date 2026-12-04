@@ -19,6 +19,21 @@ export interface CheckRow {
   rwaAssetType?: string | null;
 }
 
+export interface ExitQuoteRow {
+  mint: string;
+  sizeUsd: number;
+  lossPct: number;
+  outUsd: number;
+  createdAt: string;
+}
+
+export interface HistoryRow {
+  sizeUsd: number;
+  verdict: string;
+  resultJson: string;
+  createdAt: string;
+}
+
 export interface BoardRow {
   id: number;
   mint: string;
@@ -117,6 +132,10 @@ export interface Repo {
   listCohortMintsSince(sinceIso: string): Promise<string[]>;
   checkStats(): Promise<CheckStats>;
   latestCohortChecks(sinceIso: string): Promise<BoardRow[]>;
+  mintHistory(mint: string, sinceIso: string, limit: number): Promise<HistoryRow[]>;
+  insertExitQuotes(rows: ExitQuoteRow[]): Promise<void>;
+  exitQuotesSince(mint: string, sinceIso: string, limit: number): Promise<ExitQuoteRow[]>;
+  trackableMints(sinceIso: string): Promise<{ mint: string; sizeUsd: number }[]>;
   bumpCounter(name: CounterName): Promise<void>;
   publicStats(): Promise<PublicStats>;
   purgeExpired(nowMs: number, windowFloor: number): Promise<void>;
@@ -290,6 +309,38 @@ export function d1Repo(db: D1Database): Repo {
       };
     },
 
+    async mintHistory(mint, sinceIso, limit) {
+      const res = await db
+        .prepare(
+          "SELECT size_usd, verdict, result_json, created_at FROM checks WHERE mint = ? AND created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        )
+        .bind(mint, sinceIso, limit)
+        .all<{ size_usd: number; verdict: string; result_json: string; created_at: string }>();
+      return res.results.map((r) => ({ sizeUsd: r.size_usd, verdict: r.verdict, resultJson: r.result_json, createdAt: r.created_at }));
+    },
+    async insertExitQuotes(rows) {
+      if (rows.length === 0) return;
+      const stmt = db.prepare("INSERT INTO exit_quotes (mint, size_usd, loss_pct, out_usd, created_at) VALUES (?, ?, ?, ?, ?)");
+      await db.batch(rows.map((row) => stmt.bind(row.mint, row.sizeUsd, row.lossPct, row.outUsd, row.createdAt)));
+    },
+    async exitQuotesSince(mint, sinceIso, limit) {
+      const res = await db
+        .prepare(
+          "SELECT mint, size_usd, loss_pct, out_usd, created_at FROM exit_quotes WHERE mint = ? AND created_at >= ? ORDER BY created_at DESC LIMIT ?",
+        )
+        .bind(mint, sinceIso, limit)
+        .all<{ mint: string; size_usd: number; loss_pct: number; out_usd: number; created_at: string }>();
+      return res.results.map((r) => ({ mint: r.mint, sizeUsd: r.size_usd, lossPct: r.loss_pct, outUsd: r.out_usd, createdAt: r.created_at }));
+    },
+    async trackableMints(sinceIso) {
+      const res = await db
+        .prepare(
+          "SELECT mint, size_usd FROM checks WHERE id IN (SELECT MAX(id) FROM checks WHERE source = 'cohort' AND created_at >= ? GROUP BY mint) ORDER BY id",
+        )
+        .bind(sinceIso)
+        .all<{ mint: string; size_usd: number }>();
+      return res.results.map((r) => ({ mint: r.mint, sizeUsd: r.size_usd }));
+    },
     async latestCohortChecks(sinceIso) {
       const res = await db
         .prepare(
@@ -353,6 +404,7 @@ export function d1Repo(db: D1Database): Repo {
       await db.batch([
         db.prepare("DELETE FROM response_cache WHERE expires_at <= ?").bind(nowMs),
         db.prepare("DELETE FROM rate_limits WHERE window < ?").bind(windowFloor),
+        db.prepare("DELETE FROM exit_quotes WHERE created_at < ?").bind(new Date(nowMs - 8 * 86_400_000).toISOString()),
       ]);
     },
 

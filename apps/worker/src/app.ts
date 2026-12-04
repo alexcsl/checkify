@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { buildBenchmark } from "./benchmark.ts";
 import { performBoard, performStats } from "./board.ts";
+import { performHistory } from "./history.ts";
 import { MINT_PATTERN, parseSize, performCheck } from "./check.ts";
 import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
@@ -42,6 +43,7 @@ export function createApp(options: AppOptions = {}) {
   app.use("/benchmark", publicCors);
   app.use("/portfolio", publicCors);
   app.use("/board", publicCors);
+  app.use("/history", publicCors);
   app.use("/stats", publicCors);
   app.use("/swap/build", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], allowHeaders: ["content-type"] }));
 
@@ -119,6 +121,14 @@ export function createApp(options: AppOptions = {}) {
     if (outcome.status === "invalid") return c.json({ error: outcome.error }, 400);
     c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
     c.header("cache-control", "public, max-age=60");
+    return c.json(outcome.body);
+  });
+
+  app.get("/history", async (c) => {
+    const outcome = await performHistory(repoFor(c.env), now(), c.req.query("mint"));
+    if (outcome.status === "invalid") return c.json({ error: outcome.error }, 400);
+    c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
+    c.header("cache-control", "public, max-age=120");
     return c.json(outcome.body);
   });
 
