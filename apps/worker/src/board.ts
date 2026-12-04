@@ -9,10 +9,10 @@ export const BOARD_MAX_LIMIT = 100;
 export const BOARD_CACHE_TTL_MS = 60_000;
 export const STATS_CACHE_TTL_MS = 60_000;
 export const REASON_MAX_CHARS = 140;
-export const BOARD_FILTERS = ["all", "fails", "holds", "caution", "rwa"] as const;
+export const BOARD_FILTERS = ["all", "fails", "holds", "caution", "rwa", "insufficient"] as const;
 export type BoardFilter = (typeof BOARD_FILTERS)[number];
 
-const BOARD_CACHE_KEY = "board:v1";
+const BOARD_CACHE_KEY = "board:v2";
 const STATS_CACHE_KEY = "stats:v1";
 
 export interface BoardItem {
@@ -47,7 +47,7 @@ export interface StatsResponse extends PublicStats {
 }
 
 const worstStatus: Record<Verdict, Status> = { holds: "pass", caution: "caution", fails: "fail", insufficient: "insufficient" };
-const RWA_REASON = /tokenized ([^.]+?)\. Its issuer/;
+const RWA_REASON = /tokenized ([^.]+?)\./;
 
 export function shortReason(text: string, max = REASON_MAX_CHARS): string {
   const first = text.split(/(?<=\.)\s/)[0] ?? text;
@@ -127,7 +127,12 @@ export async function performBoard(
     await repo.putCachedResponse(BOARD_CACHE_KEY, JSON.stringify(snapshot), nowMs + BOARD_CACHE_TTL_MS);
   }
 
+  const isDecidedQuoted = (i: BoardItem) => i.verdict !== "insufficient" && i.exitLossPct !== null;
   const matching = snapshot.items.filter((i) => matchesFilter(i, query.filter));
+  const ordered =
+    query.filter === "all"
+      ? [...matching.filter(isDecidedQuoted), ...matching.filter((i) => !isDecidedQuoted(i))]
+      : matching;
   return {
     status: "ok",
     cached,
@@ -135,9 +140,9 @@ export async function performBoard(
       asOf: snapshot.asOf,
       windowHours: BOARD_WINDOW_HOURS,
       filter: query.filter,
-      total: matching.length,
-      items: matching.slice(0, query.limit),
-      source: "CoinGecko trending and new Solana pools, checked every 30 minutes at $500",
+      total: ordered.length,
+      items: ordered.slice(0, query.limit),
+      source: "CoinGecko trending, megafilter, tokenized stocks and new Solana pools, checked every 30 minutes at $500",
       attribution: ATTRIBUTION,
     },
   };

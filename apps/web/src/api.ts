@@ -193,7 +193,7 @@ export async function getPortfolio(owner: string): Promise<PortfolioResponse> {
   return (await res.json()) as PortfolioResponse;
 }
 
-export type BoardFilter = "all" | "fails" | "holds" | "caution" | "rwa";
+export type BoardFilter = "all" | "fails" | "holds" | "caution" | "rwa" | "insufficient";
 
 export interface BoardItem {
   mint: string;
@@ -219,7 +219,7 @@ export interface BoardResponse {
   items: BoardItem[];
 }
 
-const RWA_REASON = /tokenized ([^.]+?)\. Its issuer/;
+const RWA_REASON = /tokenized ([^.]+?)\./;
 const worstStatus = { holds: "pass", caution: "caution", fails: "fail", insufficient: "insufficient" } as const;
 
 function mockBoardItem(ex: ExampleToken, r: CheckResponse): BoardItem {

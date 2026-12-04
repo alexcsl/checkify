@@ -126,10 +126,13 @@ describe("GET /board", () => {
     expect((await items("?filter=fails")).map((i) => i.mint)).toEqual([mintOf(1)]);
     expect((await items("?filter=holds")).map((i) => i.mint)).toEqual([mintOf(4), mintOf(2)]);
     expect((await items("?filter=caution")).map((i) => i.mint)).toEqual([mintOf(3)]);
+    expect((await items("?filter=insufficient")).map((i) => i.mint)).toEqual([mintOf(5)]);
     const rwa = await items("?filter=rwa");
     expect(rwa.map((i) => [i.mint, i.rwaAssetType])).toEqual([[mintOf(4), "stock"], [mintOf(3), "stock"]]);
+    const all = await items("?limit=5000");
+    expect(all).toHaveLength(5);
+    expect(all[all.length - 1]!.mint).toBe(mintOf(5));
     expect(await items("?filter=all&limit=2")).toHaveLength(2);
-    expect(await items("?limit=5000")).toHaveLength(5);
   });
 
   it("rejects unknown filters and bad limits", async () => {

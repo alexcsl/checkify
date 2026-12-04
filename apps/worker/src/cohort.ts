@@ -15,8 +15,22 @@ export const CHECK_CALLS = 17;
 export const CHECK_CALLS_WORST = 29;
 export const MAX_TOKENS_PER_RUN = 3;
 
-const CG_NET = "https://pro-api.coingecko.com/api/v3/onchain/networks/solana";
+const CG_ONCHAIN = "https://pro-api.coingecko.com/api/v3/onchain";
+const CG_NET = `${CG_ONCHAIN}/networks/solana`;
 const DAY_MS = 86_400_000;
+export const COHORT_SLOT_MS = 30 * 60_000;
+
+export function secondaryFeed(nowMs: number): { url: string; source: string } {
+  const slot = ((Math.floor(nowMs / COHORT_SLOT_MS) % 3) + 3) % 3;
+  if (slot === 0) return { url: `${CG_NET}/new_pools?page=1`, source: "new_pools" };
+  if (slot === 1) {
+    return {
+      url: `${CG_ONCHAIN}/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&reserve_in_usd_min=5000&reserve_in_usd_max=100000&page=1`,
+      source: "megafilter",
+    };
+  }
+  return { url: `${CG_ONCHAIN}/search/pools?query=xStock&network=solana&page=1`, source: "rwa_xstocks" };
+}
 
 export function batchSize(budget = SUBREQUEST_BUDGET): number {
   return Math.max(0, Math.min(MAX_TOKENS_PER_RUN, Math.floor((budget - RUN_OVERHEAD_CALLS) / CHECK_CALLS)));
@@ -66,20 +80,21 @@ export async function runCohort(ctx: CohortContext): Promise<CohortRun> {
   run.subrequests++;
 
   const headers = { "x-cg-pro-api-key": ctx.env.COINGECKO_API_KEY, accept: "application/json" };
-  const list = async (path: string, source: string): Promise<Candidate[]> => {
+  const list = async (url: string, source: string): Promise<Candidate[]> => {
     try {
-      const res = await counting(`${CG_NET}${path}`, { headers });
+      const res = await counting(url, { headers });
       return res.ok ? parseCandidates(await res.json(), source, nowMs) : [];
     } catch {
       return [];
     }
   };
-  const [trending, fresh] = await Promise.all([
-    list("/trending_pools?page=1&duration=24h", "trending_pools"),
-    list("/new_pools?page=1", "new_pools"),
+  const secondary = secondaryFeed(nowMs);
+  const [trending, second] = await Promise.all([
+    list(`${CG_NET}/trending_pools?page=1&duration=24h`, "trending_pools"),
+    list(secondary.url, secondary.source),
   ]);
-  run.candidates = trending.length + fresh.length;
-  const picked = selectCandidates([trending, fresh], taken, size);
+  run.candidates = trending.length + second.length;
+  const picked = selectCandidates([trending, second], taken, size);
   run.picked = picked.length;
 
   for (const c of picked) {

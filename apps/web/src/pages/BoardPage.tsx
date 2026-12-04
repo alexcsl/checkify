@@ -8,6 +8,7 @@ const filters: { id: BoardFilter; label: string }[] = [
   { id: "caution", label: "Caution" },
   { id: "holds", label: "Market holds" },
   { id: "rwa", label: "Tokenized stocks and assets" },
+  { id: "insufficient", label: "Insufficient data" },
 ];
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; board: BoardResponse };
@@ -72,7 +73,8 @@ export function BoardPage() {
       <p className="pf-attribution">
         <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
         <span>
-          Tokens come from CoinGecko trending and new Solana pools, checked every 30 minutes. Exit quotes from Jupiter.
+          Tokens come from CoinGecko trending pools, megafilter, tokenized stocks and new Solana pools, checked every 30
+          minutes. Exit quotes from Jupiter.
         </span>
       </p>
     </section>

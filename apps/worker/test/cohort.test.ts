@@ -3,8 +3,8 @@ import type { MarketSnapshot } from "@checkify/core";
 import { createApp } from "../src/app.ts";
 import { GLOBAL_LIMIT_PER_DAY } from "../src/check.ts";
 import {
-  CHECK_CALLS, CHECK_CALLS_WORST, COHORT_CRON, RUN_OVERHEAD_CALLS, SUBREQUEST_BUDGET, SUBREQUEST_LIMIT,
-  batchSize, runCohort, selectCandidates,
+  CHECK_CALLS, CHECK_CALLS_WORST, COHORT_CRON, COHORT_SLOT_MS, RUN_OVERHEAD_CALLS, SUBREQUEST_BUDGET, SUBREQUEST_LIMIT,
+  batchSize, runCohort, secondaryFeed, selectCandidates,
 } from "../src/cohort.ts";
 import { runScheduled } from "../src/scheduled.ts";
 import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
@@ -106,6 +106,25 @@ describe("runCohort", () => {
     const run = await runCohort(makeCtx(repo, async () => new Response("no", { status: 500 })));
     expect(run).toMatchObject({ candidates: 0, sampled: 0 });
     expect(repo.checks).toHaveLength(0);
+  });
+
+  it("rotates the second feed across new_pools, pools/megafilter, and xStock RWA search", async () => {
+    expect(secondaryFeed(NOW).source).toBe("new_pools");
+    expect(secondaryFeed(NOW + COHORT_SLOT_MS).url).toContain("/onchain/pools/megafilter?");
+    expect(secondaryFeed(NOW + 2 * COHORT_SLOT_MS).url).toContain("/onchain/search/pools?query=xStock&network=solana");
+
+    const seen: string[] = [];
+    const repo = memoryRepo();
+    const ctx = makeCtx(repo, async (input) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      seen.push(url);
+      if (url.includes("/search/pools")) return new Response(JSON.stringify({ data: [pool(mint(8), "NVDAx / USDC", {}, USDC)] }));
+      return new Response(JSON.stringify({ data: [pool(mint(7), "AAA / SOL")] }));
+    });
+    const run = await runCohort({ ...ctx, now: () => NOW + 2 * COHORT_SLOT_MS });
+    expect(seen.some((u) => u.includes("/search/pools?query=xStock"))).toBe(true);
+    expect(run.sampled).toBe(2);
+    expect(repo.checks.map((c) => c.mint).sort()).toEqual([mint(7), mint(8)].sort());
   });
 });
 
