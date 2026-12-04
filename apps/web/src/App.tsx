@@ -108,7 +108,7 @@ export function App() {
       </main>
 
       <footer className="footer">
-        {route !== "benchmark" && <StatsStrip />}
+        {route === "board" && <StatsStrip />}
         <nav className="footer-links" aria-label="More">
           <a href="#/safety">Safety and fees</a>
           <a href="#/how">How it works</a>

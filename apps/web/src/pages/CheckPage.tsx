@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CheckError, checkToken, examples, getBoard, usingMocks, type BoardItem, type CheckResponse } from "../api.ts";
+import { CheckError, checkToken, examples, getBoard, getQuote, isMint, usingMocks, type BoardItem, type CheckResponse, type QuoteResponse } from "../api.ts";
+import { LiveReceipt, pickShowcase } from "../components/LiveReceipt.tsx";
+import { SizeSlider, pickSliderToken } from "../components/SizeSlider.tsx";
+import { StickySummary } from "../components/StickySummary.tsx";
 import { BoardList } from "../components/BoardList.tsx";
 import { ShareCard } from "../components/ShareCard.tsx";
 import { ExitTest } from "../components/ExitTest.tsx";
@@ -23,7 +26,7 @@ function readQuery(): { mint: string; size: number } {
 
 type State =
   | { kind: "idle" }
-  | { kind: "loading" }
+  | { kind: "loading"; mint: string; quote: QuoteResponse | null; startedAt: number }
   | { kind: "error"; message: string }
   | { kind: "done"; result: CheckResponse; requestedSize: number };
 
@@ -32,13 +35,14 @@ export function CheckPage() {
   const [mint, setMint] = useState(initial.mint);
   const [size, setSize] = useState(String(initial.size));
   const [state, setState] = useState<State>({ kind: "idle" });
-  const [recent, setRecent] = useState<BoardItem[]>([]);
+  const [board, setBoard] = useState<BoardItem[]>([]);
+  const recent = board.slice(0, 3);
   const resultRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
 
   useEffect(() => {
     let live = true;
-    getBoard("all", 3).then((b) => live && setRecent(b.items), () => {});
+    getBoard("all", 40).then((b) => live && setBoard(b.items), () => {});
     return () => {
       live = false;
     };
@@ -46,9 +50,12 @@ export function CheckPage() {
 
   async function run(nextMint: string, nextSize: number) {
     const id = ++requestId.current;
-    setState({ kind: "loading" });
+    setState({ kind: "loading", mint: nextMint, quote: null, startedAt: Date.now() });
     window.history.replaceState(null, "", `#/?mint=${encodeURIComponent(nextMint)}&size=${nextSize}`);
     try {
+      const quote = await Promise.race([getQuote(nextMint, nextSize), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+      if (id !== requestId.current) return;
+      if (quote) setState((s) => (s.kind === "loading" ? { ...s, quote } : s));
       const result = await checkToken(nextMint, nextSize);
       if (id !== requestId.current) return;
       setState({ kind: "done", result, requestedSize: nextSize });
@@ -97,6 +104,13 @@ export function CheckPage() {
             name="mint"
             value={mint}
             onChange={(e) => setMint(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData("text").trim();
+              if (!isMint(pasted)) return;
+              e.preventDefault();
+              setMint(pasted);
+              void run(pasted, Number(size) || DEFAULT_SIZE);
+            }}
             placeholder="e.g. JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
             autoComplete="off"
             spellCheck={false}
@@ -150,10 +164,10 @@ export function CheckPage() {
         <li><a href="#/safety">How Checkify stays safe</a></li>
       </ul>
       </div>
-      {state.kind === "idle" && <HeroExample items={recent} />}
+      {state.kind === "idle" && <HeroExample items={board} />}
       </div>
 
-      {state.kind === "idle" && <Differences />}
+      {state.kind === "idle" && <Differences items={board} />}
 
       {recent.length > 0 && state.kind !== "done" && state.kind !== "loading" && (
         <section className="recent" aria-labelledby="recent-title">
@@ -174,18 +188,7 @@ export function CheckPage() {
       )}
 
       <div aria-live="polite">
-        {state.kind === "loading" && (
-          <div className="skeleton-result" aria-busy="true">
-            <p className="status-line">Quoting the round trip and reading pool trades. This takes a few seconds.</p>
-            <div className="skeleton sk-title" />
-            <div className="skeleton sk-line" />
-            <div className="skeleton sk-bar" />
-            <div className="sk-grid">
-              <div className="skeleton sk-card" />
-              <div className="skeleton sk-card" />
-            </div>
-          </div>
-        )}
+        {state.kind === "loading" && <LoadingResult quote={state.quote} />}
         {state.kind === "error" && <p className="error-line" role="alert">{state.message}</p>}
       </div>
 
@@ -211,8 +214,17 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
       : safe.kind === "above"
         ? `over ${usd(safe.usd)}`
         : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
+  const heroRef = useRef<HTMLElement>(null);
   return (
     <>
+      <StickySummary
+        target={heroRef}
+        symbol={result.token ? result.token.symbol.replace(/^\$/, "") : shortAddress(result.mint)}
+        verdict={result.verdict}
+        inUsd={main?.inUsd ?? null}
+        outUsd={main?.outUsd ?? null}
+        safeText={safeText}
+      />
       {usingMocks && requestedSize !== result.sizeUsd && (
         <p className="notice">
           Demo mode shows recorded quotes for {result.sizeUsd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}. Live
@@ -220,7 +232,7 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
         </p>
       )}
 
-      <section className={`verdict result-hero verdict-${result.verdict}`} aria-labelledby="verdict-title">
+      <section ref={heroRef} className={`verdict result-hero verdict-${result.verdict}`} aria-labelledby="verdict-title">
         <div className="verdict-side">
         <div className="verdict-head">
           <p className="token-name">{name}</p>
@@ -288,9 +300,8 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
 }
 
 function HeroExample({ items }: { items: BoardItem[] }) {
-  const quoted = items.filter((i) => i.exitLossPct !== null && i.exitOutUsd !== null);
-  const pick = [...quoted].sort((a, b) => (b.exitLossPct ?? 0) - (a.exitLossPct ?? 0))[0];
-  if (!pick) {
+  const picks = pickShowcase(items);
+  if (!picks.length) {
     return (
       <div className="hero-aside" aria-hidden="true">
         <div className="skeleton receipt-skeleton" />
@@ -299,15 +310,41 @@ function HeroExample({ items }: { items: BoardItem[] }) {
   }
   return (
     <div className="hero-aside">
-      <a className="hero-example" href={`#/?mint=${encodeURIComponent(pick.mint)}&size=${pick.sizeUsd}`}>
-        <ExitReceipt
-          inUsd={pick.sizeUsd}
-          outUsd={pick.exitOutUsd!}
-          verdict={pick.verdict}
-          title={tokenSymbol(pick.symbol, pick.mint)}
-          caption={`Live check, ${timeAgo(pick.checkedAt)}. A price chart would not show this cost.`}
-        />
-      </a>
+      <LiveReceipt items={picks} />
+    </div>
+  );
+}
+
+const STEPS = ["Quoting the buy and the instant sell", "Reading pool trades and holders", "Scoring the market"];
+
+function LoadingResult({ quote }: { quote: QuoteResponse | null }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const ids = [window.setTimeout(() => setStep(1), 900), window.setTimeout(() => setStep(2), 2600)];
+    return () => ids.forEach((i) => window.clearTimeout(i));
+  }, []);
+  const main = quote?.roundTrips?.find((t) => t.multiplier === 1);
+  const current = main ? Math.max(step, 1) : step;
+  return (
+    <div className="loading-result" aria-busy="true">
+      <div className="loading-side">
+        <div className="skeleton sk-title" />
+        <ol className="steps">
+          {STEPS.map((label, i) => (
+            <li key={label} className={i < current ? "is-done" : i === current ? "is-active" : ""}>
+              {label}
+            </li>
+          ))}
+        </ol>
+        <div className="loading-drain" aria-hidden="true" />
+      </div>
+      <div className="result-receipt">
+        {main ? (
+          <ExitReceipt inUsd={main.inUsd} outUsd={main.outUsd} verdict="insufficient" caption="Exit quoted. The verdict follows in a moment." />
+        ) : (
+          <div className="skeleton receipt-skeleton" />
+        )}
+      </div>
     </div>
   );
 }
@@ -319,21 +356,28 @@ const differences: { title: string; body: string; icon: string }[] = [
   { title: "Alerts when it gets worse", body: "Watch a token on Telegram. Get a message when the exit cost rises.", icon: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" },
 ];
 
-function Differences() {
+function Differences({ items }: { items: BoardItem[] }) {
+  const demo = pickSliderToken(items);
   return (
-    <section className="diff" aria-labelledby="diff-title">
-      <h2 id="diff-title" className="diff-title">A chart shows the last price. Checkify shows your exit.</h2>
-      <ul className="diff-grid">
-        {differences.map((d) => (
-          <li key={d.title}>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-              <path d={d.icon} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <h3>{d.title}</h3>
-            <p>{d.body}</p>
-          </li>
-        ))}
-      </ul>
+    <section className={`diff${demo ? "" : " no-demo"}`} aria-labelledby="diff-title">
+      <div className="diff-copy">
+        <span className="stripe-rule" aria-hidden="true" />
+        <h2 id="diff-title" className="diff-title">A chart shows the last price. Checkify shows your exit.</h2>
+        <p className="diff-lede">The same token can be fine at $250 and a trap at $1,500. Drag the size and watch what comes back.</p>
+        <ul className="diff-list">
+          {differences.map((d) => (
+            <li key={d.title}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d={d.icon} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>
+                <strong>{d.title}</strong> {d.body}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {demo && <SizeSlider item={demo} />}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { defaultPolicy, type CheckResult, type Verdict } from "@checkify/core";
+import { defaultPolicy, type CheckResult, type RoundTrip, type Verdict } from "@checkify/core";
 import mockIndex from "./mocks/index.json";
 
 export interface SampleTrade {
@@ -204,6 +204,7 @@ export interface BoardItem {
   sizeUsd: number;
   exitLossPct: number | null;
   exitOutUsd: number | null;
+  curve?: { inUsd: number; lossPct: number }[] | null;
   reason: string | null;
   reasonSignal: string | null;
   checkedAt: string;
@@ -236,6 +237,7 @@ function mockBoardItem(ex: ExampleToken, r: CheckResponse): BoardItem {
     sizeUsd: r.sizeUsd,
     exitLossPct: main?.lossPct ?? null,
     exitOutUsd: main?.outUsd ?? null,
+    curve: r.roundTrips ? [...r.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((t) => ({ inUsd: t.inUsd, lossPct: t.lossPct })) : null,
     reason: top ? (top.reason.split(/(?<=\.)\s/)[0] ?? top.reason) : null,
     reasonSignal: top?.id ?? null,
     checkedAt: r.asOf,
@@ -321,6 +323,26 @@ export async function getHistory(mint: string): Promise<HistoryResponse | null> 
   try {
     const res = await fetch(`${API_URL}/history?mint=${encodeURIComponent(mint)}`, { headers: { accept: "application/json" } });
     return res.ok ? ((await res.json()) as HistoryResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface QuoteResponse {
+  mint: string;
+  sizeUsd: number;
+  roundTrips: RoundTrip[] | null;
+  quotedAt: string;
+}
+
+/** The round trips alone, ready in about a second, so the receipt can show before the full check. Null on any failure. */
+export async function getQuote(mint: string, sizeUsd: number): Promise<QuoteResponse | null> {
+  if (!API_URL || !isMint(mint)) return null;
+  try {
+    const res = await fetch(`${API_URL}/quote?mint=${encodeURIComponent(mint)}&size=${encodeURIComponent(String(sizeUsd))}`, {
+      headers: { accept: "application/json" },
+    });
+    return res.ok ? ((await res.json()) as QuoteResponse) : null;
   } catch {
     return null;
   }
