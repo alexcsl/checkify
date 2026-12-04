@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Mark } from "./components/Mark.tsx";
 import { CheckPage } from "./pages/CheckPage.tsx";
+import { ComparePage } from "./pages/ComparePage.tsx";
 import { BenchmarkPage } from "./pages/BenchmarkPage.tsx";
 import { BoardPage } from "./pages/BoardPage.tsx";
 import { StatsStrip } from "./components/StatsStrip.tsx";
@@ -8,7 +9,7 @@ import { HowPage } from "./pages/HowPage.tsx";
 import { PortfolioPage } from "./pages/PortfolioPage.tsx";
 import { SafetyPage } from "./pages/SafetyPage.tsx";
 
-type Route = "check" | "board" | "portfolio" | "benchmark" | "how" | "safety";
+type Route = "check" | "compare" | "board" | "portfolio" | "benchmark" | "how" | "safety";
 type Theme = "light" | "dark";
 
 function readRoute(): Route {
@@ -18,6 +19,7 @@ function readRoute(): Route {
   if (path === "/safety") return "safety";
   if (path === "/portfolio") return "portfolio";
   if (path === "/board") return "board";
+  if (path === "/compare") return "compare";
   return "check";
 }
 
@@ -31,6 +33,7 @@ function readTheme(): Theme {
 
 const nav: { route: Route; href: string; label: string }[] = [
   { route: "check", href: "#/", label: "Check" },
+  { route: "compare", href: "#/compare", label: "Compare" },
   { route: "board", href: "#/board", label: "Board" },
   { route: "portfolio", href: "#/portfolio", label: "Portfolio" },
   { route: "how", href: "#/how", label: "How it works" },
@@ -60,7 +63,7 @@ export function App() {
   }
 
   useEffect(() => {
-    const titles: Record<Route, string> = { check: "Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify", safety: "Safety and fees - Checkify" };
+    const titles: Record<Route, string> = { check: "Checkify", compare: "Compare - Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify", safety: "Safety and fees - Checkify" };
     document.title = titles[route];
   }, [route]);
 
@@ -96,6 +99,7 @@ export function App() {
 
       <main id="main" tabIndex={-1}>
         {route === "check" && <CheckPage />}
+        {route === "compare" && <ComparePage />}
         {route === "board" && <BoardPage />}
         {route === "portfolio" && <PortfolioPage />}
         {route === "how" && <HowPage />}

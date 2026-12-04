@@ -265,6 +265,10 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
 
       <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} hideHeadline={Boolean(main)} />
 
+      <p className="compare-link">
+        <a href={`#/compare?a=${encodeURIComponent(result.mint)}&size=${result.sizeUsd}`}>Compare this exit with another token</a>
+      </p>
+
       {!usingMocks && <ExitHistory mint={result.mint} sizeUsd={result.sizeUsd} refreshKey={result.asOf} />}
 
       <p className="sample-line">
