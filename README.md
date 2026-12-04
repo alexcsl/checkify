@@ -23,9 +23,9 @@ Checkify answers that for a token mint and a trade size in USD.
    - **Market holds**: every signal passes.
    - **Caution**: at least one signal is borderline or could not be read.
    - **Market fails**: at least one signal fails.
-   - **Insufficient data**: a gating signal (sample, liquidity and age, exit test) has no data, or three or more signals have no data.
+   - **Insufficient data**: a gating signal (sample, liquidity and age, exit test) has no data, or three or more signals have no data, and no measured signal is borderline. A measured Caution, such as a 12% exit loss, is shown as Caution with low confidence even when other data is missing, so a real warning is never hidden behind "Insufficient data".
 
-   Checkify never says "safe" or "scam". Market holds also needs the token and its liquidity to be at least 24 hours old. Tokens under 1 hour old always get Insufficient data.
+   Checkify never says "safe" or "scam". Market holds also needs the token and its liquidity to be at least 24 hours old. Tokens under 1 hour old never get Market holds.
 4. **Confidence.** Low, medium or high, based on sample depth and how many signals were missing. The response includes the trade sample size, a source and endpoint per signal, and a timestamp.
 
 CoinGecko's GT Score is shown as context and is not used to decide.

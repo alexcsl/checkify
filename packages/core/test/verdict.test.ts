@@ -45,6 +45,12 @@ describe("decideVerdict", () => {
     expect(decideVerdict(statuses({ turnover: "insufficient", authorities: "insufficient" }))).toBe("caution");
   });
   it("is caution on any caution", () => expect(decideVerdict(statuses({ pool_divergence: "caution" }))).toBe("caution"));
+  it("shows a measured caution instead of insufficient when data is missing", () => {
+    expect(decideVerdict(statuses({ exit_test: "caution", sample_sufficiency: "insufficient" }))).toBe("caution");
+    expect(
+      decideVerdict(statuses({ holder_concentration: "caution", turnover: "insufficient", authorities: "insufficient", size_uniformity: "insufficient" })),
+    ).toBe("caution");
+  });
 });
 
 describe("decideConfidence", () => {
@@ -56,6 +62,8 @@ describe("decideConfidence", () => {
     expect(decideConfidence("caution", statuses({ turnover: "insufficient" }), deep, defaultPolicy)).toBe("medium"));
   it("is low with 2 insufficient signals", () =>
     expect(decideConfidence("caution", statuses({ turnover: "insufficient", authorities: "insufficient" }), deep, defaultPolicy)).toBe("low"));
+  it("is low when a gating signal is missing behind a caution", () =>
+    expect(decideConfidence("caution", statuses({ exit_test: "caution", sample_sufficiency: "insufficient" }), deep, defaultPolicy)).toBe("low"));
   it("is low when the verdict is insufficient", () =>
     expect(decideConfidence("insufficient", statuses({ exit_test: "insufficient" }), deep, defaultPolicy)).toBe("low"));
 });
