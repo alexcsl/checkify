@@ -54,7 +54,7 @@ function setup(opts: Opts = {}) {
       { ...testEnv, ...env },
     );
   const valid = { mint: BONK, sizeUsd: 500, userPublicKey: TAKER };
-  return { post, valid, jupiterCalls, headers };
+  return { post, valid, jupiterCalls, headers, repo };
 }
 
 describe("POST /swap/build validation", () => {
@@ -88,9 +88,10 @@ describe("POST /swap/build validation", () => {
 
 describe("POST /swap/build", () => {
   it("builds with no fee when FEE_WALLET is unset", async () => {
-    const { post, valid, jupiterCalls } = setup();
+    const { post, valid, jupiterCalls, repo } = setup();
     const res = await post(valid);
     expect(res.status).toBe(200);
+    expect(repo.counters.get("swaps_built")).toBe(1);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     const body = (await res.json()) as { transaction: string; expiresAt: string; quote: Record<string, unknown> };
     const bytes = Uint8Array.from(atob(body.transaction), (c) => c.charCodeAt(0));

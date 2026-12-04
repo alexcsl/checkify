@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getBenchmark, type BenchmarkReport, type ConfusionMatrix } from "../api.ts";
+import { StatsStrip } from "../components/StatsStrip.tsx";
 import { verdictLabel } from "../format.ts";
 
 const rows: (keyof ConfusionMatrix)[] = ["holds", "caution", "fails", "insufficient"];
@@ -31,6 +32,8 @@ export function BenchmarkPage() {
         or if a real round trip lost more than 15%. Thresholds are frozen on a training half before the held-out half is
         scored.
       </p>
+
+      <StatsStrip />
 
       {empty && (
         <p className="empty-state">

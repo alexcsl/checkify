@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=block" rel="stylesheet" />
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+      body {
+        position: relative;
+        box-sizing: border-box;
+        padding: 64px 72px;
+        background: #0b1322;
+        color: #e4eaf3;
+        font-family: Archivo, "Arial Narrow", Arial, sans-serif;
+      }
+      .band { position: absolute; inset: 0 0 auto; height: 14px; display: flex; }
+      .band span { flex: 1; }
+      .brand { display: flex; align-items: center; gap: 16px; }
+      .brand b { font-size: 40px; font-weight: 800; font-stretch: 125%; }
+      h1 {
+        margin: 56px 0 0;
+        font-size: 104px;
+        line-height: 0.98;
+        font-weight: 800;
+        font-stretch: 75%;
+        letter-spacing: -0.01em;
+      }
+      h1 em { font-style: normal; color: #8fa2ff; }
+      p { margin: 28px 0 0; font-size: 32px; color: #98a4b8; max-width: 940px; }
+      .foot {
+        position: absolute; left: 72px; right: 72px; bottom: 48px;
+        display: flex; justify-content: space-between;
+        padding-top: 22px; border-top: 2px solid #24324a;
+        font-size: 26px; color: #98a4b8;
+      }
+      .foot strong { color: #8fa2ff; }
+    </style>
+  </head>
+  <body>
+    <div class="band"><span style="background:#4dc79b"></span><span style="background:#eab54b"></span><span style="background:#ff7a70"></span></div>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="56" height="56" aria-hidden="true">
+        <g transform="rotate(-90 16 16)" fill="none" stroke-width="3.4">
+          <circle cx="16" cy="16" r="10" stroke="#e4eaf3" stroke-dasharray="50.27 12.57" />
+          <circle cx="16" cy="16" r="10" stroke="#8fa2ff" stroke-dasharray="5.65 57.18" stroke-dashoffset="-53.72" />
+        </g>
+      </svg>
+      <b>Checkify</b>
+    </div>
+    <h1>Is this Solana market real,<br /><em>and can you get out?</em></h1>
+    <p>Quotes a buy and an immediate sell at your size, then tests the trades, pools and holders behind the price.</p>
+    <div class="foot"><strong>Put in $500, see what you get back</strong><span>Data: CoinGecko, quotes: Jupiter</span></div>
+  </body>
+</html>

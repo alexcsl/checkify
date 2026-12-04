@@ -3,6 +3,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { buildBenchmark } from "./benchmark.ts";
+import { performBoard, performStats } from "./board.ts";
 import { MINT_PATTERN, parseSize, performCheck } from "./check.ts";
 import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
@@ -11,6 +12,7 @@ import { buildMcpServer } from "./mcp.ts";
 import { performPortfolio } from "./portfolio.ts";
 import { d1Repo } from "./repo.ts";
 import type { Repo } from "./repo.ts";
+import { registerX402 } from "./x402.ts";
 
 export interface AppOptions {
   repo?: (env: Env) => Repo;
@@ -37,6 +39,8 @@ export function createApp(options: AppOptions = {}) {
   app.use("/check", publicCors);
   app.use("/benchmark", publicCors);
   app.use("/portfolio", publicCors);
+  app.use("/board", publicCors);
+  app.use("/stats", publicCors);
   app.use("/swap/build", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], allowHeaders: ["content-type"] }));
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -107,6 +111,23 @@ export function createApp(options: AppOptions = {}) {
     const [rows, stats] = await Promise.all([repo.listFirstLabelPerMint(), repo.checkStats()]);
     return c.json(buildBenchmark(rows, stats, now()));
   });
+
+  app.get("/board", async (c) => {
+    const outcome = await performBoard(repoFor(c.env), now(), c.req.query("filter"), c.req.query("limit"));
+    if (outcome.status === "invalid") return c.json({ error: outcome.error }, 400);
+    c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
+    c.header("cache-control", "public, max-age=60");
+    return c.json(outcome.body);
+  });
+
+  app.get("/stats", async (c) => {
+    const outcome = await performStats(repoFor(c.env), now());
+    c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
+    c.header("cache-control", "public, max-age=60");
+    return c.json(outcome.body);
+  });
+
+  registerX402(app, { ctxFor, fetch: options.fetch });
 
   app.all("/mcp", (c) => {
     const handler = createMcpHandler(() => buildMcpServer(ctxFor(c.env), ipOf(c.req.raw)));

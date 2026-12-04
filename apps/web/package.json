@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -p . --noEmit && vite build",
     "preview": "vite preview",
-    "mocks": "node --experimental-strip-types scripts/mocks.ts"
+    "mocks": "node --experimental-strip-types scripts/mocks.ts",
+    "og": "node --experimental-strip-types scripts/og.ts"
   },
   "dependencies": {
     "@checkify/core": "workspace:*",

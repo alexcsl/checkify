@@ -1,0 +1,8 @@
+ALTER TABLE checks ADD COLUMN symbol TEXT;
+ALTER TABLE checks ADD COLUMN name TEXT;
+ALTER TABLE checks ADD COLUMN rwa_asset_type TEXT;
+
+CREATE TABLE counters (
+  name TEXT PRIMARY KEY,
+  value INTEGER NOT NULL DEFAULT 0
+);

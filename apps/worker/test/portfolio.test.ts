@@ -220,13 +220,15 @@ describe("GET /portfolio", () => {
   });
 
   it("caches per owner for 60 seconds", async () => {
-    const { get, calls, clock } = setup(basic);
+    const { get, calls, clock, repo } = setup(basic);
     expect((await get()).headers.get("x-checkify-cache")).toBe("miss");
     const n = calls.length;
     expect((await get(OWNER, "2.2.2.2")).headers.get("x-checkify-cache")).toBe("hit");
     expect(calls).toHaveLength(n);
+    expect(repo.counters.get("portfolio_checks")).toBe(1);
     clock.now += 61_000;
     expect((await get()).headers.get("x-checkify-cache")).toBe("miss");
+    expect(repo.counters.get("portfolio_checks")).toBe(2);
   });
 
   it("rate limits per client per minute and per day", async () => {

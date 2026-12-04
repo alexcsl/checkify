@@ -200,6 +200,26 @@ claude mcp add --transport http checkify https://checkify.checkify-worker.worker
 
 The tool returns the verdict, confidence, the exit test per multiplier, each signal with status, value, threshold and reason, the sample size, the timestamp, and the CoinGecko attribution. It returns no raw CoinGecko datasets. An agent should treat `fails` and `insufficient` as a reason not to trade.
 
+### Paid checks for agents (x402)
+
+`GET /x402/check?mint=<mint>&size=<usd>` returns the same body as `/check`, but it is paid per call with [x402](https://github.com/coinbase/x402) instead of the free per-IP limits. `/check` and the MCP tool stay free. The global daily CoinGecko cap still applies.
+
+- Price: 0.01 USDC (`amount` `10000`, 6 decimals) on Solana mainnet, scheme `exact`, x402 version 2.
+- Network: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`. Asset: USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`. `payTo`: the `FEE_WALLET` (its USDC token account must exist).
+- Facilitator: [PayAI](https://docs.payai.network) at `https://facilitator.payai.network` by default, override with `X402_FACILITATOR_URL`. The facilitator pays the Solana network fee; `extra.feePayer` in the requirements is read from its `/supported` endpoint.
+
+Flow:
+
+1. Call without payment. The worker answers `402` with the `PaymentRequired` object as JSON and base64 in the `PAYMENT-REQUIRED` header.
+2. The client builds a partially signed USDC `TransferChecked` transaction for one entry of `accepts`, and resends the request with the base64 `PaymentPayload` in `PAYMENT-SIGNATURE` (the v1 name `X-PAYMENT` is also read).
+3. The worker calls the facilitator `/verify`, runs the check, then `/settle`. Only after settlement succeeds does it return `200` with the result and the base64 settlement in `PAYMENT-RESPONSE` and `X-PAYMENT-RESPONSE`. If settlement fails, the answer is `402` with the reason and no result. If the check itself fails (404, 429, 502), nothing is settled.
+
+```bash
+curl -i "https://checkify.checkify-worker.workers.dev/x402/check?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&size=500"
+```
+
+Any x402 v2 client with Solana (SVM) support can pay, such as the client libraries in the coinbase/x402 repository.
+
 ## REST API
 
 | Route | Description |

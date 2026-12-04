@@ -1,4 +1,4 @@
-import type { CheckResult, Verdict } from "@checkify/core";
+import { defaultPolicy, type CheckResult, type Verdict } from "@checkify/core";
 import mockIndex from "./mocks/index.json";
 
 export interface SampleTrade {
@@ -191,6 +191,96 @@ export async function getPortfolio(owner: string): Promise<PortfolioResponse> {
   }
   if (!res.ok) throw new CheckError("server", "Could not load holdings or prices right now. Try again in a minute.");
   return (await res.json()) as PortfolioResponse;
+}
+
+export type BoardFilter = "all" | "fails" | "holds" | "caution" | "rwa";
+
+export interface BoardItem {
+  mint: string;
+  symbol: string | null;
+  name: string | null;
+  verdict: Verdict;
+  confidence: string;
+  sizeUsd: number;
+  exitLossPct: number | null;
+  exitOutUsd: number | null;
+  reason: string | null;
+  reasonSignal: string | null;
+  checkedAt: string;
+  rwaAssetType: string | null;
+}
+
+export interface BoardResponse {
+  asOf: string;
+  windowHours: number;
+  filter: BoardFilter;
+  total: number;
+  items: BoardItem[];
+}
+
+const RWA_REASON = /tokenized ([^.]+?)\. Its issuer/;
+const worstStatus = { holds: "pass", caution: "caution", fails: "fail", insufficient: "insufficient" } as const;
+
+function mockBoardItem(ex: ExampleToken, r: CheckResponse): BoardItem {
+  const top =
+    r.verdict === "holds"
+      ? undefined
+      : r.signals.find((s) => s.status === worstStatus[r.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id));
+  const main = r.roundTrips?.find((t) => t.multiplier === 1);
+  return {
+    mint: ex.mint,
+    symbol: ex.symbol,
+    name: ex.name,
+    verdict: r.verdict,
+    confidence: r.confidence,
+    sizeUsd: r.sizeUsd,
+    exitLossPct: main?.lossPct ?? null,
+    exitOutUsd: main?.outUsd ?? null,
+    reason: top ? (top.reason.split(/(?<=\.)\s/)[0] ?? top.reason) : null,
+    reasonSignal: top?.id ?? null,
+    checkedAt: r.asOf,
+    rwaAssetType: r.signals.find((s) => s.id === "authorities")?.reason.match(RWA_REASON)?.[1] ?? null,
+  };
+}
+
+async function mockBoard(filter: BoardFilter, limit: number): Promise<BoardResponse> {
+  const items = await Promise.all(
+    examples.map(async (ex) => mockBoardItem(ex, await mocks[`./mocks/${ex.mint}.json`]!())),
+  );
+  const matching = items.filter((i) => (filter === "all" ? true : filter === "rwa" ? i.rwaAssetType !== null : i.verdict === filter));
+  return { asOf: new Date().toISOString(), windowHours: 48, filter, total: matching.length, items: matching.slice(0, limit) };
+}
+
+export async function getBoard(filter: BoardFilter = "all", limit = 40): Promise<BoardResponse> {
+  if (!API_URL) return mockBoard(filter, limit);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/board?filter=${filter}&limit=${limit}`, { headers: { accept: "application/json" } });
+  } catch {
+    throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
+  }
+  if (!res.ok) throw new CheckError("server", "Could not load the board right now. Try again in a minute.");
+  return (await res.json()) as BoardResponse;
+}
+
+export interface PublicStats {
+  totalChecks: number;
+  distinctTokens: number;
+  cohortTokens: number;
+  labels: number;
+  swapsBuilt: number;
+  portfolioChecks: number;
+  asOf: string;
+}
+
+export async function getStats(): Promise<PublicStats | null> {
+  if (!API_URL) return null;
+  try {
+    const res = await fetch(`${API_URL}/stats`, { headers: { accept: "application/json" } });
+    return res.ok ? ((await res.json()) as PublicStats) : null;
+  } catch {
+    return null;
+  }
 }
 
 const EMPTY_BENCHMARK: BenchmarkReport = {

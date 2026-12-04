@@ -331,5 +331,6 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
     attribution: PORTFOLIO_ATTRIBUTION,
   };
   await ctx.repo.putCachedResponse(cacheKey, JSON.stringify(body), nowMs + PORTFOLIO_CACHE_TTL_MS);
+  await ctx.repo.bumpCounter("portfolio_checks").catch(() => {});
   return { status: "ok", body, cached: false };
 }

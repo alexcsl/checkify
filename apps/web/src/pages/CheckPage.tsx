@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CheckError, checkToken, examples, usingMocks, type CheckResponse } from "../api.ts";
+import { CheckError, checkToken, examples, getBoard, usingMocks, type BoardItem, type CheckResponse } from "../api.ts";
+import { BoardList } from "../components/BoardList.tsx";
+import { ShareCard } from "../components/ShareCard.tsx";
 import { ExitTest } from "../components/ExitTest.tsx";
 import { InsiderPanel } from "../components/InsiderPanel.tsx";
 import { Signals } from "../components/Signals.tsx";
@@ -28,8 +30,17 @@ export function CheckPage() {
   const [mint, setMint] = useState(initial.mint);
   const [size, setSize] = useState(String(initial.size));
   const [state, setState] = useState<State>({ kind: "idle" });
+  const [recent, setRecent] = useState<BoardItem[]>([]);
   const resultRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
+
+  useEffect(() => {
+    let live = true;
+    getBoard("all", 3).then((b) => live && setRecent(b.items), () => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   async function run(nextMint: string, nextSize: number) {
     const id = ++requestId.current;
@@ -120,6 +131,24 @@ export function CheckPage() {
         </ul>
       </div>
 
+      {recent.length > 0 && state.kind !== "done" && (
+        <section className="recent" aria-labelledby="recent-title">
+          <div className="recent-head">
+            <h2 id="recent-title" className="subsection-title">Checked recently</h2>
+            <a href="#/board">See the board</a>
+          </div>
+          <BoardList
+            items={recent}
+            compact
+            onPick={(item) => {
+              setMint(item.mint);
+              setSize(String(item.sizeUsd));
+              void run(item.mint, item.sizeUsd);
+            }}
+          />
+        </section>
+      )}
+
       <div aria-live="polite">
         {state.kind === "loading" && <p className="status-line">Quoting the round trip and reading pool trades.</p>}
         {state.kind === "error" && <p className="error-line" role="alert">{state.message}</p>}
@@ -171,6 +200,8 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
           </div>
         </dl>
       </section>
+
+      <ShareCard result={result} requestedSize={requestedSize} reason={decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null} />
 
       <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} />
 

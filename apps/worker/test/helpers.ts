@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { MarketSnapshot } from "@checkify/core";
 import type { Env } from "../src/env.ts";
-import type { CheckRow, CheckStats, LabelRow, LabelledCheck, PendingCheck, Repo } from "../src/repo.ts";
+import type {
+  BoardRow, CheckRow, CheckStats, CounterName, LabelRow, LabelledCheck, PendingCheck, PublicStats, Repo,
+} from "../src/repo.ts";
 
 const root = resolve(import.meta.dirname, "../../..");
 export const fixtureDir = join(root, "fixtures");
@@ -18,6 +20,7 @@ export interface MemoryRepo extends Repo {
   labels: LabelRow[];
   cache: Map<string, { body: string; expiresAt: number }>;
   hits: Map<string, number>;
+  counters: Map<CounterName, number>;
 }
 
 export function memoryRepo(): MemoryRepo {
@@ -25,11 +28,13 @@ export function memoryRepo(): MemoryRepo {
   const labels: LabelRow[] = [];
   const cache: MemoryRepo["cache"] = new Map();
   const hits: MemoryRepo["hits"] = new Map();
+  const counters: MemoryRepo["counters"] = new Map();
   return {
     checks,
     labels,
     cache,
     hits,
+    counters,
     async latestVerdicts(mints, sinceIso) {
       const latest = new Map<string, CheckRow & { id: number }>();
       for (const c of checks) {
@@ -96,6 +101,33 @@ export function memoryRepo(): MemoryRepo {
         firstCheckAt: times[0] ?? null,
         lastCheckAt: times[times.length - 1] ?? null,
         visitorChecks: checks.length - cohort.length,
+      };
+    },
+    async latestCohortChecks(sinceIso): Promise<BoardRow[]> {
+      const latest = new Map<string, CheckRow & { id: number }>();
+      for (const c of checks) {
+        if (c.source !== "cohort" || c.createdAt < sinceIso) continue;
+        const prev = latest.get(c.mint);
+        if (!prev || c.id > prev.id) latest.set(c.mint, c);
+      }
+      return [...latest.values()]
+        .sort((a, b) => b.id - a.id)
+        .map((c) => ({
+          id: c.id, mint: c.mint, sizeUsd: c.sizeUsd, verdict: c.verdict, confidence: c.confidence, resultJson: c.resultJson,
+          symbol: c.symbol ?? null, name: c.name ?? null, rwaAssetType: c.rwaAssetType ?? null, createdAt: c.createdAt,
+        }));
+    },
+    async bumpCounter(name) {
+      counters.set(name, (counters.get(name) ?? 0) + 1);
+    },
+    async publicStats(): Promise<PublicStats> {
+      return {
+        totalChecks: checks.length,
+        distinctTokens: new Set(checks.map((c) => c.mint)).size,
+        cohortTokens: new Set(checks.filter((c) => c.source === "cohort").map((c) => c.mint)).size,
+        labels: labels.length,
+        swapsBuilt: counters.get("swaps_built") ?? 0,
+        portfolioChecks: counters.get("portfolio_checks") ?? 0,
       };
     },
     async purgeExpired(nowMs) {

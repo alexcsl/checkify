@@ -44,7 +44,9 @@ export function buildMcpServer(ctx: CheckContext, ip: string): McpServer {
       title: "Check a Solana token",
       description:
         "Scores a Solana token for exit liquidity and wash-trading signals. Returns a verdict (holds, caution, fails, insufficient), " +
-        "confidence, simulated round-trip exit tests, and per-signal reasons. Not financial advice.",
+        "confidence, simulated round-trip exit tests, and per-signal reasons. Not financial advice. " +
+        "Free calls are rate limited per IP. Agents can skip that limit by paying 0.01 USDC on Solana per check via x402 " +
+        "at GET /x402/check?mint=<mint>&size=<usd> on this host (HTTP 402 returns the payment requirements).",
       inputSchema: z.object({
         mint: z.string().regex(MINT_PATTERN).describe("Solana token mint address (base58)"),
         sizeUsd: z.number().min(MIN_SIZE_USD).max(MAX_SIZE_USD).optional()

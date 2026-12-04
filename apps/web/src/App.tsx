@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Mark } from "./components/Mark.tsx";
 import { CheckPage } from "./pages/CheckPage.tsx";
 import { BenchmarkPage } from "./pages/BenchmarkPage.tsx";
+import { BoardPage } from "./pages/BoardPage.tsx";
+import { StatsStrip } from "./components/StatsStrip.tsx";
 import { HowPage } from "./pages/HowPage.tsx";
 import { PortfolioPage } from "./pages/PortfolioPage.tsx";
 
-type Route = "check" | "portfolio" | "benchmark" | "how";
+type Route = "check" | "board" | "portfolio" | "benchmark" | "how";
 type Theme = "light" | "dark";
 
 function readRoute(): Route {
@@ -13,6 +15,7 @@ function readRoute(): Route {
   if (path === "/benchmark") return "benchmark";
   if (path === "/how") return "how";
   if (path === "/portfolio") return "portfolio";
+  if (path === "/board") return "board";
   return "check";
 }
 
@@ -26,6 +29,7 @@ function readTheme(): Theme {
 
 const nav: { route: Route; href: string; label: string }[] = [
   { route: "check", href: "#/", label: "Check" },
+  { route: "board", href: "#/board", label: "Board" },
   { route: "portfolio", href: "#/portfolio", label: "Portfolio" },
   { route: "how", href: "#/how", label: "How it works" },
   { route: "benchmark", href: "#/benchmark", label: "Benchmark" },
@@ -54,7 +58,7 @@ export function App() {
   }
 
   useEffect(() => {
-    const titles: Record<Route, string> = { check: "Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify" };
+    const titles: Record<Route, string> = { check: "Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify" };
     document.title = titles[route];
   }, [route]);
 
@@ -90,12 +94,14 @@ export function App() {
 
       <main id="main" tabIndex={-1}>
         {route === "check" && <CheckPage />}
+        {route === "board" && <BoardPage />}
         {route === "portfolio" && <PortfolioPage />}
         {route === "how" && <HowPage />}
         {route === "benchmark" && <BenchmarkPage />}
       </main>
 
       <footer className="footer">
+        {route !== "benchmark" && <StatsStrip />}
         <p className="attribution">
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
           <span>Data provided by CoinGecko. Exit quotes from Jupiter. Mint data from Solana RPC.</span>

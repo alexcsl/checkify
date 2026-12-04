@@ -14,6 +14,33 @@ export interface CheckRow {
   topPoolReserveUsd: number | null;
   createdAt: string;
   source?: CheckSource;
+  symbol?: string | null;
+  name?: string | null;
+  rwaAssetType?: string | null;
+}
+
+export interface BoardRow {
+  id: number;
+  mint: string;
+  sizeUsd: number;
+  verdict: string;
+  confidence: string;
+  resultJson: string;
+  symbol: string | null;
+  name: string | null;
+  rwaAssetType: string | null;
+  createdAt: string;
+}
+
+export type CounterName = "swaps_built" | "portfolio_checks";
+
+export interface PublicStats {
+  totalChecks: number;
+  distinctTokens: number;
+  cohortTokens: number;
+  labels: number;
+  swapsBuilt: number;
+  portfolioChecks: number;
 }
 
 export interface PendingCheck {
@@ -67,6 +94,9 @@ export interface Repo {
   listFirstLabelPerMint(): Promise<LabelledCheck[]>;
   listCohortMintsSince(sinceIso: string): Promise<string[]>;
   checkStats(): Promise<CheckStats>;
+  latestCohortChecks(sinceIso: string): Promise<BoardRow[]>;
+  bumpCounter(name: CounterName): Promise<void>;
+  publicStats(): Promise<PublicStats>;
   purgeExpired(nowMs: number, windowFloor: number): Promise<void>;
 }
 
@@ -117,12 +147,13 @@ export function d1Repo(db: D1Database): Repo {
       const res = await db
         .prepare(
           "INSERT INTO checks (mint, size_usd, verdict, confidence, engine_version, policy_version, snapshot_hash, " +
-            "result_json, price_usd, top_pool_address, top_pool_reserve_usd, created_at, source) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "result_json, price_usd, top_pool_address, top_pool_reserve_usd, created_at, source, symbol, name, rwa_asset_type) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(
           r.mint, r.sizeUsd, r.verdict, r.confidence, r.engineVersion, r.policyVersion, r.snapshotHash,
           r.resultJson, r.priceUsd, r.topPoolAddress, r.topPoolReserveUsd, r.createdAt, r.source ?? "user",
+          r.symbol ?? null, r.name ?? null, r.rwaAssetType ?? null,
         )
         .run();
       return res.meta.last_row_id;
@@ -199,6 +230,58 @@ export function d1Repo(db: D1Database): Repo {
         firstCheckAt: row?.first ?? null,
         lastCheckAt: row?.last ?? null,
         visitorChecks: row?.visitors ?? 0,
+      };
+    },
+
+    async latestCohortChecks(sinceIso) {
+      const res = await db
+        .prepare(
+          "SELECT id, mint, size_usd, verdict, confidence, result_json, symbol, name, rwa_asset_type, created_at FROM checks " +
+            "WHERE id IN (SELECT MAX(id) FROM checks WHERE source = 'cohort' AND created_at >= ? GROUP BY mint) ORDER BY id DESC",
+        )
+        .bind(sinceIso)
+        .all<{
+          id: number; mint: string; size_usd: number; verdict: string; confidence: string; result_json: string;
+          symbol: string | null; name: string | null; rwa_asset_type: string | null; created_at: string;
+        }>();
+      return res.results.map((r) => ({
+        id: r.id,
+        mint: r.mint,
+        sizeUsd: r.size_usd,
+        verdict: r.verdict,
+        confidence: r.confidence,
+        resultJson: r.result_json,
+        symbol: r.symbol,
+        name: r.name,
+        rwaAssetType: r.rwa_asset_type,
+        createdAt: r.created_at,
+      }));
+    },
+
+    async bumpCounter(name) {
+      await db
+        .prepare("INSERT INTO counters (name, value) VALUES (?, 1) ON CONFLICT (name) DO UPDATE SET value = value + 1")
+        .bind(name)
+        .run();
+    },
+
+    async publicStats() {
+      const row = await db
+        .prepare(
+          "SELECT COUNT(*) AS checks, COUNT(DISTINCT mint) AS tokens, " +
+            "COUNT(DISTINCT CASE WHEN source = 'cohort' THEN mint END) AS cohort, " +
+            "(SELECT COUNT(*) FROM outcome_labels) AS labels, " +
+            "(SELECT value FROM counters WHERE name = 'swaps_built') AS swaps, " +
+            "(SELECT value FROM counters WHERE name = 'portfolio_checks') AS portfolios FROM checks",
+        )
+        .first<{ checks: number; tokens: number; cohort: number; labels: number; swaps: number | null; portfolios: number | null }>();
+      return {
+        totalChecks: row?.checks ?? 0,
+        distinctTokens: row?.tokens ?? 0,
+        cohortTokens: row?.cohort ?? 0,
+        labels: row?.labels ?? 0,
+        swapsBuilt: row?.swaps ?? 0,
+        portfolioChecks: row?.portfolios ?? 0,
       };
     },
 

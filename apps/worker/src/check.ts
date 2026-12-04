@@ -142,6 +142,9 @@ export async function logCheck(
     topPoolReserveUsd: top?.reserveUsd ?? null,
     createdAt: new Date(nowMs).toISOString(),
     source,
+    symbol: snapshot.token?.symbol ?? null,
+    name: snapshot.token?.name ?? null,
+    rwaAssetType: snapshot.token?.rwaAssetType ?? null,
   });
   if (useCache) await repo.putCachedResponse(key, JSON.stringify(body), nowMs + CACHE_TTL_MS);
   return { status: "ok", body, cached: false };

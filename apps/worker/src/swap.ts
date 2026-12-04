@@ -258,6 +258,7 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string): Pr
     const built = await jupiter<BuildResponse>(ctx, "/build", params);
     const transaction = buildTransactionBase64(built, input.user);
     const nowMs = ctx.now();
+    await ctx.repo.bumpCounter("swaps_built").catch(() => {});
     return {
       status: "ok",
       body: {

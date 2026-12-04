@@ -26,6 +26,19 @@ export function utcStamp(iso: string): string {
   return `${date}, ${time} UTC`;
 }
 
+export function timeAgo(iso: string, nowMs = Date.now()): string {
+  const minutes = Math.max(0, Math.round((nowMs - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} days ago`;
+}
+
+export function tokenSymbol(symbol: string | null | undefined, mint: string): string {
+  return symbol ? symbol.replace(/^\$/, "") : shortAddress(mint);
+}
+
 export function duration(minutes: number): string {
   if (minutes < 120) return `${Math.round(minutes)} minutes`;
   return `${(minutes / 60).toFixed(1)} hours`;
