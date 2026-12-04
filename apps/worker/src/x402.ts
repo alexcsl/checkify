@@ -167,17 +167,35 @@ export const PAID_LIMIT_PER_DAY = 1000;
 export const PAID_PAYER_PER_MINUTE = 20;
 export const PAID_PAYER_PER_DAY = 200;
 
+export function signedMessage(base64Tx: string): string | null {
+  let raw: string;
+  try {
+    raw = atob(base64Tx.replace(/\s+/g, ""));
+  } catch {
+    return null;
+  }
+  let count = 0;
+  let shift = 0;
+  let offset = 0;
+  for (;;) {
+    if (offset >= raw.length || offset > 2) return null;
+    const byte = raw.charCodeAt(offset++);
+    count |= (byte & 0x7f) << shift;
+    shift += 7;
+    if ((byte & 0x80) === 0) break;
+  }
+  const start = offset + 64 * count;
+  if (count === 0 || start >= raw.length) return null;
+  return raw.slice(start);
+}
+
 export async function claimPayment(ctx: CheckContext, payment: PaymentPayload): Promise<boolean> {
   const day = Math.floor(ctx.now() / 86_400_000);
   const tx = (payment.payload as { transaction?: unknown } | null)?.transaction;
   if (typeof tx !== "string") return false;
-  let canonical: string;
-  try {
-    canonical = atob(tx.replace(/\s+/g, ""));
-  } catch {
-    return false;
-  }
-  const key = `x402-payment:${await sha256Hex(canonical)}`;
+  const message = signedMessage(tx);
+  if (message === null) return false;
+  const key = `x402-payment:${await sha256Hex(message)}`;
   return (await ctx.repo.countHit(key, (day + 2) * 1440)) === 1;
 }
 

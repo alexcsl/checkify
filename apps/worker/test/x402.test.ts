@@ -59,9 +59,13 @@ function paymentFor(over: Partial<PaymentPayload> = {}): PaymentPayload {
   return {
     x402Version: X402_VERSION,
     accepted: { ...buildRequirements(FEE_WALLET, FEE_PAYER) },
-    payload: { transaction: "AQIDBA==" },
+    payload: { transaction: fakeTx("default") },
     ...over,
   };
+}
+
+function fakeTx(message: string, sigByte = 7): string {
+  return btoa(String.fromCharCode(1) + String.fromCharCode(sigByte).repeat(64) + message);
 }
 
 const decode = (header: string | null) => JSON.parse(atob(header ?? ""));
@@ -207,7 +211,7 @@ describe("GET /x402/check with payment", () => {
   it("accepts the v1 X-PAYMENT header name and skips the per-IP limit", async () => {
     const { get } = setup();
     for (let i = 0; i < 15; i++) {
-      const header = encodeHeader(paymentFor({ payload: { transaction: btoa(`tx-${i}`) } }));
+      const header = encodeHeader(paymentFor({ payload: { transaction: fakeTx(`tx-${i}`) } }));
       const res = await get(`/x402/check?mint=${BONK}&size=${100 + i}`, { "x-payment": header });
       expect(res.status).toBe(200);
     }
@@ -215,7 +219,7 @@ describe("GET /x402/check with payment", () => {
 
   it("rejects a reused payment before calling the facilitator again", async () => {
     const { get, calls, snapshotCalls } = setup();
-    const header = encodeHeader(paymentFor({ payload: { transaction: btoa("same-tx") } }));
+    const header = encodeHeader(paymentFor({ payload: { transaction: fakeTx("same-tx") } }));
     expect((await get(path, { "payment-signature": header })).status).toBe(200);
     const before = calls.length;
     const replay = await get(`/x402/check?mint=${BONK}&size=600`, { "payment-signature": header });
@@ -223,9 +227,12 @@ describe("GET /x402/check with payment", () => {
     expect(((await replay.json()) as PaymentRequired).error).toBe("payment_already_used");
     expect(calls.length).toBe(before);
     expect(snapshotCalls()).toBe(1);
-    const padded = encodeHeader(paymentFor({ payload: { transaction: ` ${btoa("same-tx")}\n`, note: "x" } as PaymentPayload["payload"] }));
+    const padded = encodeHeader(paymentFor({ payload: { transaction: ` ${fakeTx("same-tx")}\n`, note: "x" } as PaymentPayload["payload"] }));
     const replay2 = await get(`/x402/check?mint=${BONK}&size=700`, { "payment-signature": padded });
     expect(((await replay2.json()) as PaymentRequired).error).toBe("payment_already_used");
+    const resigned = encodeHeader(paymentFor({ payload: { transaction: fakeTx("same-tx", 9) } }));
+    const replay3 = await get(`/x402/check?mint=${BONK}&size=800`, { "payment-signature": resigned });
+    expect(((await replay3.json()) as PaymentRequired).error).toBe("payment_already_used");
     expect(snapshotCalls()).toBe(1);
   });
 
@@ -239,10 +246,10 @@ describe("GET /x402/check with payment", () => {
   it("caps paid checks per payer per minute without running the check", async () => {
     const { get, snapshotCalls } = setup();
     for (let i = 0; i < PAID_PAYER_PER_MINUTE; i++) {
-      const res = await get(`/x402/check?mint=${BONK}&size=${100 + i}`, { "payment-signature": encodeHeader(paymentFor({ payload: { transaction: btoa(`p-${i}`) } })) });
+      const res = await get(`/x402/check?mint=${BONK}&size=${100 + i}`, { "payment-signature": encodeHeader(paymentFor({ payload: { transaction: fakeTx(`p-${i}`) } })) });
       expect(res.status).toBe(200);
     }
-    const over = await get(`/x402/check?mint=${BONK}&size=999`, { "payment-signature": encodeHeader(paymentFor({ payload: { transaction: btoa("p-over") } })) });
+    const over = await get(`/x402/check?mint=${BONK}&size=999`, { "payment-signature": encodeHeader(paymentFor({ payload: { transaction: fakeTx("p-over") } })) });
     expect(over.status).toBe(429);
     expect(snapshotCalls()).toBe(PAID_PAYER_PER_MINUTE);
   });
