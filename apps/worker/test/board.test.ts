@@ -98,6 +98,10 @@ describe("GET /board", () => {
       sizeUsd: 500,
       exitLossPct: 22.3,
       exitOutUsd: 388.5,
+      curve: [
+        { inUsd: 500, lossPct: 22.3 },
+        { inUsd: 1500, lossPct: 6.6 },
+      ],
       reason: "A $500 round trip loses 22.3%.",
       reasonSignal: "exit_test",
       checkedAt: new Date(NOW - 2 * HOUR).toISOString(),
