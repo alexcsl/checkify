@@ -2114,3 +2114,116 @@ main {
     transition: none;
   }
 }
+
+/* exit history */
+
+.history {
+  margin: 32px 0;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.history-head .section-title {
+  margin-bottom: 4px;
+}
+
+.history-sub,
+.history-empty {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.history-empty {
+  margin: 0;
+}
+
+.history-skeleton {
+  height: 200px;
+}
+
+.history-plot {
+  position: relative;
+}
+
+.history-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.hz-pass { fill: var(--pass-zone); }
+.hz-caution { fill: var(--caution-zone); }
+.hz-fail { fill: var(--fail-zone); }
+.hz { opacity: 0.55; }
+
+.history-tick line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.history-tick text,
+.history-axis {
+  fill: var(--muted);
+  font-size: 11px;
+  font-family: var(--code);
+}
+
+.history-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.history-dot {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.history-cross {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.history-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.history-tip span {
+  opacity: 0.75;
+  font-size: 0.75rem;
+}
+
+.history-table {
+  margin: 0;
+}
+
+.signal-more > .history-table {
+  width: calc(100% - 32px);
+  margin: 0 16px 16px;
+}
+
+@media (max-width: 560px) {
+  .history {
+    padding: 16px;
+  }
+}

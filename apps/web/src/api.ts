@@ -299,3 +299,29 @@ export async function getBenchmark(): Promise<BenchmarkReport> {
     return EMPTY_BENCHMARK;
   }
 }
+
+export interface HistoryPoint {
+  checkedAt: string;
+  sizeUsd: number;
+  verdict: Verdict | null;
+  source: "check" | "quote";
+  exitLossPct: number | null;
+  exitOutUsd: number | null;
+}
+
+export interface HistoryResponse {
+  mint: string;
+  asOf: string;
+  windowDays: number;
+  points: HistoryPoint[];
+}
+
+export async function getHistory(mint: string): Promise<HistoryResponse | null> {
+  if (!API_URL) return null;
+  try {
+    const res = await fetch(`${API_URL}/history?mint=${encodeURIComponent(mint)}`, { headers: { accept: "application/json" } });
+    return res.ok ? ((await res.json()) as HistoryResponse) : null;
+  } catch {
+    return null;
+  }
+}

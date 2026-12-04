@@ -8,6 +8,7 @@ import { Signals } from "../components/Signals.tsx";
 import { WalletChart } from "../components/WalletChart.tsx";
 import { BuyLink } from "../components/BuyLink.tsx";
 import { ExitReceipt } from "../components/ExitReceipt.tsx";
+import { ExitHistory } from "../components/ExitHistory.tsx";
 import { defaultPolicy, safeExitSize, type Status } from "@checkify/core";
 import { duration, shortAddress, signalLabel, timeAgo, tokenSymbol, usd, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
 
@@ -263,6 +264,8 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
       <ShareCard result={result} requestedSize={requestedSize} reason={decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null} />
 
       <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} hideHeadline={Boolean(main)} />
+
+      {!usingMocks && <ExitHistory mint={result.mint} sizeUsd={result.sizeUsd} refreshKey={result.asOf} />}
 
       <p className="sample-line">
         Sample: {result.sample.trades.toLocaleString("en-US")} trades over {duration(result.sample.spanMinutes)} from{" "}
