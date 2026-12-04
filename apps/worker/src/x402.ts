@@ -163,12 +163,21 @@ export function httpFacilitator(baseUrl: string, fetchFn: typeof fetch = fetch, 
 }
 
 export const PAID_LIMIT_PER_MINUTE = 60;
-export const PAID_LIMIT_PER_DAY = 500;
+export const PAID_LIMIT_PER_DAY = 1000;
 export const PAID_PAYER_PER_MINUTE = 20;
+export const PAID_PAYER_PER_DAY = 200;
 
 export async function claimPayment(ctx: CheckContext, payment: PaymentPayload): Promise<boolean> {
   const day = Math.floor(ctx.now() / 86_400_000);
-  const key = `x402-payment:${await sha256Hex(JSON.stringify(payment.payload))}`;
+  const tx = (payment.payload as { transaction?: unknown } | null)?.transaction;
+  if (typeof tx !== "string") return false;
+  let canonical: string;
+  try {
+    canonical = atob(tx.replace(/\s+/g, ""));
+  } catch {
+    return false;
+  }
+  const key = `x402-payment:${await sha256Hex(canonical)}`;
   return (await ctx.repo.countHit(key, (day + 2) * 1440)) === 1;
 }
 
@@ -177,7 +186,11 @@ export async function paidQuota(ctx: CheckContext, payer: string | undefined): P
   const window = Math.floor(nowMs / 60_000);
   const day = Math.floor(window / 1440);
   const retryAfterSec = (window + 1) * 60 - Math.floor(nowMs / 1000);
-  if (payer && (await ctx.repo.countHit(`x402-payer:${payer}`, window)) > PAID_PAYER_PER_MINUTE) return retryAfterSec;
+  if (!payer) return retryAfterSec;
+  if ((await ctx.repo.countHit(`x402-payer:${payer}`, window)) > PAID_PAYER_PER_MINUTE) return retryAfterSec;
+  if ((await ctx.repo.countHit(`x402-payer-day:${payer}:${day}`, (day + 1) * 1440)) > PAID_PAYER_PER_DAY) {
+    return (day + 1) * 86_400 - Math.floor(nowMs / 1000);
+  }
   if ((await ctx.repo.countHit("x402-global", window)) > PAID_LIMIT_PER_MINUTE) return retryAfterSec;
   if ((await ctx.repo.countHit(`x402-global-day:${day}`, (day + 1) * 1440)) > PAID_LIMIT_PER_DAY) {
     return (day + 1) * 86_400 - Math.floor(nowMs / 1000);
