@@ -38,7 +38,7 @@ Calibration decisions (3 Dec, from 5 recorded tokens and the day-1 spikes):
 - Round-trip wallets is a deciding wash discriminator: only wallets trading a single pool, with at least 4 trades after dropping same-second buy+sell sandwich pairs, and a net position within 20% of gross. Blue chips score 0.4 to 3.9%; fake markets score 100%. Needs 20 trades, otherwise Insufficient. The benchmark decides whether the 10/30% bands hold.
 - Size uniformity needs 50 trades of at least $1.
 - Divergence ignores pump-fun and stonkfun bonding-curve pools (stale after graduation), pools under 1% of total reserves or under $1,000, and pools under 1% of 24h volume.
-- Tokenized assets: when CoinGecko `/rwas/list` lists the token (xStocks and similar), issuer controls (freeze, permanent delegate, pausable, default frozen) give Caution with an explanation instead of Fail. Planned 4 Dec update: also cap `holder_concentration` at Caution for verified RWAs so custodian omnibus vaults do not trigger false Fails (e.g., `BRK.Bx`), and keep the RWA explanation if RPC mint read fails.
+- Tokenized assets: when CoinGecko `/rwas/list` lists the token (xStocks and similar), issuer controls (freeze, permanent delegate, pausable, default frozen) and holder concentration above 80% (custodian omnibus vaults) give Caution with an explanation instead of Fail, and the tokenized-asset context is preserved even if RPC mint read fails.
 - Tokens under 1 hour old get Insufficient data; Market holds still needs 24 hours.
 - A measured Caution beats Insufficient data (4 Dec): the overnight cohort showed new tokens with 7 to 15% exit losses labelled Insufficient data because holder or size data was missing, which hid a real warning. Such results are now Caution with low confidence.
 - Deep markets and round trips (4 Dec): BONK showed Caution because 2 to 3 single-pool wallets produced 11.3% of sampled volume. When sampled pools hold at least $250K and a 3x round trip loses 1% or less, a round-trip share in the caution band (10 to 30%) now passes and the reason says so; above 30% it still fails. Wash trading misleads when it hides thin liquidity, and the exit test shows the liquidity is real. BONK: $801K reserves, 0.3% at 3x.
@@ -234,7 +234,7 @@ Checklist:
 - [x] `.env.example` at root and `apps/worker/.dev.vars.example`, no real keys committed
 - [x] README sections "How Coingecko API is used" and "How Solana is used"
 - [x] Attribution wherever data is shown
-- [ ] P0 live fixes deployed (RPC resilience, RWA scoring and board sampling, board noise filter, labelled benchmark)
+- [x] P0 live fixes coded and tested (RPC resilience, RWA scoring and board sampling, board noise ranking, labelled cohort 1 benchmark, portfolio wallet PnL and sample wallets)
 - [ ] Real mainnet swap tx (30 bps fee) and x402 tx linked in README
 - [ ] Demo video under 3 minutes, viewable by link
 - [x] Live demo URL (`https://usecheckify.vercel.app`)

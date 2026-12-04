@@ -9,6 +9,21 @@ function longDate(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
+function outcomeHeadline(m: ConfusionMatrix | null): string | null {
+  if (!m) return null;
+  const failsTotal = m.fails.good + m.fails.bad;
+  const holdsTotal = m.holds.good + m.holds.bad;
+  const parts: string[] = [];
+  if (failsTotal > 0) {
+    const rate = Math.round((m.fails.bad / failsTotal) * 100);
+    parts.push(`${m.fails.bad} of ${failsTotal} Market fails (${rate}%) turned bad within 24 hours`);
+  }
+  if (holdsTotal > 0) {
+    parts.push(`${m.holds.bad} of ${holdsTotal} Market holds turned bad`);
+  }
+  return parts.length ? `${parts.join(". ")}.` : null;
+}
+
 export function BenchmarkPage() {
   const [report, setReport] = useState<BenchmarkReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -22,6 +37,7 @@ export function BenchmarkPage() {
 
   const empty = report.labelled === 0;
   const m = report.heldOut.confusion;
+  const headline = outcomeHeadline(m);
   const cell = (n: number | undefined) => (n === undefined ? "-" : n.toLocaleString("en-US"));
 
   return (
@@ -35,10 +51,12 @@ export function BenchmarkPage() {
 
       <StatsStrip />
 
-      {empty && (
+      {empty ? (
         <p className="empty-state">
           Forward test running; first labels on {longDate(report.firstLabelsOn)}. The numbers below fill in as labels arrive.
         </p>
+      ) : (
+        headline && <p className="notice">{headline}</p>
       )}
 
       <dl className="bench-stats">

@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-03T05:17:01.503Z",
+  "generatedAt": "2026-12-04T10:01:47.164Z",
   "cohorts": 1,
   "confidence": 0.95,
   "split": "sha256(mint) last hex digit: even is train, odd is held-out",
   "train": {
     "entries": 36,
-    "labelled": 0,
+    "labelled": 26,
     "verdictCounts": {
       "holds": 0,
       "caution": 8,
@@ -25,19 +25,19 @@
         "unknown": 0
       },
       "caution": {
-        "bad": 0,
-        "ok": 0,
+        "bad": 3,
+        "ok": 5,
         "unknown": 0
       },
       "fails": {
-        "bad": 0,
-        "ok": 0,
-        "unknown": 0
+        "bad": 11,
+        "ok": 5,
+        "unknown": 4
       },
       "insufficient": {
         "bad": 0,
-        "ok": 0,
-        "unknown": 0
+        "ok": 2,
+        "unknown": 6
       }
     },
     "holdsKnown": 0,
@@ -47,7 +47,7 @@
   },
   "heldOut": {
     "entries": 44,
-    "labelled": 0,
+    "labelled": 37,
     "verdictCounts": {
       "holds": 0,
       "caution": 16,
@@ -67,19 +67,19 @@
         "unknown": 0
       },
       "caution": {
-        "bad": 0,
-        "ok": 0,
-        "unknown": 0
+        "bad": 3,
+        "ok": 11,
+        "unknown": 2
       },
       "fails": {
-        "bad": 0,
-        "ok": 0,
-        "unknown": 0
+        "bad": 8,
+        "ok": 9,
+        "unknown": 2
       },
       "insufficient": {
-        "bad": 0,
-        "ok": 0,
-        "unknown": 0
+        "bad": 4,
+        "ok": 2,
+        "unknown": 3
       }
     },
     "holdsKnown": 0,

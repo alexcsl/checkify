@@ -71,7 +71,7 @@ Calibration rules built into the engine:
 - Trade-size uniformity needs 50 trades of at least $1.
 - Pool divergence ignores pump-fun and stonkfun bonding-curve pools, pools under 1% of total reserves or under $1,000, and pools under 1% of 24h volume.
 - Volume concentration and launch bundle are context only. Arbitrage and market-making bots produce high top-5 shares on healthy tokens, and launch bundle stays context only until validated by the benchmark.
-- When CoinGecko `/rwas/list` lists a token (tokenized assets such as xStocks), issuer controls (freeze, permanent delegate, pausable, default frozen) give Caution with an explanation instead of Fail.
+- When CoinGecko `/rwas/list` lists a token (tokenized assets such as xStocks), issuer controls (freeze, permanent delegate, pausable, default frozen) and holder concentration above 80% (custodian and issuer omnibus vaults) give Caution with an explanation instead of Fail. If RPC mint authorities cannot be read for a listed RWA, the tokenized-asset context is kept at Caution and the degraded snapshot is not cached.
 
 ## Benchmark
 
@@ -82,7 +82,7 @@ The benchmark is a forward test. It does not backtest.
 - Mints are split into train and held-out by the last hex digit of `sha256(mint)` (even is train, odd is held-out). Thresholds were set on the train half.
 - The report lists the verdict-by-label table, the count of false holds (verdict Market holds, label bad), and a 95% one-sided Clopper-Pearson upper bound on the false-hold rate.
 
-Current state: the first cohort of 80 tokens (36 train, 44 held-out) was scored on 3 Dec 2026. First labels arrive from 4 Dec. No label counts or false-hold rates are published yet, and none are claimed here. Live numbers: https://usecheckify.vercel.app/#/benchmark (data from `GET /benchmark`). The offline report is in `bench/REPORT.md`.
+Current state: the first offline cohort of 80 tokens (36 train, 44 held-out, scored 3 Dec 2026) was labelled on 4 Dec 2026: 63 of 80 have known outcomes (29 bad, 34 ok; 17 unknown). On the held-out split (37 labelled), `fails` had 8 of 17 bad (47.1%), `caution` had 3 of 14 bad (21.4%), and `insufficient` had 4 of 6 bad (66.7%). Cohort 1 had 0 `holds` verdicts (recorded before the 4 Dec deep-market and RWA calibrations); live D1 cohorts now include `holds` tokens and accumulate 24-hour labels hourly. Live numbers: https://usecheckify.vercel.app/#/benchmark (data from `GET /benchmark`). The offline report is in `bench/REPORT.md`.
 
 ## How Coingecko API is used
 
@@ -97,9 +97,10 @@ Onchain endpoints, all under `/onchain/networks/solana`:
 | `/pools/{pool}/trades` (top 3 pools by reserves) | wallet, side, USD size and timestamp per trade: round-trip wallets, size uniformity, volume concentration, launch bundle, sample sufficiency, and the wallet chart in the web app |
 | `/tokens/{mint}/top_traders?traders=50` | fallback for volume concentration when no trade sample exists |
 | `/tokens/{mint}/top_holders?holders=40` | holder concentration, with pool and program-owned accounts excluded |
-| `/trending_pools` and `/new_pools` | 30-minute cohort scanner that feeds the live market board and forward-test benchmark |
+| `/trending_pools`, `/new_pools`, `/onchain/pools/megafilter`, and `/onchain/search/pools` | 30-minute cohort scanner that feeds the live market board and forward-test benchmark (trending pools paired with rotating new pools, high-volume thin-liquidity megafilter pools, and Solana xStock RWAs) |
 | `/tokens/multi/{addresses}` | token symbols and names for the wallet portfolio exit check |
 | `/onchain/simple/networks/solana/token_price/{addresses}` | paper USD valuation for up to 200 holdings in the portfolio exit check, compared against instant Jupiter sell quotes |
+| `/onchain/wallets/{wallet_address}/pnl?networks=solana` | realized and paper unrealized wallet PnL on the Portfolio page, contrasted with live Jupiter exit loss |
 
 Other endpoints:
 
@@ -279,7 +280,7 @@ The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/
 | `GET /check?mint=<mint>&size=<usd>` | full check. `size` defaults to 500, range 10 to 100,000. Errors: 400 invalid mint or size, 404 no pools, 429 rate limited (`retry-after` header), 502 upstream error |
 | `GET /quote?mint=<mint>&size=<usd>` | only the Jupiter round trips at 0.5x, 1x and 3x, in about 2 seconds. A `/check` at the same mint and size within 60 seconds reuses them. 30 per minute per IP, 120 uncached per minute globally |
 | `GET /portfolio?owner=<address>` | read-only Solana wallet check: CoinGecko paper value vs instant Jupiter sell-back return for the top 15 holdings |
-| `GET /board?filter=<all\|fails\|holds\|caution\|rwa>&limit=<n>` | latest verdicts and 0.5x/1x/3x exit curves for tokens sampled in the last 48 hours |
+| `GET /board?filter=<all\|fails\|holds\|caution\|rwa\|insufficient>&limit=<n>` | latest verdicts and 0.5x/1x/3x exit curves for tokens sampled in the last 48 hours (`all` ranks quoted verdicts ahead of unquoted `insufficient` rows) |
 | `GET /history?mint=<mint>` | the last 7 days of checks and background exit re-quotes for one token, up to 96 points |
 | `GET /stats` | public counters: checks, tokens, labels, swaps built, portfolio checks, Telegram checks, watches |
 | `POST /swap/build` | builds an unsigned non-custodial Jupiter Swap v2 transaction (SOL to checked token) with flat 30 bps platform fee |
@@ -389,7 +390,7 @@ pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 
 - A verdict describes the market at the time of the check. It is not a prediction and not financial advice.
 - Exit-test quotes are quotes, not a guarantee. Jupiter re-quotes at swap time and the price may differ.
-- The benchmark is young. The first labels arrive from 4 Dec 2026, so the false-hold bound is wide until more checks are labelled. The 10% and 30% round-trip bands are open until the held-out evaluation reports.
+- The benchmark is young. Cohort 1 (80 tokens, 63 labelled on 4 Dec) had 0 `holds` verdicts because it ran before the 4 Dec deep-market and RWA calibrations, so the false-hold upper bound waits for labelled `holds` checks in the ongoing live D1 cohort. The 10% and 30% round-trip bands stay open until more held-out labels arrive.
 - The label rule (50% drawdown, 15% round-trip loss, 70% liquidity drop) is a choice, and a different rule would change the numbers.
 - Pool trades are capped at 300 per call with no pagination. Busy tokens are judged on the most recent trades only.
 - Holder concentration pool detection is best effort. Raydium-style authority accounts that are not real accounts are not detected.
