@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { cors } from "hono/cors";
-import { GLOBAL_LIMIT_PER_DAY, logCheck, MINT_PATTERN, parseSize } from "./check.ts";
+import { logCheck, MINT_PATTERN, parseSize, sha256Hex } from "./check.ts";
 import type { CheckContext, CheckOutcome, CheckResponse } from "./check.ts";
 import type { Env } from "./env.ts";
 import { USDC_MINT } from "./swap.ts";
@@ -162,14 +162,32 @@ export function httpFacilitator(baseUrl: string, fetchFn: typeof fetch = fetch, 
   };
 }
 
-export async function performPaidCheck(ctx: CheckContext, mint: string, sizeUsd: number): Promise<CheckOutcome> {
+export const PAID_LIMIT_PER_MINUTE = 60;
+export const PAID_LIMIT_PER_DAY = 500;
+export const PAID_PAYER_PER_MINUTE = 20;
+
+export async function claimPayment(ctx: CheckContext, payment: PaymentPayload): Promise<boolean> {
+  const day = Math.floor(ctx.now() / 86_400_000);
+  const key = `x402-payment:${await sha256Hex(JSON.stringify(payment.payload))}`;
+  return (await ctx.repo.countHit(key, (day + 2) * 1440)) === 1;
+}
+
+export async function paidQuota(ctx: CheckContext, payer: string | undefined): Promise<number | null> {
   const nowMs = ctx.now();
-  const cached = await ctx.repo.getCachedResponse(`${mint}:${sizeUsd}`, nowMs);
-  if (cached) return { status: "ok", body: JSON.parse(cached) as CheckResponse, cached: true };
-  const day = Math.floor(nowMs / 86_400_000);
-  if ((await ctx.repo.countHit(`global-day:${day}`, (day + 1) * 1440)) > GLOBAL_LIMIT_PER_DAY) {
-    return { status: "rate_limited", retryAfterSec: (day + 1) * 86_400 - Math.floor(nowMs / 1000) };
+  const window = Math.floor(nowMs / 60_000);
+  const day = Math.floor(window / 1440);
+  const retryAfterSec = (window + 1) * 60 - Math.floor(nowMs / 1000);
+  if (payer && (await ctx.repo.countHit(`x402-payer:${payer}`, window)) > PAID_PAYER_PER_MINUTE) return retryAfterSec;
+  if ((await ctx.repo.countHit("x402-global", window)) > PAID_LIMIT_PER_MINUTE) return retryAfterSec;
+  if ((await ctx.repo.countHit(`x402-global-day:${day}`, (day + 1) * 1440)) > PAID_LIMIT_PER_DAY) {
+    return (day + 1) * 86_400 - Math.floor(nowMs / 1000);
   }
+  return null;
+}
+
+export async function performPaidCheck(ctx: CheckContext, mint: string, sizeUsd: number): Promise<CheckOutcome> {
+  const cached = await ctx.repo.getCachedResponse(`${mint}:${sizeUsd}`, ctx.now());
+  if (cached) return { status: "ok", body: JSON.parse(cached) as CheckResponse, cached: true };
   return logCheck(ctx, mint, sizeUsd, "user", true);
 }
 
@@ -218,6 +236,7 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
     if (!payment) return paymentRequired("invalid_payment_header");
     if (payment.x402Version !== X402_VERSION) return paymentRequired("unsupported_x402_version");
     if (!matchesRequirements(payment.accepted, requirements)) return paymentRequired("payment_requirements_mismatch");
+    if (!(await claimPayment(ctx, payment))) return paymentRequired("payment_already_used");
 
     let verified: VerifyResponse;
     try {
@@ -226,6 +245,11 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
       return c.json({ error: "facilitator_unavailable" }, 502);
     }
     if (!verified.isValid) return paymentRequired(verified.invalidReason ?? "invalid_payment");
+    const limited = await paidQuota(ctx, verified.payer);
+    if (limited !== null) {
+      c.header("retry-after", String(limited));
+      return c.json({ error: "rate_limited" }, 429);
+    }
 
     const outcome = await performPaidCheck(ctx, mint, size);
     if (outcome.status === "not_found") return c.json({ error: "not_found" }, 404);

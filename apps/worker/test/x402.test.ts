@@ -3,7 +3,7 @@ import { createApp } from "../src/app.ts";
 import type { Env } from "../src/env.ts";
 import { USDC_MINT } from "../src/swap.ts";
 import {
-  buildRequirements, decodePaymentHeader, encodeHeader, PRICE_BASE_UNITS, SOLANA_MAINNET, X402_VERSION,
+  buildRequirements, decodePaymentHeader, encodeHeader, PAID_PAYER_PER_MINUTE, PRICE_BASE_UNITS, SOLANA_MAINNET, X402_VERSION,
 } from "../src/x402.ts";
 import type { PaymentPayload, PaymentRequired, SettleResponse, VerifyResponse } from "../src/x402.ts";
 import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
@@ -206,10 +206,33 @@ describe("GET /x402/check with payment", () => {
 
   it("accepts the v1 X-PAYMENT header name and skips the per-IP limit", async () => {
     const { get } = setup();
-    const header = encodeHeader(paymentFor());
     for (let i = 0; i < 15; i++) {
+      const header = encodeHeader(paymentFor({ payload: { transaction: `tx-${i}` } }));
       const res = await get(`/x402/check?mint=${BONK}&size=${100 + i}`, { "x-payment": header });
       expect(res.status).toBe(200);
     }
+  });
+
+  it("rejects a reused payment before calling the facilitator again", async () => {
+    const { get, calls, snapshotCalls } = setup();
+    const header = encodeHeader(paymentFor({ payload: { transaction: "same-tx" } }));
+    expect((await get(path, { "payment-signature": header })).status).toBe(200);
+    const before = calls.length;
+    const replay = await get(`/x402/check?mint=${BONK}&size=600`, { "payment-signature": header });
+    expect(replay.status).toBe(402);
+    expect(((await replay.json()) as PaymentRequired).error).toBe("payment_already_used");
+    expect(calls.length).toBe(before);
+    expect(snapshotCalls()).toBe(1);
+  });
+
+  it("caps paid checks per payer per minute without running the check", async () => {
+    const { get, snapshotCalls } = setup();
+    for (let i = 0; i < PAID_PAYER_PER_MINUTE; i++) {
+      const res = await get(`/x402/check?mint=${BONK}&size=${100 + i}`, { "payment-signature": encodeHeader(paymentFor({ payload: { transaction: `p-${i}` } })) });
+      expect(res.status).toBe(200);
+    }
+    const over = await get(`/x402/check?mint=${BONK}&size=999`, { "payment-signature": encodeHeader(paymentFor({ payload: { transaction: "p-over" } })) });
+    expect(over.status).toBe(429);
+    expect(snapshotCalls()).toBe(PAID_PAYER_PER_MINUTE);
   });
 });
