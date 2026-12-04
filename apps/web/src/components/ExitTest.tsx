@@ -9,7 +9,7 @@ function zone(lossPct: number): "pass" | "caution" | "fail" {
   return "caution";
 }
 
-export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | null; sizeUsd: number }) {
+export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundTrips: RoundTrip[] | null; sizeUsd: number; hideHeadline?: boolean }) {
   const rows = [...(roundTrips ?? [])].sort((a, b) => a.multiplier - b.multiplier);
   const main = rows.find((r) => r.multiplier === 1);
 
@@ -45,11 +45,13 @@ export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | nu
 
   return (
     <section className="exit" aria-labelledby="exit-title">
-      <h2 id="exit-title" className="section-title">Exit test</h2>
-      <p className={`exit-headline zone-${zone(main.lossPct)}`}>
-        Put in <strong>{usd(main.inUsd)}</strong>, get back <strong>{usd(main.outUsd)}</strong> right now{" "}
-        <span className="exit-change">({signedPct(-main.lossPct)})</span>
-      </p>
+      <h2 id="exit-title" className="section-title">Exit cost by trade size</h2>
+      {!hideHeadline && (
+        <p className={`exit-headline zone-${zone(main.lossPct)}`}>
+          Put in <strong>{usd(main.inUsd)}</strong>, get back <strong>{usd(main.outUsd)}</strong> right now{" "}
+          <span className="exit-change">({signedPct(-main.lossPct)})</span>
+        </p>
+      )}
 
       <div className="ruler" role="img" aria-label={`Round-trip loss: ${rows.map((r) => `${r.multiplier}x ${r.lossPct.toFixed(1)}%`).join(", ")}. Pass up to ${band.pass}%, fail above ${band.fail}%.`}>
         <div className="ruler-track">

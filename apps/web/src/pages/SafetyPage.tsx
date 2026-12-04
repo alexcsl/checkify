@@ -6,6 +6,8 @@ const facts: { title: string; body: string }[] = [
   { title: "No custody", body: "Checkify never holds funds or private keys. Every buy is signed in your own wallet." },
   { title: "No token", body: "There is no Checkify token, presale or airdrop. Anyone offering one is not us." },
   { title: "One fee", body: "0.3% on swaps you choose to make through Checkify. Checks, the board and portfolio reads are free." },
+  { title: "Open source", body: "Every rule, threshold and line of code is public on GitHub." },
+  { title: "Public track record", body: "The benchmark page scores past verdicts against what each market did 24 hours later." },
 ];
 
 export function SafetyPage() {
@@ -88,6 +90,13 @@ export function SafetyPage() {
           x402.
         </li>
       </ul>
+
+      <p>
+        Source code:{" "}
+        <a href="https://github.com/alexcsl/checkify" target="_blank" rel="noreferrer">
+          github.com/alexcsl/checkify
+        </a>
+      </p>
 
       <p>
         <a className="secondary" href="#/">Check a token</a>

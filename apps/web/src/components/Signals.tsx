@@ -36,18 +36,33 @@ export function Signals({ signals }: { signals: Signal[] }) {
   const sorted = [...signals].sort((a, b) => signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
   const deciding = sorted.filter((s) => !contextOnly.has(s.id));
   const context = sorted.filter((s) => contextOnly.has(s.id));
+  const flagged = deciding.filter((s) => s.status !== "pass");
+  const passed = deciding.filter((s) => s.status === "pass");
 
   return (
     <section className="signals" aria-labelledby="signals-title">
       <h2 id="signals-title" className="section-title">What decides the verdict</h2>
       <p className="section-note">The verdict is the worst status among these signals. Missing data never produces Market holds.</p>
-      <ul className="signal-list">
-        {deciding.map((s) => <SignalRow key={s.id} s={s} />)}
-      </ul>
+      {flagged.length > 0 && (
+        <ul className="signal-list">
+          {flagged.map((s) => <SignalRow key={s.id} s={s} />)}
+        </ul>
+      )}
+      {passed.length > 0 && (
+        <details className="signal-more" open={flagged.length === 0}>
+          <summary>
+            {passed.length} signal{passed.length === 1 ? "" : "s"} passed
+            <span className="signal-more-names">{passed.map((s) => signalLabel[s.id]).join(", ")}</span>
+          </summary>
+          <ul className="signal-list">
+            {passed.map((s) => <SignalRow key={s.id} s={s} />)}
+          </ul>
+        </details>
+      )}
 
       {context.length > 0 && (
-        <>
-          <h3 className="subsection-title">Context only</h3>
+        <details className="signal-more">
+          <summary>Context only, does not change the verdict</summary>
           <p className="section-note">
             Shown for context. They do not change the verdict: arbitrage and market-making bots trade the same way wash
             traders do, and launch bundle detection is not yet validated by the benchmark.
@@ -55,7 +70,7 @@ export function Signals({ signals }: { signals: Signal[] }) {
           <ul className="signal-list">
             {context.map((s) => <SignalRow key={s.id} s={s} />)}
           </ul>
-        </>
+        </details>
       )}
     </section>
   );

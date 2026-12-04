@@ -109,6 +109,7 @@ export function App() {
           <a href="#/safety">Safety and fees</a>
           <a href="#/how">How it works</a>
           <a href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">Telegram bot</a>
+          <a href="https://github.com/alexcsl/checkify" target="_blank" rel="noreferrer">Source code</a>
         </nav>
         <p className="attribution">
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>

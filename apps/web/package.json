@@ -8,7 +8,8 @@
     "build": "tsc -p . --noEmit && vite build",
     "preview": "vite preview",
     "mocks": "node --experimental-strip-types scripts/mocks.ts",
-    "og": "node --experimental-strip-types scripts/og.ts"
+    "og": "node --experimental-strip-types scripts/og.ts",
+    "deploy:vercel": "node scripts/deploy-vercel.mjs"
   },
   "dependencies": {
     "@checkify/core": "workspace:*",

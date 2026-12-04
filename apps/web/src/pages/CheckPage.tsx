@@ -7,8 +7,9 @@ import { InsiderPanel } from "../components/InsiderPanel.tsx";
 import { Signals } from "../components/Signals.tsx";
 import { WalletChart } from "../components/WalletChart.tsx";
 import { BuyLink } from "../components/BuyLink.tsx";
-import { defaultPolicy, type Status } from "@checkify/core";
-import { duration, shortAddress, signalLabel, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
+import { ExitReceipt } from "../components/ExitReceipt.tsx";
+import { defaultPolicy, safeExitSize, type Status } from "@checkify/core";
+import { duration, shortAddress, signalLabel, timeAgo, tokenSymbol, usd, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
 
 const DEFAULT_SIZE = 500;
 
@@ -77,13 +78,15 @@ export function CheckPage() {
 
   return (
     <>
-      <section className="intro" aria-labelledby="intro-title">
-        <h1 id="intro-title">Is this market real, and what does it cost to get out?</h1>
-        <p>
-          Paste a Solana token mint. Checkify quotes a buy and an immediate sell at your size, then tests the trades, pools
-          and holders behind the price.
-        </p>
-      </section>
+      <div className={`hero${state.kind === "idle" ? "" : " is-compact"}`}>
+      <div className="hero-main">
+      {state.kind === "idle" && (
+        <section className="intro" aria-labelledby="intro-title">
+          <p className="eyebrow">Solana exit check</p>
+          <h1 id="intro-title">See what you get back before you buy.</h1>
+          <p>Paste a token. Checkify quotes a buy and an instant sell at your size and tells you if the market is real.</p>
+        </section>
+      )}
 
       <form className="ticket" onSubmit={onSubmit} aria-label="Check a token">
         <div className="field field-mint">
@@ -145,6 +148,11 @@ export function CheckPage() {
         <li>Never holds your funds</li>
         <li><a href="#/safety">How Checkify stays safe</a></li>
       </ul>
+      </div>
+      {state.kind === "idle" && <HeroExample items={recent} />}
+      </div>
+
+      {state.kind === "idle" && <Differences />}
 
       {recent.length > 0 && state.kind !== "done" && state.kind !== "loading" && (
         <section className="recent" aria-labelledby="recent-title">
@@ -193,6 +201,15 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
   const worst: Record<CheckResponse["verdict"], Status | null> = { holds: null, caution: "caution", fails: "fail", insufficient: "insufficient" };
   const decidedBy = result.signals.filter((s) => s.status === worst[result.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id));
   const name = result.token ? `${result.token.name} (${result.token.symbol.replace(/^\$/, "")})` : shortAddress(result.mint);
+  const main = result.roundTrips?.find((r) => r.multiplier === 1);
+  const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
+  const safeText = !safe
+    ? null
+    : safe.kind === "below"
+      ? `under ${usd(safe.usd)}`
+      : safe.kind === "above"
+        ? `over ${usd(safe.usd)}`
+        : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
   return (
     <>
       {usingMocks && requestedSize !== result.sizeUsd && (
@@ -202,7 +219,8 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
         </p>
       )}
 
-      <section className={`verdict verdict-${result.verdict}`} aria-labelledby="verdict-title">
+      <section className={`verdict result-hero verdict-${result.verdict}`} aria-labelledby="verdict-title">
+        <div className="verdict-side">
         <div className="verdict-head">
           <p className="token-name">{name}</p>
           <h2 id="verdict-title">{verdictLabel[result.verdict]}</h2>
@@ -212,6 +230,15 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
           )}
         </div>
         <dl className="verdict-meta">
+          {safeText && (
+            <div className="meta-strong">
+              <dt>Safe exit size</dt>
+              <dd>
+                {safeText}
+                <span className="meta-hint"> with {safe!.maxLossPct}% or less lost</span>
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Confidence</dt>
             <dd>{result.confidence[0]!.toUpperCase() + result.confidence.slice(1)}</dd>
@@ -225,11 +252,17 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
             <dd className="mono-ish" title={result.mint}>{shortAddress(result.mint)}</dd>
           </div>
         </dl>
+        </div>
+        {main && (
+          <div className="result-receipt">
+            <ExitReceipt inUsd={main.inUsd} outUsd={main.outUsd} verdict={result.verdict} />
+          </div>
+        )}
       </section>
 
       <ShareCard result={result} requestedSize={requestedSize} reason={decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null} />
 
-      <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} />
+      <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} hideHeadline={Boolean(main)} />
 
       <p className="sample-line">
         Sample: {result.sample.trades.toLocaleString("en-US")} trades over {duration(result.sample.spanMinutes)} from{" "}
@@ -244,5 +277,56 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
 
       <BuyLink mint={result.mint} verdict={result.verdict} sizeUsd={requestedSize} />
     </>
+  );
+}
+
+function HeroExample({ items }: { items: BoardItem[] }) {
+  const quoted = items.filter((i) => i.exitLossPct !== null && i.exitOutUsd !== null);
+  const pick = [...quoted].sort((a, b) => (b.exitLossPct ?? 0) - (a.exitLossPct ?? 0))[0];
+  if (!pick) {
+    return (
+      <div className="hero-aside" aria-hidden="true">
+        <div className="skeleton receipt-skeleton" />
+      </div>
+    );
+  }
+  return (
+    <div className="hero-aside">
+      <a className="hero-example" href={`#/?mint=${encodeURIComponent(pick.mint)}&size=${pick.sizeUsd}`}>
+        <ExitReceipt
+          inUsd={pick.sizeUsd}
+          outUsd={pick.exitOutUsd!}
+          verdict={pick.verdict}
+          title={tokenSymbol(pick.symbol, pick.mint)}
+          caption={`Live check, ${timeAgo(pick.checkedAt)}. A price chart would not show this cost.`}
+        />
+      </a>
+    </div>
+  );
+}
+
+const differences: { title: string; body: string; icon: string }[] = [
+  { title: "Exit cost in dollars", body: "A real buy and sell quote at your size, not a liquidity number.", icon: "M4 17l6-6 4 4 6-8M14 7h6v6" },
+  { title: "Safe exit size", body: "The largest trade you can leave with under 5% lost.", icon: "M4 16a8 8 0 0 1 16 0M12 16l4.5-5" },
+  { title: "Fake volume and insiders", body: "Wash trading, holder concentration and pool divergence, with sources.", icon: "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" },
+  { title: "Alerts when it gets worse", body: "Watch a token on Telegram. Get a message when the exit cost rises.", icon: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" },
+];
+
+function Differences() {
+  return (
+    <section className="diff" aria-labelledby="diff-title">
+      <h2 id="diff-title" className="diff-title">A chart shows the last price. Checkify shows your exit.</h2>
+      <ul className="diff-grid">
+        {differences.map((d) => (
+          <li key={d.title}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d={d.icon} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <h3>{d.title}</h3>
+            <p>{d.body}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

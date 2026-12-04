@@ -2,7 +2,7 @@
 
 Checkify tells you what it costs to get out of a Solana token before you buy, and whether its market is real.
 
-Live app: https://checkify-web.checkify-worker.workers.dev
+Live app: https://usecheckify.vercel.app
 API: https://checkify.checkify-worker.workers.dev
 
 Built for the CoinGecko API x Superteam Earn "Long Tail" hackathon. Tracks: Trading, Analytics, AI Agents, Consumer.
@@ -14,6 +14,21 @@ Powered by CoinGecko: https://www.coingecko.com/en/api
 Long-tail Solana tokens often look tradable when they are not. A few wallets wash the volume, liquidity is too thin for the size you want to trade, prices differ across pools, and holders are concentrated. Rug checkers read contract settings. Jupiter shows a one-way price impact. Nobody gives a reproducible, explained answer to "is this market real, and what will it cost me if it is not?".
 
 Checkify answers that for a token mint and a trade size in USD.
+
+## How it differs from a chart site
+
+DexScreener, Birdeye and GeckoTerminal show what the last trades paid. Checkify shows what you would get back if you bought now and tried to leave.
+
+| | Chart sites | Checkify |
+|---|---|---|
+| Main number | Last price, liquidity, 24h volume | Dollars back from a quoted buy and sell at your size |
+| Trade size | Not considered | 0.5x, 1x and 3x your size, plus the largest size that loses 5% or less (safe exit size) |
+| Fake volume | Volume shown as reported | Round-trip wallets, size uniformity, turnover and pool divergence, each with a threshold and a source |
+| Answer | You read the chart | A verdict (holds, caution, fails, insufficient data) with the signals that decided it |
+| Accountability | None | A public benchmark that labels each verdict against what the market did 24h later |
+| After you buy | Price alerts | Telegram alerts when the exit cost of a watched token gets worse |
+| Wallet view | Holdings at last price | What each holding returns if sold now, and which ones you cannot leave |
+| Agents | Price APIs | MCP tool and pay-per-check over x402 |
 
 ## How it works
 
@@ -64,7 +79,7 @@ The benchmark is a forward test. It does not backtest.
 - Mints are split into train and held-out by the last hex digit of `sha256(mint)` (even is train, odd is held-out). Thresholds were set on the train half.
 - The report lists the verdict-by-label table, the count of false holds (verdict Market holds, label bad), and a 95% one-sided Clopper-Pearson upper bound on the false-hold rate.
 
-Current state: the first cohort of 80 tokens (36 train, 44 held-out) was scored on 3 Dec 2026. First labels arrive from 4 Dec. No label counts or false-hold rates are published yet, and none are claimed here. Live numbers: https://checkify-web.checkify-worker.workers.dev/#/benchmark (data from `GET /benchmark`). The offline report is in `bench/REPORT.md`.
+Current state: the first cohort of 80 tokens (36 train, 44 held-out) was scored on 3 Dec 2026. First labels arrive from 4 Dec. No label counts or false-hold rates are published yet, and none are claimed here. Live numbers: https://usecheckify.vercel.app/#/benchmark (data from `GET /benchmark`). The offline report is in `bench/REPORT.md`.
 
 ## How Coingecko API is used
 
@@ -332,6 +347,11 @@ Web app. Set `VITE_API_URL` in `apps/web/.env.production` to your worker URL, th
 
 ```bash
 pnpm --filter @checkify/web build
+
+# Vercel (production at https://usecheckify.vercel.app)
+VERCEL_TOKEN=... pnpm --filter @checkify/web deploy:vercel
+
+# or Cloudflare static assets
 cd apps/worker
 pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 ```
@@ -340,7 +360,7 @@ pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 
 - Checks are free.
 - Swaps made through Checkify carry a flat 30 bps platform fee. The fee is the same for every verdict, so it does not give Checkify a reason to bias a verdict toward "holds".
-- No resale of raw data, and no paid score API.
+- Agents can pay 0.01 USDC per check over x402 instead of using the free per-IP limits. This sells Checkify's own analysis and quotes; raw CoinGecko data is never resold.
 - Non-custodial. The user signs in their own wallet.
 
 ## Limits and known gaps

@@ -106,7 +106,7 @@ describe("formatAlert", () => {
     expect(m.text).toContain("Now: put in $500, get back $455 (-9.0%) (7.0 points worse).");
     expect(m.text).toContain("Before: -2.0% exit loss.");
     expect(m.buttons).toEqual([[
-      { text: "Re-check", url: `https://checkify-web.checkify-worker.workers.dev/#/?mint=${mintN(1)}&size=500` },
+      { text: "Re-check", url: `https://usecheckify.vercel.app/#/?mint=${mintN(1)}&size=500` },
       { text: "Unwatch", callback_data: `u:${mintN(1)}` },
     ]]);
     expect(formatAlert(watch(), { status: "no_route" }).text).toContain("Jupiter finds no route to sell $500");

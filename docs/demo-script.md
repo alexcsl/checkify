@@ -2,7 +2,7 @@
 
 Target length 2:40. Hard limit 3:00. Record at 1080p, one screen, browser at 125% zoom so the exit-test numbers read on a phone.
 
-Live app: https://checkify-web.checkify-worker.workers.dev
+Live app: https://usecheckify.vercel.app
 API: https://checkify.checkify-worker.workers.dev
 
 ## Before recording

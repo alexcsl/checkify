@@ -2,13 +2,13 @@
 
 ## Main post (under 280 characters)
 
-Checkify tells you what it costs to get out of a Solana token before you buy, and whether its market is real. Paste a mint, see a buy then sell-back loss in dollars, plus the signals behind the verdict. Built on @coingecko_api for @superteam Long Tail. https://checkify-web.checkify-worker.workers.dev
+Checkify tells you what it costs to get out of a Solana token before you buy, and whether its market is real. Paste a mint, see a buy then sell-back loss in dollars, plus the signals behind the verdict. Built on @coingecko_api for @superteam Long Tail. https://usecheckify.vercel.app
 
 Attach: the demo video, or a screenshot of the exit-test ruler on a failing token.
 
 ## Thread
 
-1/ Long-tail Solana tokens often look tradable when they are not. A few wallets wash the volume, liquidity is thin, and holders are concentrated. Checkify gives one answer: what a buy followed by a sell costs at your size. https://checkify-web.checkify-worker.workers.dev
+1/ Long-tail Solana tokens often look tradable when they are not. A few wallets wash the volume, liquidity is thin, and holders are concentrated. Checkify gives one answer: what a buy followed by a sell costs at your size. https://usecheckify.vercel.app
 
 2/ The exit test asks Jupiter for a buy quote, then a sell-back quote, at 0.5x, 1x and 3x your size. "$500 in, $412 back" is easier to act on than a score. Quotes are timestamped and are not a guarantee.
 
