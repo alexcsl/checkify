@@ -67,7 +67,7 @@ export function ComparePage() {
     const nameB = tokenSymbol(sides[1].result.token?.symbol, sides[1].result.mint);
     const diff = tripA.outUsd - tripB.outUsd;
     summary =
-      Math.abs(diff) < 0.01 * tripA.inUsd
+      Math.abs(diff) < 0.001 * tripA.inUsd
         ? `${nameA} and ${nameB} cost about the same to exit at ${usd(tripA.inUsd)}.`
         : `${diff > 0 ? nameA : nameB} gives back ${usd(Math.abs(diff))} more on a ${usd(tripA.inUsd)} round trip.`;
   }

@@ -64,7 +64,7 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
               className={`ruler-pin pin-${String(r.multiplier).replace(".", "")}`}
               style={{ left: at(r.lossPct) }}
             >
-              {labels.has(r.multiplier) && <span className="pin-label">{labels.get(r.multiplier)}</span>}
+              {labels.has(r.multiplier) && <span className={`pin-label${r.lossPct / scaleMax < 0.15 ? " pin-label-start" : r.lossPct / scaleMax > 0.85 ? " pin-label-end" : ""}`}>{labels.get(r.multiplier)}</span>}
             </span>
           ))}
         </div>

@@ -587,6 +587,17 @@ main {
   white-space: nowrap;
 }
 
+.pin-label-start {
+  left: 0;
+  transform: none;
+}
+
+.pin-label-end {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .pin-1 .pin-label {
   font-size: 0.875rem;
   font-weight: 800;
