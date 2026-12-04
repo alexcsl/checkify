@@ -6,7 +6,7 @@ Sources: Long Tail Superteam Earn track pages (4 Dec), CoinGecko MCP Hackathon 2
 
 **Primary track: Consumer Apps** ("Long Tail: Consumer Apps with Coingecko Data").
 
-The Superteam Earn Consumer Apps brief explicitly calls for practical everyday apps (wallet companions, browser extensions, Telegram bots, Blinks) that hide heavy data work behind jargon-free answers, and names "pre-swap token check" as its first example. Checkify already delivers every piece of that brief: a plain-dollar exit receipt, a Chrome extension on pump.fun and DexScreener, a Telegram bot with watch alerts, a read-only wallet exit companion, and a one-click non-custodial swap.
+The Superteam Earn Consumer Apps brief explicitly calls for practical everyday apps (wallet companions, browser extensions, Telegram bots, Blinks) that hide heavy data work behind jargon-free answers, and names "pre-swap token check" as its first example. Checkify already delivers every piece of that brief: a plain-dollar exit receipt, a Chrome extension on pump.fun and DexScreener, a Telegram bot with watch alerts, a wallet exit companion that can sell a holding to USDC, a Solana Blink, and a one-click non-custodial swap.
 
 **Secondary track: Trading & Financial Markets** only if Superteam Earn permits submitting one project to multiple tracks. Do not pitch AI Agents or Analytics as primary tracks; both require dedicated autonomous agents or finished research studies to beat specialist entries.
 
@@ -19,11 +19,11 @@ The Superteam Earn Consumer Apps brief explicitly calls for practical everyday a
 
 ## Already shipped (as of 4 Dec 2026)
 
-1. Core 11-signal scoring engine (`packages/core`), 336+ fixture and adversarial tests, and Jupiter 0.5x/1x/3x exit test with safe exit size.
+1. Core 11-signal scoring engine (`packages/core`), 364 fixture and adversarial tests, and Jupiter 0.5x/1x/3x exit test with safe exit size.
 2. Live web app on Vercel (`https://usecheckify.vercel.app`) with animated hero exit receipt, interactive trade-size slider, quote-first loading (`/quote`), sticky summary, compare page, exit cost history chart, X share card, and wallet swap via Jupiter Swap v2 with 30 bps fee.
 3. Insider panel (`developer_holding_percentage`, holder distribution, launchpad graduation, honeypot flag, GT Score breakdown, launch bundle).
 4. Portfolio exit check (`/portfolio`): connect a wallet or paste an address to see paper value vs instant Jupiter sell-back return.
-5. Live market board (`/board`) sampled every 30 minutes from CoinGecko trending and new pools, with filter chips including Tokenized stocks and assets.
+5. Live market board (`/board`) sampled every 30 minutes from CoinGecko trending pools plus a rotating feed of new pools, `pools/megafilter` and xStock pool search, with filter chips including Tokenized stocks and assets.
 6. Chrome extension v0.4.1 (`apps/extension`): prefetches `$500` check on pump.fun and DexScreener Solana pages, shows verdict on the button, opens on-page exit panel.
 7. Telegram bot (`@Checkify_SOL_Bot`): `/check`, `/watch`, `/unwatch`, `/list`, and 15-minute exit-cost alert cron.
 8. MCP endpoint (`POST /mcp`, tool `check_token`) and paid x402 endpoint (`GET /x402/check`, 0.01 USDC on Solana mainnet via PayAI).
@@ -41,9 +41,9 @@ The Superteam Earn Consumer Apps brief explicitly calls for practical everyday a
 
 ### P1: High-leverage winning upgrades (5 Dec to 11 Dec)
 
-6. **[Partial 4 Dec] Portfolio upgrades (`apps/worker/src/portfolio.ts`, `apps/web/src/pages/PortfolioPage.tsx`, `apps/worker/src/swap.ts`):** Done: one-click sample wallet buttons ("Active trader", "xStock holder") and CoinGecko `/onchain/wallets/{address}/pnl?networks=solana` integration showing realized + paper unrealized PnL vs after-exit unrealized PnL. Remaining: add `Token -> USDC` exit sell swaps on flagged rows in `swap.ts`.
+6. **[Done 4 Dec] Portfolio upgrades (`apps/worker/src/portfolio.ts`, `apps/web/src/pages/PortfolioPage.tsx`, `apps/worker/src/swap.ts`):** Done: one-click sample wallet buttons ("Active trader", "xStock holder") and CoinGecko `/onchain/wallets/{address}/pnl?networks=solana` integration showing realized + paper unrealized PnL vs after-exit unrealized PnL. Also done: `Token -> USDC` exit sells (`POST /swap/build` with `side: "sell"`, fee in USDC) from a Sell to USDC button on quoted rows when the connected wallet is the checked wallet. Only the main associated token account balance (`sellRaw`) is sold in one transaction.
 7. **[Done 4 Dec] CoinGecko `pools/megafilter` trap feed (`apps/worker/src/cohort.ts`):** Rotated `/onchain/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&reserve_in_usd_min=5000&reserve_in_usd_max=100000` into the 30-minute cohort scanner.
-8. **[Open] Consumer Apps clincher:** Ship a Solana Blink / Action endpoint (`GET/POST /actions/check` + `actions.json`) for shareable exit receipts on X, and publish a zipped `apps/extension` artifact on GitHub Releases for 10-second judge installs.
+8. **[Done 4 Dec, needs deploy] Consumer Apps clincher:** Solana Action endpoints `GET/POST /actions/check` and `GET /actions.json` (buys only on `holds` and `caution`, POST re-gates on a recent verdict), an Open as Blink link on the share card via dial.to, and `.github/workflows/extension-release.yml`, which zips `apps/extension` to GitHub Releases on tag `extension-v<version>`. Remaining: deploy, push tag `extension-v0.4.1`, and optionally register the Action with Dialect so X unfurls it.
 
 ### P2: Traction, video, and submission (daily through 15 Dec)
 

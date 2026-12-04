@@ -56,15 +56,15 @@ Every result shows "Powered by CoinGecko" with a link to https://www.coingecko.c
 Shipped and live:
 1. `packages/core`: deterministic 11-signal scoring, safe exit size, Insider panel parsing, fixture and adversarial tests.
 2. `packages/data`: CoinGecko onchain + `/rwas/list`, Jupiter round-trip quotes, Solana RPC clients, fixture record and replay.
-3. `apps/worker`: Hono API (`/check`, `/quote`, `/portfolio`, `/board`, `/history`, `/stats`, `/swap/build`, `/x402/check`, `/benchmark`, `/telegram/webhook`, `/mcp`, `/health`), D1 log, 3 crons (hourly labelling, 30-min cohort, 15-min watch alerts and exit tracking).
-4. `apps/web` (Vercel at `https://usecheckify.vercel.app`): Check page with animated hero receipt and trade-size slider, Compare, Live Board, Portfolio exit check, Benchmark, How it works, Safety and fees, X share card, non-custodial Jupiter buy.
-5. `apps/extension` (v0.4.1): Chrome extension for pump.fun and DexScreener Solana pages with delayed prefetch and on-page exit panel.
+3. `apps/worker`: Hono API (`/check`, `/quote`, `/portfolio`, `/board`, `/history`, `/stats`, `/swap/build` (buy and Token -> USDC sell), `/actions/check` + `/actions.json` (Blink), `/x402/check`, `/benchmark`, `/telegram/webhook`, `/mcp`, `/health`), D1 log, 3 crons (hourly labelling, 30-min cohort, 15-min watch alerts and exit tracking).
+4. `apps/web` (Vercel at `https://usecheckify.vercel.app`): Check page with animated hero receipt and trade-size slider, Compare, Live Board, Portfolio exit check, Benchmark, How it works, Safety and fees, X share card with Open as Blink link, non-custodial Jupiter buy, and Sell to USDC on portfolio rows when the connected wallet is the checked wallet.
+5. `apps/extension` (v0.4.1): Chrome extension for pump.fun and DexScreener Solana pages with delayed prefetch and on-page exit panel. `.github/workflows/extension-release.yml` publishes a zip to GitHub Releases on tag `extension-v<version>`.
 6. Telegram bot (`@Checkify_SOL_Bot`): `/check`, `/watch`, `/unwatch`, `/list`, exit-cost deterioration alerts.
 7. MCP (`check_token`) and x402 (`0.01 USDC` on Solana mainnet via PayAI).
 
 Remaining work before 15 Dec (see `docs/winning-plan.md` for full detail):
-1. P0 fixes: Solana RPC retry/fallback and cache guard, RWA holder-concentration rule and RWA board sampling, de-noising unquoted `insufficient` rows on the board, running benchmark labels and adding a headline outcome summary, real mainnet swap and x402 tx proofs.
-2. P1 upgrades: Portfolio sample wallet buttons, CoinGecko `wallets/{address}/pnl` integration (if Analyst plan returns data), `Token -> USDC` exit sell swaps, `pools/megafilter` trap scanning, Solana Blink / Action or packaged extension release.
+1. Code for P0 and P1 is done (RPC retry/fallback and cache guard, RWA rules and board sampling, board ranking, benchmark labels, wallet PnL, megafilter, Token -> USDC sells, Blink, extension release workflow). Left: deploy, set a keyed RPC secret, push tag `extension-v0.4.1`, and record one real mainnet swap tx and one x402 tx on Solscan.
+2. Watch live `/benchmark` fill with D1 labels after the 24-hour windows pass.
 3. P2 launch: daily X traction posts, real trader usage on counters, fresh-clone README verification, <3 min demo video, Superteam Earn submission.
 
 Business: flat 30 bps platform fee on swaps through Checkify, the same for every verdict. Checks are free. Paid agent checks cost 0.01 USDC over x402. Non-custodial. North-star: weekly swaps executed after a check. CoinGecko terms email sent 3 Dec; pending reply.

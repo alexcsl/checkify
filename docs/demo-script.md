@@ -37,10 +37,10 @@ Voiceover:
 
 ### 0:55 to 1:20 Portfolio exit check and tokenized stocks (xStocks)
 
-Action: click **Portfolio** in the nav, load the sample/connected wallet, and show `"Your tokens show $X. Selling everything now returns $Y"` with flagged rows. Then click **Board** and press the **Tokenized stocks and assets** filter (or open `SPCXx`), showing the `/rwas/list` issuer-control note.
+Action: click **Portfolio** in the nav, load the sample/connected wallet, and show `"Your tokens show $X. Selling everything now returns $Y"` with flagged rows. With a connected demo wallet, press **Sell to USDC** on one row to show the quote (do not sign unless you mean to). Then click **Board** and press the **Tokenized stocks and assets** filter (or open `SPCXx`), showing the `/rwas/list` issuer-control note.
 
 Voiceover:
-"Already holding tokens? Connect a wallet or paste any address. Portfolio compares CoinGecko paper prices against live Jupiter sell-back quotes so you see which holdings you can actually exit. And for tokenized stocks like xStocks, Checkify reads CoinGecko's RWA list so regulated issuer controls show as Caution with an explanation instead of a false rug fail."
+"Already holding tokens? Connect a wallet or paste any address. Portfolio compares CoinGecko paper prices against live Jupiter sell-back quotes so you see which holdings you can actually exit, and sell one to USDC from your own wallet in one click. And for tokenized stocks like xStocks, Checkify reads CoinGecko's RWA list so regulated issuer controls show as Caution with an explanation instead of a false rug fail."
 
 ### 1:20 to 1:45 Clean token, size slider, and non-custodial buy
 
@@ -58,7 +58,7 @@ Voiceover:
 
 ### 2:05 to 2:30 Forward-test benchmark and agent access (MCP + x402)
 
-Action: open the **Benchmark** page showing real 24-hour labelled outcomes and the false-hold count. Then flash the terminal showing a `check_token` MCP call (or `GET /x402/check` returning the `402` Solana USDC payment requirement).
+Action: open the **Benchmark** page. If live D1 labels have landed, show the held-out matrix and false-hold count; otherwise show `bench/REPORT.md` cohort 1 (63 of 80 labelled, held-out `fails` 8 of 17 bad vs `caution` 3 of 14 bad). Then flash the terminal showing a `check_token` MCP call (or `GET /x402/check` returning the `402` Solana USDC payment requirement).
 
 Voiceover:
 "Checkify scores itself. Every check is logged and re-priced twenty-four hours later on a held-out split to measure false holds, not vibes. AI agents get the same verdict over a stateless MCP endpoint, or pay one cent in USDC on Solana over x402."
@@ -68,7 +68,7 @@ Voiceover:
 Action: show the README "How Coingecko API is used" and "How Solana is used" headings, then end on `https://usecheckify.vercel.app` with the "Powered by CoinGecko" footer visible.
 
 Voiceover:
-"Checkify. Know what it costs to get out before you buy. Web app, Chrome extension, Telegram bot, and MCP. Powered by CoinGecko. Try it live at the link below."
+"Checkify. Know what it costs to get out before you buy. Web app, Chrome extension, Telegram bot, Solana Blink, and MCP. Powered by CoinGecko. Try it live at the link below."
 
 ## Timing table
 

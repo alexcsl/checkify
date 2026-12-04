@@ -82,13 +82,13 @@ The benchmark is a forward test. It does not backtest.
 - Mints are split into train and held-out by the last hex digit of `sha256(mint)` (even is train, odd is held-out). Thresholds were set on the train half.
 - The report lists the verdict-by-label table, the count of false holds (verdict Market holds, label bad), and a 95% one-sided Clopper-Pearson upper bound on the false-hold rate.
 
-Current state: the first offline cohort of 80 tokens (36 train, 44 held-out, scored 3 Dec 2026) was labelled on 4 Dec 2026: 63 of 80 have known outcomes (29 bad, 34 ok; 17 unknown). On the held-out split (37 labelled), `fails` had 8 of 17 bad (47.1%), `caution` had 3 of 14 bad (21.4%), and `insufficient` had 4 of 6 bad (66.7%). Cohort 1 had 0 `holds` verdicts (recorded before the 4 Dec deep-market and RWA calibrations); live D1 cohorts now include `holds` tokens and accumulate 24-hour labels hourly. Live numbers: https://usecheckify.vercel.app/#/benchmark (data from `GET /benchmark`). The offline report is in `bench/REPORT.md`.
+Current state: the first offline cohort of 80 tokens (36 train, 44 held-out, scored 3 Dec 2026) was labelled on 4 Dec 2026: 63 of 80 have known outcomes (29 bad, 34 ok; 17 unknown). On the held-out split (37 labelled), `fails` had 8 of 17 bad (47.1%), `caution` had 3 of 14 bad (21.4%), and `insufficient` had 4 of 6 bad (66.7%). Cohort 1 had 0 `holds` verdicts (recorded before the 4 Dec deep-market and RWA calibrations); live D1 cohorts now include `holds` tokens and accumulate 24-hour labels hourly. Live numbers: https://usecheckify.vercel.app/#/benchmark (data from `GET /benchmark`; the live D1 labels start filling once the first live cohorts pass their 24-hour window, so the live page can show fewer labels than this offline report). The offline report is in `bench/REPORT.md`.
 
 ## How Coingecko API is used
 
 Checkify uses the CoinGecko Pro API base `https://pro-api.coingecko.com/api/v3`, authenticated with the `x-cg-pro-api-key` header. The key lives only in Worker secrets.
 
-Onchain endpoints, all under `/onchain/networks/solana`:
+Onchain endpoints, all under `/onchain` (network `solana`):
 
 | Endpoint | Feeds |
 |---|---|
@@ -127,8 +127,9 @@ Attribution: every screen in the web app shows "Powered by CoinGecko" linking to
 - **SPL and Token-2022 mint accounts via RPC.** Checkify calls `getAccountInfo` (jsonParsed) on the mint. It reads the mint authority, the freeze authority and, for Token-2022 mints (owner `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`), the extension list. It flags transfer fee, transfer hook, mint close authority, confidential transfer, permanent delegate, pausable, non-transferable and default-frozen extensions, and any extension it does not recognize.
 - **Holder classification via RPC.** `getMultipleAccounts` reads the owner program of each top holder, so pool vaults and other program-owned accounts do not count as concentrated holders.
 - **Jupiter quotes for the exit test.** Six quotes per check (buy and sell at 0.5x, 1x, 3x) against USDC, with the route (DEX labels) recorded for each leg.
-- **Portfolio exit check.** Users connect any Wallet Standard Solana wallet (read-only, nothing signed) or paste a Solana address. The Worker reads SPL holdings through Jupiter Ultra `/ultra/v1/holdings/{owner}`, values them with CoinGecko prices, and quotes selling each of the top 15 balances straight to USDC.
-- **Non-custodial swap.** After a check, the user can swap from the web app. The transaction is built for the user's own wallet and signed there. Checkify never holds keys or funds. The platform fee is 30 bps, the same for every verdict. The Worker's `POST /swap/build` gets the route from Jupiter's Swap API v2 `/build` (SOL in, the checked token out, `platformFeeBps: 30` with a wSOL fee account), compiles a v0 transaction, and the web app sends it to the wallet through Wallet Standard `signAndSendTransaction`. If `FEE_WALLET` is unset or its wSOL token account does not exist, the swap is built with no fee and the app says so.
+- **Portfolio exit check.** Users connect any Wallet Standard Solana wallet or paste a Solana address. The check itself is read-only. When the connected wallet is the one being checked, each quoted row gets a **Sell to USDC** button that builds a signed-in-wallet Token -> USDC sale of the main token account balance. The Worker reads SPL holdings through Jupiter Ultra `/ultra/v1/holdings/{owner}`, values them with CoinGecko prices, and quotes selling each of the top 15 balances straight to USDC.
+- **Non-custodial swap.** After a check, the user can swap from the web app. The transaction is built for the user's own wallet and signed there. Checkify never holds keys or funds. The platform fee is 30 bps, the same for every verdict. The Worker's `POST /swap/build` gets the route from Jupiter's Swap API v2 `/build` (buys: SOL in, the checked token out, fee taken in wSOL; portfolio exits with `side: "sell"`: the token in, USDC out, fee taken in USDC), compiles a v0 transaction, and the web app sends it to the wallet through Wallet Standard `signAndSendTransaction`. If `FEE_WALLET` is unset or its wSOL (buy) or USDC (sell) token account does not exist, the swap is built with no fee and the app says so.
+- **Solana Actions (Blinks).** `GET /actions/check?mint=<mint>&size=<usd>` returns a Blink with the verdict and plain-dollar exit line. Buy buttons ($25, $100, $500, custom) appear only on `holds` and `caution`; `POST` re-checks the verdict and returns an unsigned Jupiter buy transaction. The share card links to it through dial.to.
 - **MCP and x402 USDC payments for agents.** `check_token` lets an agent check a mint before it trades, and `GET /x402/check` settles 0.01 USDC on Solana mainnet (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) per paid call via x402 v2.
 
 ## Architecture
@@ -136,12 +137,13 @@ Attribution: every screen in the web app shows "Powered by CoinGecko" linking to
 ```
 web (Vite + React on Vercel / Cloudflare static assets)
    |  GET /quote, /check, /portfolio, /board, /history, /benchmark
-   |  POST /swap/build
+   |  POST /swap/build (buy or sell)
    v
 Worker (Hono) ---------------------------------------------+
    |  POST /mcp (check_token, stateless Streamable HTTP)    |
    |  GET  /x402/check (0.01 USDC on Solana via PayAI)      |
    |  POST /telegram/webhook (@Checkify_SOL_Bot)            |
+   |  GET/POST /actions/check, GET /actions.json (Blinks)   |
    |                                                        |
    |  performCheck(mint, size)                              |
    |    1. D1 response cache (60 s)                         |
@@ -157,7 +159,8 @@ Worker (Hono) ---------------------------------------------+
    v                                                        |
 Crons:                                                      |
   */15  -> Telegram watch alerts + board exit-cost tracking |
-  */30  -> cohort scan (trending + new pools) -> D1 `checks`|
+  */30  -> cohort scan (trending + rotating new pools,     |
+           megafilter, xStock search) -> D1 `checks`       |
   hourly-> purge expired rows + 24-48h outcome labelling ---+
 ```
 
@@ -279,11 +282,14 @@ The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/
 |---|---|
 | `GET /check?mint=<mint>&size=<usd>` | full check. `size` defaults to 500, range 10 to 100,000. Errors: 400 invalid mint or size, 404 no pools, 429 rate limited (`retry-after` header), 502 upstream error |
 | `GET /quote?mint=<mint>&size=<usd>` | only the Jupiter round trips at 0.5x, 1x and 3x, in about 2 seconds. A `/check` at the same mint and size within 60 seconds reuses them. 30 per minute per IP, 120 uncached per minute globally |
-| `GET /portfolio?owner=<address>` | read-only Solana wallet check: CoinGecko paper value vs instant Jupiter sell-back return for the top 15 holdings |
+| `GET /portfolio?owner=<address>` | read-only Solana wallet check: CoinGecko paper value vs instant Jupiter sell-back return for the top 15 holdings, plus CoinGecko wallet PnL. Rows include `raw` (total) and `sellRaw` (main token account balance a one-transaction sale can spend) |
 | `GET /board?filter=<all\|fails\|holds\|caution\|rwa\|insufficient>&limit=<n>` | latest verdicts and 0.5x/1x/3x exit curves for tokens sampled in the last 48 hours (`all` ranks quoted verdicts ahead of unquoted `insufficient` rows) |
 | `GET /history?mint=<mint>` | the last 7 days of checks and background exit re-quotes for one token, up to 96 points |
 | `GET /stats` | public counters: checks, tokens, labels, swaps built, portfolio checks, Telegram checks, watches |
-| `POST /swap/build` | builds an unsigned non-custodial Jupiter Swap v2 transaction (SOL to checked token) with flat 30 bps platform fee |
+| `POST /swap/build` | builds an unsigned non-custodial Jupiter Swap v2 transaction with flat 30 bps platform fee. Buy: `{ mint, sizeUsd, userPublicKey }` (SOL to token). Sell: `{ side: "sell", mint, amount, userPublicKey }` (raw token amount to USDC) |
+| `GET /actions/check?mint=<mint>&size=<usd>` | Solana Action (Blink) metadata: verdict, exit line, buy buttons only on `holds` and `caution` |
+| `POST /actions/check?mint=<mint>&size=<usd>` | body `{ account }`; returns `{ type: "transaction", transaction }` for a buy, 403 on `fails` or `insufficient` |
+| `GET /actions.json` | Actions rules file for the API domain |
 | `GET /x402/check?mint=<mint>&size=<usd>` | paid check for agents (0.01 USDC on Solana mainnet via x402 v2, no per-IP rate limit) |
 | `POST /telegram/webhook` | Telegram updates, needs the webhook secret header |
 | `GET /benchmark` | forward-test summary: cohorts, labelled count, first label date, held-out confusion matrix, false holds, 95% upper bound |
@@ -296,7 +302,7 @@ curl "https://checkify.checkify-worker.workers.dev/check?mint=DezXAZ8z7PnrnRJjz3
 
 ## Browser extension
 
-`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages that shows the exit analysis in a panel on the page. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked; see [apps/extension/README.md](apps/extension/README.md).
+`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages that shows the exit analysis in a panel on the page. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked, or download the zip from the GitHub release (`.github/workflows/extension-release.yml` builds it when a tag `extension-v<manifest version>` is pushed); see [apps/extension/README.md](apps/extension/README.md).
 
 ## Run locally
 
@@ -316,6 +322,7 @@ API keys:
 - `COINGECKO_API_KEY`: a CoinGecko Analyst key is needed for top traders and top holders. A Demo key will run the checks but the top-traders and top-holders endpoints may be unavailable, which lowers confidence. Pool trades and token info need a Basic plan or above. Note that the Analyst key issued for the hackathon expires on 31 Dec 2026. Onchain calls go to `pro-api.coingecko.com`, so the key must be a Pro-API key.
 - `JUPITER_API_KEY`: optional. Quotes first try the keyless endpoint and fall back to the keyed endpoint.
 - `SOLANA_RPC_URL`: any Solana mainnet RPC. The public endpoint in `.env.example` works but is rate limited.
+- `SOLANA_RPC_FALLBACK_URL`: optional second RPC, tried when the primary fails or returns a JSON-RPC error.
 
 Run the worker:
 
