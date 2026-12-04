@@ -32,3 +32,13 @@
   border-radius: 50%;
   background: #4dc79b;
 }
+
+#checkify-exit.is-muted {
+  background: #27272a;
+  color: #a1a1aa;
+  cursor: default;
+}
+
+#checkify-exit.is-muted .checkify-dot {
+  background: #71717a;
+}
