@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Checkify: exit check",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "See what you get back before you buy. Adds a Check exit button to pump.fun and DexScreener Solana token pages.",
   "icons": {
     "16": "icons/16.png",

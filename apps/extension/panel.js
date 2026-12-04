@@ -102,6 +102,15 @@
     return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
   }
 
+  function quoteCard(main) {
+    const inUsd = Number(main.inUsd);
+    const outUsd = Number(main.outUsd);
+    const kept = Math.min(Math.max(outUsd / inUsd, 0), 1) * 100;
+    return `<div class="card"><div class="amounts"><div><small>You put in</small><b>${usd(inUsd)}</b></div><div><small>You get back</small><b class="out">${usd(outUsd)}</b></div></div>
+      <div class="bar" role="img" aria-label="${esc(`Returns ${usd(outUsd)} of ${usd(inUsd)}`)}"><span style="width:${kept}%"></span></div>
+      <div class="foot"><span>Round-trip cost <b>${usd(inUsd - outUsd)}</b></span><span class="mono">${pct(Number(main.lossPct))}</span></div></div>`;
+  }
+
   function result(r, size) {
     const [label, summary] = VERDICT[r.verdict] ?? VERDICT.insufficient;
     const name = r.token ? `${esc(r.token.name)} (${esc(String(r.token.symbol).replace(/^\$/, ""))})` : esc(r.mint.slice(0, 4) + "..." + r.mint.slice(-4));
@@ -111,10 +120,7 @@
     const safe = safeExit(r.roundTrips);
     let html = `<div class="v-${esc(r.verdict)}"><p class="token">${name}</p><p class="verdict">${esc(label)}</p><p class="summary">${esc(summary)}</p>`;
     if (main) {
-      const kept = Math.min(Math.max(main.outUsd / main.inUsd, 0), 1) * 100;
-      html += `<div class="card"><div class="amounts"><div><small>You put in</small><b>${usd(main.inUsd)}</b></div><div><small>You get back</small><b class="out">${usd(main.outUsd)}</b></div></div>
-        <div class="bar" role="img" aria-label="${esc(`Returns ${usd(main.outUsd)} of ${usd(main.inUsd)}`)}"><span style="width:${kept}%"></span></div>
-        <div class="foot"><span>Round-trip cost <b>${usd(main.inUsd - main.outUsd)}</b></span><span class="mono">${pct(main.lossPct)}</span></div></div>`;
+      html += quoteCard(main);
     } else {
       html += `<p class="err">No round-trip quote right now. There may be no route to sell this token.</p>`;
     }
@@ -145,9 +151,19 @@
 
     async function load() {
       const id = ++request;
+      let settled = false;
       draw(`<div class="sk" style="height:18px;width:50%"></div><div class="sk" style="height:30px;width:70%"></div><div class="sk" style="height:118px"></div><div class="sk" style="height:90px"></div>`);
+      chrome.runtime
+        .sendMessage({ type: "checkify:quote", mint, size: current })
+        .then((q) => {
+          const main = q?.status === 200 ? q.body?.roundTrips?.find((t) => t.multiplier === 1) : null;
+          if (settled || id !== request || !main) return;
+          draw(`<p class="token">Exit quoted. Scoring the market...</p><div class="sk" style="height:30px;width:60%"></div>${quoteCard(main)}<div class="sk" style="height:90px"></div>`);
+        })
+        .catch(() => {});
       try {
         const res = await chrome.runtime.sendMessage({ type: "checkify:check", mint, size: current });
+        settled = true;
         if (id !== request) return;
         if (!res || res.status === 0) throw new Error("offline");
         const body = res.body;

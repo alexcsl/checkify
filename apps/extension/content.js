@@ -64,6 +64,22 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closePanel();
 });
 
+const VERDICT_SHORT = { holds: "Holds", caution: "Caution", fails: "Fails", insufficient: "No data" };
+
+/** Runs the $500 check as soon as the page opens so the button can show the verdict and the panel opens instantly. */
+async function prefetch(mint) {
+  const res = await chrome.runtime.sendMessage({ type: "checkify:check", mint, size: 500 }).catch(() => null);
+  const el = document.getElementById("checkify-exit");
+  if (!el || state.kind !== "solana" || state.mint !== mint) return;
+  el.classList.remove("is-loading");
+  const verdict = res?.status === 200 ? res.body?.verdict : null;
+  if (!verdict || !VERDICT_SHORT[verdict]) return;
+  el.classList.add(`is-${verdict}`);
+  el.innerHTML = `<span class="checkify-dot"></span>Check exit<span class="checkify-sep"></span>${VERDICT_SHORT[verdict]}`;
+  const main = res.body.roundTrips?.find((t) => t.multiplier === 1);
+  if (main) el.title = `A $500 round trip returns $${Math.round(main.outUsd)}. Click for the full exit check.`;
+}
+
 let lastPath = "";
 let state = { kind: "none" };
 async function update() {
@@ -79,11 +95,12 @@ async function update() {
   }
   const el = pill();
   if (state.kind === "solana") {
-    el.className = "";
+    el.className = "is-loading";
     el.disabled = false;
     el.setAttribute("aria-expanded", document.getElementById("checkify-panel") ? "true" : "false");
     el.innerHTML = '<span class="checkify-dot"></span>Check exit';
     el.title = "See what you get back if you sell right after buying";
+    prefetch(state.mint);
   } else {
     el.className = "is-muted";
     el.disabled = true;
