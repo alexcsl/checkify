@@ -11,6 +11,7 @@ export const MAX_SAMPLE_TRADES = 300;
 export const CACHE_TTL_MS = 60_000;
 export const RATE_LIMIT_PER_MINUTE = 10;
 export const QUOTE_LIMIT_PER_MINUTE = 30;
+export const GLOBAL_QUOTE_LIMIT_PER_MINUTE = 120;
 export const MAX_MARKET_CACHE_CHARS = 800_000;
 export const CLIENT_LIMIT_PER_DAY = 100;
 export const GLOBAL_LIMIT_PER_MINUTE = 60;
@@ -93,9 +94,12 @@ export async function performQuote(ctx: CheckContext, mint: string, sizeUsd: num
   if (!ctx.fetchRoundTrips) return { status: "error" };
   const nowMs = ctx.now();
   const window = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC);
-  const client = await sha256Hex(rateLimitKey(ip));
-  if ((await ctx.repo.countHit(`${client}:quote`, window)) > QUOTE_LIMIT_PER_MINUTE) {
-    return { status: "rate_limited", retryAfterSec: (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000) };
+  const retryAfterSec = (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000);
+  const fresh = !(await ctx.repo.getCachedResponse(tripsKey(mint, sizeUsd), nowMs));
+  if (fresh) {
+    const client = await sha256Hex(rateLimitKey(ip));
+    if ((await ctx.repo.countHit(`${client}:quote`, window)) > QUOTE_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
+    if ((await ctx.repo.countHit("global:quote", window)) > GLOBAL_QUOTE_LIMIT_PER_MINUTE) return { status: "rate_limited", retryAfterSec };
   }
   try {
     const { trips, cached } = await cachedTrips(ctx, ctx.fetchRoundTrips, mint, sizeUsd);

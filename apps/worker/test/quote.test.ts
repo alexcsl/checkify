@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MarketSnapshot, RoundTripSet } from "@checkify/core";
 import { createApp } from "../src/app.ts";
-import { QUOTE_LIMIT_PER_MINUTE } from "../src/check.ts";
+import { GLOBAL_QUOTE_LIMIT_PER_MINUTE, QUOTE_LIMIT_PER_MINUTE } from "../src/check.ts";
 import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -51,9 +51,17 @@ describe("GET /quote", () => {
     expect((await get("/quote?mint=nope")).status).toBe(400);
     expect((await get(`/quote?mint=${BONK}&size=5`)).status).toBe(400);
     let last = 0;
-    for (let i = 0; i <= QUOTE_LIMIT_PER_MINUTE; i++) last = (await get(`/quote?mint=${BONK}&size=500`)).status;
+    for (let i = 0; i <= QUOTE_LIMIT_PER_MINUTE; i++) last = (await get(`/quote?mint=${BONK}&size=${100 + i}`)).status;
     expect(last).toBe(429);
-    expect((await get(`/quote?mint=${BONK}&size=500`, "2.2.2.2")).status).toBe(200);
+    expect((await get(`/quote?mint=${BONK}&size=100`)).status).toBe(200);
+    expect((await get(`/quote?mint=${BONK}&size=999`, "2.2.2.2")).status).toBe(200);
+  });
+
+  it("caps uncached quotes across all clients", async () => {
+    const { get } = setup();
+    let last = 0;
+    for (let i = 0; i <= GLOBAL_QUOTE_LIMIT_PER_MINUTE; i++) last = (await get(`/quote?mint=${BONK}&size=${100 + i}`, `10.0.${i >> 8}.${i & 255}`)).status;
+    expect(last).toBe(429);
   });
 });
 
