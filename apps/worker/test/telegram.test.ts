@@ -157,7 +157,7 @@ describe("/check", () => {
     expect(body.text).toContain("At 3x: put in $1,500, get back $1,496.41 (-0.2%)");
     expect(body.text).toContain("Confidence: ");
     expect(body.text).toContain("Powered by CoinGecko");
-    const url = `https://checkify-web.checkify-worker.workers.dev/#/?mint=${BONK}&size=500`;
+    const url = `https://usecheckify.vercel.app/#/?mint=${BONK}&size=500`;
     expect(body.text).toContain(`href="${url.replace("&", "&amp;")}"`);
     expect(body.reply_markup.inline_keyboard).toEqual([[
       { text: "Watch exit cost", callback_data: `w:${BONK}:500` },
@@ -233,6 +233,17 @@ describe("/check", () => {
     expect(text).not.toContain("Context only.");
     expect(text).not.toContain("Bundle context.");
     expect(text).not.toContain("Authorities renounced.");
+  });
+
+  it("states the safe exit size from the round trips", () => {
+    const trip = (multiplier: number, inUsd: number, lossPct: number) => ({
+      multiplier, inUsd, outUsd: inUsd * (1 - lossPct / 100), lossPct, buyRoute: [], sellRoute: [], quotedAt: "2026-12-04T00:00:00Z",
+    });
+    const r = {
+      mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", sizeUsd: 1000, verdict: "caution", confidence: "high", signals: [],
+      roundTrips: [trip(0.5, 500, 1), trip(1, 1000, 3), trip(3, 3000, 11)], token: { symbol: "X", name: "X" },
+    } as unknown as CheckResponse;
+    expect(formatCheck(r).text).toContain("Safe exit size: about $1,500 with 5% or less lost");
   });
 });
 

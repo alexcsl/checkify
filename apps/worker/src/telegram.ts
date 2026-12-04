@@ -1,4 +1,4 @@
-import { defaultPolicy } from "@checkify/core";
+import { defaultPolicy, safeExitSize } from "@checkify/core";
 import type { Status, Verdict } from "@checkify/core";
 import { shortReason } from "./board.ts";
 import { ATTRIBUTION, DEFAULT_SIZE_USD, MAX_SIZE_USD, MIN_SIZE_USD, MINT_PATTERN, parseSize, performCheck } from "./check.ts";
@@ -6,7 +6,7 @@ import type { CheckContext, CheckResponse } from "./check.ts";
 import type { WatchRow } from "./repo.ts";
 
 export const BOT_USERNAME = "Checkify_SOL_Bot";
-export const WEB_URL = "https://checkify-web.checkify-worker.workers.dev";
+export const WEB_URL = "https://usecheckify.vercel.app";
 export const WATCHES_PER_CHAT = 10;
 export const WATCHES_GLOBAL = 500;
 export const MAX_REASONS = 3;
@@ -101,6 +101,11 @@ export function formatCheck(r: CheckResponse): OutMessage {
   if (one) lines.push(`Put in ${usd(one.inUsd)}, get back ${usd(one.outUsd)} (${lossText(one.lossPct)})`);
   else lines.push(`No Jupiter exit quote at ${usd(r.sizeUsd)}.`);
   if (three) lines.push(`At 3x: put in ${usd(three.inUsd)}, get back ${usd(three.outUsd)} (${lossText(three.lossPct)})`);
+  const safe = safeExitSize(r.roundTrips, defaultPolicy.exitLossPct1x.pass);
+  if (safe) {
+    const size = safe.kind === "below" ? `under ${usd(safe.usd)}` : safe.kind === "above" ? `over ${usd(safe.usd)}` : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
+    lines.push(`Safe exit size: ${size} with ${safe.maxLossPct}% or less lost`);
+  }
   const reasons = decidingReasons(r);
   if (reasons.length) lines.push("", ...reasons.map((x) => `- ${escapeHtml(x)}`));
   const url = checkUrl(r.mint, r.sizeUsd);
