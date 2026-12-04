@@ -66,8 +66,12 @@ document.addEventListener("keydown", (e) => {
 
 const VERDICT_SHORT = { holds: "Holds", caution: "Caution", fails: "Fails", insufficient: "No data" };
 
-/** Runs the $500 check as soon as the page opens so the button can show the verdict and the panel opens instantly. */
+const PREFETCH_DWELL_MS = 1200;
+
+/** Runs the $500 check once the page has been open a moment so the button can show the verdict and the panel opens instantly. */
 async function prefetch(mint) {
+  await new Promise((r) => setTimeout(r, PREFETCH_DWELL_MS));
+  if (state.kind !== "solana" || state.mint !== mint) return;
   const res = await chrome.runtime.sendMessage({ type: "checkify:check", mint, size: 500 }).catch(() => null);
   const el = document.getElementById("checkify-exit");
   if (!el || state.kind !== "solana" || state.mint !== mint) return;
