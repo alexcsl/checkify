@@ -1,21 +1,21 @@
 # X post
 
+Fill every `<...>` from a live check made right before posting. Do not post a made-up number.
+
 ## Main post (under 280 characters)
 
-Before you buy a Solana token, see what selling right now returns. Checkify quotes a $500 round trip, flags wash volume and insiders, and runs on web, Chrome extension, and Telegram. Built on @coingecko_api for @superteam Long Tail. https://usecheckify.vercel.app
+Trending on DexScreener right now: <TOKEN>. Put in $500, get back $<OUT> if you sell straight away. Checkify shows that before you buy, with the reason. Built on @coingecko_api for @superteam Long Tail. https://usecheckify.vercel.app
 
-Attach: the under-3-minute demo video, or a fresh Exit Receipt PNG downloaded from the Share button on a live failing token.
+Attach: the Exit Receipt PNG from the Share button on that check (Share image, then Download).
 
 ## Thread
 
-1/ Long-tail Solana charts show what the last trade paid, not what happens when you try to leave. Checkify quotes a real buy and instant sell at your size ("$500 in, $374 back") and explains whether the market behind it is real. https://usecheckify.vercel.app
+1/ Charts show what the last trade paid. They do not show what you get back when you leave. Checkify quotes a Jupiter buy and an instant sell at your size and shows the dollars that come back. Paste a mint, a pump.fun or DexScreener link, or a ticker.
 
-2/ You do not need to leave your trading tab. Our Chrome extension prefetches the $500 check on pump.fun and DexScreener Solana pages, puts the verdict right on the button, and opens the exit curve on-page. You can also drag the trade-size slider on the homepage to see where slippage breaks.
+2/ Why <TOKEN> fails: <one plain reason from the check, e.g. "61% of volume came from 4 wallets trading back and forth">. Every reason links to the CoinGecko onchain data behind it: trades, pools, top holders, top traders and the token's mint account.
 
-3/ Eleven signals power each check (nine deciding, two context): round-trip wash wallets, size uniformity, pool divergence, turnover, holders, Token-2022 extensions, honeypot flags, and exit quotes. Built on 12 @coingecko_api endpoints, including `/rwas/list` for tokenized stocks like xStocks.
+3/ It works where you trade. The Chrome extension puts the verdict on the buy button on pump.fun and DexScreener. Portfolio shows what your bags return if you sell now and sells one to USDC in a click. The Telegram bot alerts you when a token's exit cost jumps.
 
-4/ Already holding bags? Connect a wallet or paste any Solana address on Portfolio to compare CoinGecko paper prices against what selling every balance right now returns. On Telegram, @Checkify_SOL_Bot watches tokens and alerts you when the exit cost jumps or the sell route disappears.
+4/ It keeps score in public. Every sampled token is re-priced 24 hours later on a held-out half: <N> labelled so far, <X>% went bad overall, Market holds went bad <a> of <b> times. https://usecheckify.vercel.app/#/benchmark
 
-5/ Checkify scores itself. Every check is logged and re-priced 24 hours later on a held-out split to measure false holds (verdict Market holds, outcome bad) with a 95% upper bound. Live results: https://usecheckify.vercel.app/#/benchmark (insert latest labelled count before posting).
-
-6/ Checks are free. Swaps through Checkify are non-custodial with a flat 30 bps fee regardless of verdict. AI agents get the same verdict via stateless MCP (`check_token`) or 0.01 USDC per call over x402 on Solana. Code: https://github.com/alexcsl/checkify. Powered by CoinGecko. Thanks @coingecko_api and @superteam.
+5/ Checks are free. Swaps are non-custodial with a flat 0.3% fee whatever the verdict, so there is no reason to call a token safe. Real mainnet swap: <solscan link>. Code: https://github.com/alexcsl/checkify. Powered by CoinGecko.

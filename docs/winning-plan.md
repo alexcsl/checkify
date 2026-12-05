@@ -19,12 +19,12 @@ The Superteam Earn Consumer Apps brief explicitly calls for practical everyday a
 
 ## Already shipped (as of 4 Dec 2026)
 
-1. Core 11-signal scoring engine (`packages/core`), 364 fixture and adversarial tests, and Jupiter 0.5x/1x/3x exit test with safe exit size.
+1. Core 11-signal scoring engine (`packages/core`), 414 fixture and adversarial tests, and Jupiter 0.5x/1x/3x exit test with safe exit size.
 2. Live web app on Vercel (`https://usecheckify.vercel.app`) with animated hero exit receipt, interactive trade-size slider, quote-first loading (`/quote`), sticky summary, compare page, exit cost history chart, X share card, and wallet swap via Jupiter Swap v2 with 30 bps fee.
 3. Insider panel (`developer_holding_percentage`, holder distribution, launchpad graduation, honeypot flag, GT Score breakdown, launch bundle).
 4. Portfolio exit check (`/portfolio`): connect a wallet or paste an address to see paper value vs instant Jupiter sell-back return.
 5. Live market board (`/board`) sampled every 30 minutes from CoinGecko trending pools plus a rotating feed of new pools, `pools/megafilter` and xStock pool search, with filter chips including Tokenized stocks and assets.
-6. Chrome extension v0.4.1 (`apps/extension`): prefetches `$500` check on pump.fun and DexScreener Solana pages, shows verdict on the button, opens on-page exit panel.
+6. Chrome extension v0.4.2 (`apps/extension`): prefetches `$500` check on pump.fun and DexScreener Solana pages, shows verdict on the button, opens on-page exit panel.
 7. Telegram bot (`@Checkify_SOL_Bot`): `/check`, `/watch`, `/unwatch`, `/list`, and 15-minute exit-cost alert cron.
 8. MCP endpoint (`POST /mcp`, tool `check_token`) and paid x402 endpoint (`GET /x402/check`, 0.01 USDC on Solana mainnet via PayAI).
 9. Forward-test cohort logging and hourly 24h outcome labelling cron (`apps/worker/src/label.ts`).
@@ -43,7 +43,22 @@ The Superteam Earn Consumer Apps brief explicitly calls for practical everyday a
 
 6. **[Done 4 Dec] Portfolio upgrades (`apps/worker/src/portfolio.ts`, `apps/web/src/pages/PortfolioPage.tsx`, `apps/worker/src/swap.ts`):** Done: one-click sample wallet buttons ("Active trader", "xStock holder") and CoinGecko `/onchain/wallets/{address}/pnl?networks=solana` integration showing realized + paper unrealized PnL vs after-exit unrealized PnL. Also done: `Token -> USDC` exit sells (`POST /swap/build` with `side: "sell"`, fee in USDC) from a Sell to USDC button on quoted rows when the connected wallet is the checked wallet. Only the main associated token account balance (`sellRaw`) is sold in one transaction.
 7. **[Done 4 Dec] CoinGecko `pools/megafilter` trap feed (`apps/worker/src/cohort.ts`):** Rotated `/onchain/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&reserve_in_usd_min=5000&reserve_in_usd_max=100000` into the 30-minute cohort scanner.
-8. **[Done 4 Dec, needs deploy] Consumer Apps clincher:** Solana Action endpoints `GET/POST /actions/check` and `GET /actions.json` (buys only on `holds` and `caution`, POST re-gates on a recent verdict), an Open as Blink link on the share card via dial.to, and `.github/workflows/extension-release.yml`, which zips `apps/extension` to GitHub Releases on tag `extension-v<version>`. Remaining: deploy, push tag `extension-v0.4.1`, and optionally register the Action with Dialect so X unfurls it.
+8. **[Done 4 Dec] Consumer Apps clincher:** Solana Action endpoints `GET/POST /actions/check` and `GET /actions.json` (buys only on `holds` and `caution`, POST re-gates on a recent verdict), an Open as Blink link on the share card via dial.to, and `.github/workflows/extension-release.yml`, which zips `apps/extension` to GitHub Releases on tag `extension-v<version>`. Deployed 4 Dec; tag `extension-v0.4.2` pushed 5 Dec. Remaining: optionally register the Action with Dialect so X unfurls it.
+
+### 5 Dec review round (done and deployed)
+
+Three reviews (trader and judge UX, backend correctness, judge grill) and two validation passes led to:
+
+- **Verdict safety:** a sell Jupiter rejects after a good buy now counts as a 100% loss. An RPC outage makes authorities unknown, not pass. Holder exclusion counts Streamflow and Jupiter Lock accounts as holders. xStocks are detected by their Backed issuer authorities. A tiny stale pool cannot fail divergence alone. Holder owner lookups are batched in tens, because PublicNode caps `getMultipleAccounts` at 10 (before this, the lookup always failed in production). The policy version is now `2026-12-05`.
+- **Benchmark honesty:** OHLCV requests include empty intervals and there is a dead-token rule. Label retries back off. Results are split by policy version and by exit cost vs other signals, with base rate and bad-rule counts. `falseHolds` is null when there are no holds. A new established-pool feed samples deeper markets so `holds` get labelled. The page is renamed Track record.
+- **Input:** `GET /resolve` accepts pump.fun, DexScreener, Birdeye, GeckoTerminal, Solscan and Jupiter links, pool addresses and tickers. It is wired into the web input, the Telegram bot and the new MCP tool `resolve_token`.
+- **Web:** cents on every dollar figure, and the exit is shown before the verdict on cards. Fee disclosure, a buy button near the receipt, a collapsed mobile bar, Check / Board / Portfolio / More nav, Copy link, freshness labels, plain-English copy and Safety page sell copy. Extension 0.4.2 adds a context block and cents.
+- **Abuse limits:** Blink limits apply per account and per IP (looser IP limit for shared proxies). `/resolve` has global caps. Paid x402 checks count toward the daily budget, claim after verify and cache after settle. Fetches have timeouts.
+- **Still open, owner only:**
+  - A keyed Solana RPC. The public one returns 429 to Cloudflare, so holder owners often cannot be read. Holder concentration then passes only when it passes even with unknown accounts counted, otherwise it shows Insufficient data.
+  - Real mainnet buy, sell and x402 transactions linked on Solscan.
+  - Demo video and X post (`docs/demo-script.md`, `docs/x-post.md`).
+  - Dialect registration.
 
 ### P2: Traction, video, and submission (daily through 15 Dec)
 

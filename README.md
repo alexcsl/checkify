@@ -78,11 +78,13 @@ Calibration rules built into the engine:
 The benchmark is a forward test. It does not backtest.
 
 - Every live check is logged to D1 with its verdict and a snapshot hash.
-- An hourly cron labels checks that are 24 to 48 hours old. A check is labelled bad when the top pool's maximum drawdown over 24 hours exceeds 50%, or the Jupiter round-trip loss at the checked size exceeds 15%, or top-pool liquidity falls by more than 70%.
+- A 30-minute cron samples tokens from four rotating CoinGecko feeds: trending pools, new pools, thin high-volume megafilter pools with xStocks, and established pools (reserve at least $50k, at least 24 hours old). The established feed exists so that `holds` verdicts get labelled too, not only memecoins.
+- An hourly cron labels checks that are 24 to 48 hours old. A check is labelled bad when the top pool's maximum drawdown over 24 hours exceeds 50%, or the Jupiter round-trip quote loss at the checked size exceeds 15%, or top-pool liquidity falls by more than 70%, or Jupiter has no buy route and the pool is gone or lost over 70% of its liquidity (dead token). Otherwise it is labelled ok once all three measures are known. Hourly candles use `include_empty_intervals=true` so thin pools are not dropped. A check with missing data is retried at most every 4 hours inside its window, then counted as `expiredUnlabelled` and excluded.
 - Mints are split into train and held-out by the last hex digit of `sha256(mint)` (even is train, odd is held-out). Thresholds were set on the train half.
-- The report lists the verdict-by-label table, the count of false holds (verdict Market holds, label bad), and a 95% one-sided Clopper-Pearson upper bound on the false-hold rate.
+- The report is split by policy version (`current` is the live scoring policy, `allVersions` everything since 3 Dec). For each verdict it shows good and bad outcomes, split into checks decided by exit cost and checks decided by other signals. This matters because the 15% round-trip label rule matches the exit test's fail line: a fail decided by exit cost going bad is close to circular, so the useful evidence is the other-signals column and the holds row.
+- It also shows the base rate (share of all labelled held-out tokens that went bad), which bad-rule fired, the count of false holds (verdict Market holds, label bad), and a 95% one-sided Clopper-Pearson upper bound on the false-hold rate. With no labelled holds the false-hold figures are reported as not measurable rather than 0.
 
-Current state: the first offline cohort of 80 tokens (36 train, 44 held-out, scored 3 Dec 2026) was labelled on 4 Dec 2026: 63 of 80 have known outcomes (29 bad, 34 ok; 17 unknown). On the held-out split (37 labelled), `fails` had 8 of 17 bad (47.1%), `caution` had 3 of 14 bad (21.4%), and `insufficient` had 4 of 6 bad (66.7%). Cohort 1 had 0 `holds` verdicts (recorded before the 4 Dec deep-market and RWA calibrations); live D1 cohorts now include `holds` tokens and accumulate 24-hour labels hourly. Live numbers: https://usecheckify.vercel.app/#/benchmark (data from `GET /benchmark`; the live D1 labels start filling once the first live cohorts pass their 24-hour window, so the live page can show fewer labels than this offline report). The offline report is in `bench/REPORT.md`.
+Current state (live `GET /benchmark`, 5 Dec 2026): 150 tokens sampled over 3 days, 64 labelled, 26 of them in the held-out half. 24 of those 26 went bad within 24 hours (92% base rate), because the sampled universe is mostly young memecoins. Held-out Market fails: 16 of 16 bad, of which 11 were decided by exit cost (partly circular, see above) and 5 by other signals. Market holds: 1 labelled, 1 good, so the false-hold rate is not measurable yet. The established-pool feed added on 5 Dec exists to fill that row. Scoring policy `2026-12-05` started on 5 Dec, so the `current` section starts empty and fills as its checks pass 24 hours. Live page: https://usecheckify.vercel.app/#/benchmark. `bench/REPORT.md` is an older offline run of cohort 1 (3 Dec) under the first labeller and is kept for reference only.
 
 ## How Coingecko API is used
 
@@ -179,7 +181,7 @@ Repo layout:
 
 ## MCP usage
 
-Endpoint: `POST https://checkify.checkify-worker.workers.dev/mcp`. The server is stateless, so there are no sessions. One tool: `check_token` with `mint` (required) and `sizeUsd` (optional, default 500, range 10 to 100,000).
+Endpoint: `POST https://checkify.checkify-worker.workers.dev/mcp`. The server is stateless, so there are no sessions. Two tools: `check_token` with `mint` (required) and `sizeUsd` (optional, default 500, range 10 to 100,000), and `resolve_token` with `query` (a link, pool address, ticker or name), which returns a mint or a ranked list of candidates.
 
 JSON-RPC call with curl:
 
@@ -257,7 +259,7 @@ Any x402 v2 client with Solana (SVM) support can pay, such as the client librari
 
 | Command | What it does |
 |---|---|
-| `/check <mint> [size]` | verdict, "put in $500, get back $X" at 1x and 3x, up to three deciding reasons, confidence, and a link to the full check. Pasting a mint address does the same. `size` is USD, default 500 |
+| `/check <token> [size]` | verdict, "put in $500, get back $X" at 1x and 3x, up to three deciding reasons, confidence, and a link to the full check. `<token>` can be a mint, a pump.fun, DexScreener or Birdeye link, or a ticker (several matches come back as buttons). Pasting a mint or a link does the same. `size` is USD, default 500 |
 | `/watch <mint> [size]` | stores the current 1x exit loss and verdict as a baseline. The "Watch exit cost" button under a check does the same |
 | `/unwatch <mint>` | stops alerts for that token. Alerts also carry an Unwatch button |
 | `/list` | the watches in this chat |
@@ -282,6 +284,7 @@ The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/
 |---|---|
 | `GET /check?mint=<mint>&size=<usd>` | full check. `size` defaults to 500, range 10 to 100,000. Errors: 400 invalid mint or size, 404 no pools, 429 rate limited (`retry-after` header), 502 upstream error |
 | `GET /quote?mint=<mint>&size=<usd>` | only the Jupiter round trips at 0.5x, 1x and 3x, in about 2 seconds. A `/check` at the same mint and size within 60 seconds reuses them. 30 per minute per IP, 120 uncached per minute globally |
+| `GET /resolve?q=<text>` | turns a pump.fun, DexScreener, Birdeye, GeckoTerminal, Solscan or Jupiter link, a pool address, or a ticker into a mint. Returns `{ mint, via }` or `{ matches: [{ mint, symbol, name, reserveUsd, dex }] }`; 404 when nothing matches |
 | `GET /portfolio?owner=<address>` | read-only Solana wallet check: CoinGecko paper value vs instant Jupiter sell-back return for the top 15 holdings, plus CoinGecko wallet PnL. Rows include `raw` (total) and `sellRaw` (main token account balance a one-transaction sale can spend) |
 | `GET /board?filter=<all\|fails\|holds\|caution\|rwa\|insufficient>&limit=<n>` | latest verdicts and 0.5x/1x/3x exit curves for tokens sampled in the last 48 hours (`all` ranks quoted verdicts ahead of unquoted `insufficient` rows) |
 | `GET /history?mint=<mint>` | the last 7 days of checks and background exit re-quotes for one token, up to 96 points |
@@ -292,8 +295,8 @@ The script calls `setWebhook` for `https://checkify.checkify-worker.workers.dev/
 | `GET /actions.json` | Actions rules file for the API domain |
 | `GET /x402/check?mint=<mint>&size=<usd>` | paid check for agents (0.01 USDC on Solana mainnet via x402 v2, no per-IP rate limit) |
 | `POST /telegram/webhook` | Telegram updates, needs the webhook secret header |
-| `GET /benchmark` | forward-test summary: cohorts, labelled count, first label date, held-out confusion matrix, false holds, 95% upper bound |
-| `POST /mcp` | MCP, tool `check_token` |
+| `GET /benchmark` | forward-test summary: days sampled, labelled count, expired unlabelled count, and for the current policy and all versions the held-out base rate, confusion matrix split by exit cost vs other signals, bad-rule counts, false holds and 95% upper bound |
+| `POST /mcp` | MCP, tools `check_token` and `resolve_token` |
 | `GET /health` | `{"ok":true}` |
 
 ```bash
@@ -302,7 +305,7 @@ curl "https://checkify.checkify-worker.workers.dev/check?mint=DezXAZ8z7PnrnRJjz3
 
 ## Browser extension
 
-`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages that shows the exit analysis in a panel on the page. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked, or download the zip from the GitHub release (`.github/workflows/extension-release.yml` builds it when a tag `extension-v<manifest version>` is pushed); see [apps/extension/README.md](apps/extension/README.md).
+`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages that shows the exit analysis in a panel on the page. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked, or download `checkify-extension-0.4.2.zip` from the GitHub release `extension-v0.4.2` (`.github/workflows/extension-release.yml` builds it when a tag `extension-v<manifest version>` is pushed); see [apps/extension/README.md](apps/extension/README.md).
 
 ## Run locally
 
@@ -397,10 +400,10 @@ pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 
 - A verdict describes the market at the time of the check. It is not a prediction and not financial advice.
 - Exit-test quotes are quotes, not a guarantee. Jupiter re-quotes at swap time and the price may differ.
-- The benchmark is young. Cohort 1 (80 tokens, 63 labelled on 4 Dec) had 0 `holds` verdicts because it ran before the 4 Dec deep-market and RWA calibrations, so the false-hold upper bound waits for labelled `holds` checks in the ongoing live D1 cohort. The 10% and 30% round-trip bands stay open until more held-out labels arrive.
+- The benchmark is young. On 5 Dec it had one labelled held-out Market holds, so the false-hold rate and its upper bound are not measurable yet. Most Market fails labels are decided by exit cost and agree with the label partly by construction; the other-signals column is the meaningful one. The 10% and 30% round-trip bands stay open until more held-out labels arrive.
 - The label rule (50% drawdown, 15% round-trip loss, 70% liquidity drop) is a choice, and a different rule would change the numbers.
 - Pool trades are capped at 300 per call with no pagination. Busy tokens are judged on the most recent trades only.
-- Holder concentration pool detection is best effort. Raydium-style authority accounts that are not real accounts are not detected.
+- Holder concentration excludes pool accounts: known pool addresses, Jupiter route accounts, the Raydium v4 and CPMM authorities, and accounts owned by a program. Tokens held in the Streamflow and Jupiter Lock programs count as holders, since locked team supply is still concentration. Other lockers or escrow programs are treated as pools and can hide concentration. If the RPC owner lookup fails the signal is Insufficient data instead of a guess.
 - CoinGecko holder data is empty for very new tokens. New tokens under 1 hour old get Insufficient data.
 - Exit-test quotes use Jupiter's v1 quote endpoint on `lite-api.jup.ag` first, then `api.jup.ag` with a key. Jupiter documents v1 as superseded by Swap API v2, and the keyless endpoint can change or be rate limited.
 - Rate limits protect the CoinGecko credit budget (see above). Heavy use returns 429.
