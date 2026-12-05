@@ -32,6 +32,7 @@ export interface BenchmarkSection {
   confusion: ConfusionMatrix | null;
   decidedBy: Record<Verdict, DecidedBy> | null;
   badRules: Record<BadRule, { fired: number; only: number }>;
+  withoutRoundTrip: { bad: number; baseRate: number | null; confusion: ConfusionMatrix | null };
   holdsLabelled: number;
   falseHolds: number | null;
   upperBound95: number | null;
@@ -106,14 +107,20 @@ export function buildSection(rows: BenchmarkRow[], policyVersion: string | null)
   for (const v of VERDICTS) decidedBy[v] = { exitCost: emptyOutcome(), otherSignals: emptyOutcome() };
   const badRules = {} as Record<BadRule, { fired: number; only: number }>;
   for (const rule of BAD_RULES) badRules[rule] = { fired: 0, only: 0 };
+  const independent = {} as ConfusionMatrix;
+  for (const v of VERDICTS) independent[v] = emptyOutcome();
   let bad = 0;
+  let independentBad = 0;
   for (const r of heldOutRows) {
     const outcome = r.label === "bad" ? "bad" : "good";
     const bucket = decidedByExitCost(r.statuses) ? "exitCost" : "otherSignals";
     decidedBy[r.verdict as Verdict][bucket][outcome]++;
+    const rules = outcome === "bad" ? badRulesOf(r.detailsJson) : [];
+    const independentOutcome = rules.some((rule) => rule !== "roundTrip") ? "bad" : "good";
+    independent[r.verdict as Verdict][independentOutcome]++;
+    if (independentOutcome === "bad") independentBad++;
     if (outcome !== "bad") continue;
     bad++;
-    const rules = badRulesOf(r.detailsJson);
     for (const rule of rules) {
       badRules[rule].fired++;
       if (rules.length === 1) badRules[rule].only++;
@@ -130,6 +137,11 @@ export function buildSection(rows: BenchmarkRow[], policyVersion: string | null)
       : null,
     decidedBy: has ? decidedBy : null,
     badRules,
+    withoutRoundTrip: {
+      bad: independentBad,
+      baseRate: has ? independentBad / split.labelled : null,
+      confusion: has ? independent : null,
+    },
     holdsLabelled: split.holdsKnown,
     falseHolds: split.holdsKnown > 0 ? split.falseHolds : null,
     upperBound95: split.holdsKnown > 0 ? split.falseHoldsUpper95 : null,

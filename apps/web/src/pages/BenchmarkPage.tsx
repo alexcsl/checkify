@@ -165,8 +165,21 @@ export function BenchmarkPage() {
       {all.decidedBy && (
         <p className="section-note">
           A Market fails verdict decided by exit cost means the check's own $500 round-trip quote lost more than 15%, which is
-          also one of the bad rules. Those rows agree partly by construction. The other-signals column is the fairer test.
+          also one of the bad rules. Those rows agree partly by construction. The table below removes that rule.
         </p>
+      )}
+      {all.withoutRoundTrip?.confusion && (
+        <>
+          <VerdictTable
+            section={{ ...all, confusion: all.withoutRoundTrip.confusion, decidedBy: null }}
+            caption="The same verdicts, with bad judged only by price drop, liquidity loss and dead tokens"
+          />
+          <p className="section-note">
+            Without the round-trip rule, {pct(all.withoutRoundTrip.baseRate)} of held-out tokens went bad. Market fails:{" "}
+            {n(all.withoutRoundTrip.confusion.fails.bad)} of {n(all.withoutRoundTrip.confusion.fails.good + all.withoutRoundTrip.confusion.fails.bad)} bad.
+            Market holds: {n(all.withoutRoundTrip.confusion.holds.bad)} of {n(all.withoutRoundTrip.confusion.holds.good + all.withoutRoundTrip.confusion.holds.bad)} bad.
+          </p>
+        </>
       )}
 
       {all.bad > 0 && <RuleTable section={all} />}

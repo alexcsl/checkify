@@ -121,6 +121,30 @@ describe("buildBenchmark", () => {
     });
   });
 
+  it("rescores outcomes without the round-trip rule so exit-cost verdicts are not graded by their own measure", () => {
+    const [h1, h2, h3, h4] = mints("heldOut", 4);
+    const report = buildBenchmark(
+      [
+        row(h1!, "fails", "bad", { statuses: EXIT_FAIL, detailsJson: details("round-trip loss 40.0% > 15%") }),
+        row(h2!, "fails", "bad", { statuses: EXIT_FAIL, detailsJson: details("round-trip loss 40.0% > 15%", "liquidity -90.0% < -70%") }),
+        row(h3!, "holds", "good"),
+        row(h4!, "insufficient", "bad", { detailsJson: details("drawdown 60.0% > 50%") }),
+      ],
+      STATS,
+      NOW,
+    );
+    expect(report.allVersions.withoutRoundTrip).toEqual({
+      bad: 2,
+      baseRate: 0.5,
+      confusion: {
+        holds: { good: 1, bad: 0 },
+        caution: { good: 0, bad: 0 },
+        fails: { good: 1, bad: 1 },
+        insufficient: { good: 0, bad: 1 },
+      },
+    });
+  });
+
   it("reports the current policy separately from all versions", () => {
     const [h1, h2, h3] = mints("heldOut", 3);
     const [t1] = mints("train", 1);

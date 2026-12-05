@@ -41,6 +41,7 @@ export interface BenchmarkSection {
   confusion: ConfusionMatrix | null;
   decidedBy: Record<Verdict, { exitCost: Outcome; otherSignals: Outcome }> | null;
   badRules: Record<BadRule, { fired: number; only: number }>;
+  withoutRoundTrip?: { bad: number; baseRate: number | null; confusion: ConfusionMatrix | null };
   holdsLabelled: number;
   falseHolds: number | null;
   upperBound95: number | null;
