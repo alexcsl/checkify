@@ -23,7 +23,6 @@ export const XSTOCKS_FREEZE_AUTHORITY = "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6F
 export const FETCH_TIMEOUT_MS = 8_000;
 export const OWNER_BATCH = 10;
 export const OWNER_LOOKUP_MAX = 20;
-const RPC_429_RETRIES = 2;
 const MULTIPLIERS = [0.5, 1, 3] as const;
 const MAX_TRADE_POOLS = 3;
 const POOL_LABEL = /pool|vault|amm|raydium|orca|meteora|pump|lp\b/i;
@@ -64,29 +63,24 @@ interface MintInfo {
 async function rpcJson(
   f: typeof fetch, rpcUrl: string, body: string, opts: { fallbackUrl?: string; retry?: boolean } = {},
 ): Promise<Json | null> {
-  const attempt = async (url: string): Promise<Json | null> => {
-    for (let tries = 0; ; tries++) {
-      const out = await guard(async () => {
-        const res = await f(url, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-        const json: Json = res.ok ? await res.json() : null;
-        if (!res.ok || json?.error !== undefined) {
-          console.warn("rpc failed", res.status, String(json?.error?.code ?? ""), String(json?.error?.message ?? "").slice(0, 160));
-        }
-        return { limited: res.status === 429, json: json && json.error === undefined ? json : null };
-      });
-      if (!out?.limited || tries >= RPC_429_RETRIES) return out?.json ?? null;
-      await new Promise((r) => setTimeout(r, 300 * (tries + 1) + Math.random() * 300));
-    }
-  };
+  const attempt = async (url: string) =>
+    guard(async () => {
+      const res = await f(url, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      const json: Json = res.ok ? await res.json() : null;
+      if (!res.ok || json?.error !== undefined) {
+        console.warn("rpc failed", res.status, String(json?.error?.code ?? ""), String(json?.error?.message ?? "").slice(0, 160));
+      }
+      return { limited: res.status === 429, json: json && json.error === undefined ? (json as Json) : null };
+    });
   const first = await attempt(rpcUrl);
-  if (first) return first;
+  if (first?.json) return first.json;
   if (opts.fallbackUrl && opts.fallbackUrl !== rpcUrl) {
     const second = await attempt(opts.fallbackUrl);
-    if (second) return second;
+    if (second?.json) return second.json;
   }
-  if (!opts.retry) return null;
+  if (!opts.retry || first?.limited) return null;
   await new Promise((r) => setTimeout(r, 100));
-  return attempt(rpcUrl);
+  return (await attempt(rpcUrl))?.json ?? null;
 }
 
 async function fetchMint(

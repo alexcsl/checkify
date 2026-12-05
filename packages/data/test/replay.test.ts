@@ -314,6 +314,23 @@ describe("missing sources", () => {
     expect(recovered.token?.mintAuthority).not.toBe("unknown");
   });
 
+  it("does not retry an RPC that answers 429, since a throttled provider stays throttled", async () => {
+    const replay = fixtureFetch("replay", mint, fsStore(fixtureDir), RPC, fetch);
+    let rpcCalls = 0;
+    const f: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url === RPC) {
+        rpcCalls++;
+        return new Response("{}", { status: 429 });
+      }
+      return replay(input, init);
+    };
+    resetRwaCache();
+    const s = await fetchSnapshot(mint, sizeUsd(), { ...base({ mode: "live" }), fetch: f });
+    expect(s.token?.mintAuthority).toBe("unknown");
+    expect(rpcCalls).toBe(2);
+  });
+
   it("puts a timeout on every CoinGecko, Jupiter and RPC request", async () => {
     const replay = fixtureFetch("replay", mint, fsStore(fixtureDir), RPC, fetch);
     const signals: unknown[] = [];
