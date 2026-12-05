@@ -175,6 +175,8 @@ function sizeUniformity(s: MarketSnapshot, p: Policy): Signal {
     "coingecko", ENDPOINTS.trades);
 }
 
+const DRAINED_RESERVE_USD = 1;
+
 function turnover(s: MarketSnapshot, p: Policy): Signal {
   const b = p.turnoverRatio;
   const threshold = bandText(b, "x");
@@ -183,6 +185,11 @@ function turnover(s: MarketSnapshot, p: Policy): Signal {
   if (s.pools.length === 0 || reserve <= 0) {
     return make("turnover", "insufficient", null, threshold,
       "No pool reserves were available to compare against 24h volume.", "coingecko", ENDPOINTS.pools);
+  }
+  if (reserve < DRAINED_RESERVE_USD) {
+    return make("turnover", "insufficient", null, threshold,
+      `Pools hold under ${usd(DRAINED_RESERVE_USD)} in reserves, so 24h volume of ${usd(volume)} cannot be compared to them. The pool looks drained.`,
+      "coingecko", ENDPOINTS.pools);
   }
   const v = volume / reserve;
   return make("turnover", band(v, b), round1(v), threshold,

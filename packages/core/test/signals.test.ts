@@ -190,6 +190,12 @@ describe("turnover", () => {
     expect(s.value).toBe(3);
   });
   it("is insufficient with no pools", () => expectStatus(snap({ pools: [] }), "turnover", "insufficient"));
+  it("does not divide by a drained pool", () => {
+    const s = sig(snap({ pools: [pool("A", { reserveUsd: 0.0000759, volume24hUsd: 4_069_223 })] }), "turnover");
+    expect(s.status).toBe("insufficient");
+    expect(s.value).toBeNull();
+    expect(s.reason).toBe("Pools hold under $1 in reserves, so 24h volume of $4,069,223 cannot be compared to them. The pool looks drained.");
+  });
 });
 
 describe("pool_divergence", () => {
