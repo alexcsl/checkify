@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CheckError, checkToken, examples, getBoard, getQuote, isMint, usingMocks, type BoardItem, type CheckResponse, type QuoteResponse } from "../api.ts";
-import { LiveReceipt, pickShowcase } from "../components/LiveReceipt.tsx";
+import { CheckError, checkToken, examples, getBenchmark, getBoard, getQuote, isMint, resolveToken, usingMocks, type BoardItem, type CheckResponse, type QuoteResponse, type ResolveMatch } from "../api.ts";
+import { LiveReceipt, pickShowcase, showcaseItems } from "../components/LiveReceipt.tsx";
 import { SizeSlider, pickSliderToken } from "../components/SizeSlider.tsx";
 import { StickySummary } from "../components/StickySummary.tsx";
 import { BoardList } from "../components/BoardList.tsx";
@@ -13,7 +13,7 @@ import { BuyLink } from "../components/BuyLink.tsx";
 import { ExitReceipt } from "../components/ExitReceipt.tsx";
 import { ExitHistory } from "../components/ExitHistory.tsx";
 import { defaultPolicy, safeExitSize, type Status } from "@checkify/core";
-import { duration, shortAddress, signalLabel, timeAgo, tokenSymbol, usd, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
+import { FEE_BPS, backUsd, duration, feeUsd, plainReason, shortAddress, signalOrder, timeAgo, tokenSymbol, tokenTitle, usd, usdCompact, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
 
 const DEFAULT_SIZE = 500;
 
@@ -27,8 +27,12 @@ function readQuery(): { mint: string; size: number } {
 type State =
   | { kind: "idle" }
   | { kind: "loading"; mint: string; quote: QuoteResponse | null; startedAt: number }
+  | { kind: "resolving"; query: string }
+  | { kind: "pick"; query: string; matches: ResolveMatch[]; size: number }
   | { kind: "error"; message: string }
   | { kind: "done"; result: CheckResponse; requestedSize: number };
+
+const LINK_PATTERN = /^(https?:\/\/|www\.)|\b(pump\.fun|dexscreener\.com|birdeye\.so|geckoterminal\.com|solscan\.io|jup\.ag)\b/i;
 
 export function CheckPage() {
   const initial = readQuery();
@@ -36,8 +40,10 @@ export function CheckPage() {
   const [size, setSize] = useState(String(initial.size));
   const [state, setState] = useState<State>({ kind: "idle" });
   const [board, setBoard] = useState<BoardItem[]>([]);
-  const recent = board.slice(0, 3);
+  const [editing, setEditing] = useState(false);
+  const recent = board.filter((b) => b.confidence !== "low").slice(0, 3);
   const resultRef = useRef<HTMLDivElement>(null);
+  const pickRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -50,6 +56,7 @@ export function CheckPage() {
 
   async function run(nextMint: string, nextSize: number) {
     const id = ++requestId.current;
+    setEditing(false);
     setState({ kind: "loading", mint: nextMint, quote: null, startedAt: Date.now() });
     window.history.replaceState(null, "", `#/?mint=${encodeURIComponent(nextMint)}&size=${nextSize}`);
     try {
@@ -79,10 +86,45 @@ export function CheckPage() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  async function submit(input: string, nextSize: number) {
+    const query = input.trim();
+    if (isMint(query)) return run(query, nextSize);
+    const id = ++requestId.current;
+    setEditing(false);
+    setState({ kind: "resolving", query });
+    try {
+      const found = await resolveToken(query);
+      if (id !== requestId.current) return;
+      if (found.kind === "mint") {
+        setMint(found.mint);
+        return run(found.mint, nextSize);
+      }
+      setState({ kind: "pick", query, matches: found.matches, size: nextSize });
+      requestAnimationFrame(() => pickRef.current?.focus());
+    } catch (err) {
+      if (id !== requestId.current) return;
+      setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while looking up this token." });
+    }
+  }
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    void run(mint.trim(), Number(size));
+    void submit(mint, Number(size));
   }
+
+  function edit() {
+    setEditing(true);
+    requestAnimationFrame(() => document.getElementById("mint")?.focus());
+  }
+
+  const busy = state.kind === "loading" || state.kind === "resolving";
+  const barSymbol =
+    state.kind === "done"
+      ? tokenSymbol(state.result.token?.symbol, state.result.mint)
+      : state.kind === "loading"
+        ? shortAddress(state.mint)
+        : null;
+  const collapsed = barSymbol !== null && !editing;
 
   return (
     <>
@@ -92,13 +134,24 @@ export function CheckPage() {
         <section className="intro" aria-labelledby="intro-title">
           <p className="eyebrow">Solana exit check</p>
           <h1 id="intro-title">See what you get back before you buy.</h1>
-          <p>Paste a token. Checkify quotes a buy and an instant sell at your size and tells you if the market is real.</p>
+          <p>Paste a token. Checkify quotes buying it and selling straight back at your size, then shows what you would lose.</p>
         </section>
       )}
 
-      <form className="ticket" onSubmit={onSubmit} aria-label="Check a token">
+      {barSymbol !== null && (
+        <div className={`ticket-bar${collapsed ? "" : " is-open"}`}>
+          <span className="ticket-bar-text">
+            {barSymbol} <span aria-hidden="true">·</span> {usd(Number(size) || DEFAULT_SIZE)}
+          </span>
+          <button type="button" className="buy-text" onClick={edit} aria-expanded={!collapsed} aria-controls="check-form">
+            Edit<span className="sr-only"> token or size</span>
+          </button>
+        </div>
+      )}
+
+      <form id="check-form" className={`ticket${collapsed ? " is-collapsed" : ""}`} onSubmit={onSubmit} aria-label="Check a token">
         <div className="field field-mint">
-          <label htmlFor="mint">Token mint</label>
+          <label htmlFor="mint">Token address or link</label>
           <input
             id="mint"
             name="mint"
@@ -106,12 +159,12 @@ export function CheckPage() {
             onChange={(e) => setMint(e.target.value)}
             onPaste={(e) => {
               const pasted = e.clipboardData.getData("text").trim();
-              if (!isMint(pasted)) return;
+              if (!isMint(pasted) && !LINK_PATTERN.test(pasted)) return;
               e.preventDefault();
               setMint(pasted);
-              void run(pasted, Number(size) || DEFAULT_SIZE);
+              void submit(pasted, Number(size) || DEFAULT_SIZE);
             }}
-            placeholder="e.g. JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
+            placeholder="Paste a mint, pump.fun or DexScreener link, or a ticker"
             autoComplete="off"
             spellCheck={false}
             required
@@ -133,8 +186,8 @@ export function CheckPage() {
             <span id="size-unit" className="unit">USD</span>
           </div>
         </div>
-        <button type="submit" className="primary" disabled={state.kind === "loading"}>
-          {state.kind === "loading" ? "Checking" : "Check market"}
+        <button type="submit" className="primary" disabled={busy}>
+          {state.kind === "resolving" ? "Finding token" : state.kind === "loading" ? "Checking" : "Check exit"}
         </button>
       </form>
 
@@ -169,7 +222,7 @@ export function CheckPage() {
 
       {state.kind === "idle" && <Differences items={board} />}
 
-      {recent.length > 0 && state.kind !== "done" && state.kind !== "loading" && (
+      {recent.length > 0 && (state.kind === "idle" || state.kind === "error") && (
         <section className="recent" aria-labelledby="recent-title">
           <div className="recent-head">
             <h2 id="recent-title" className="subsection-title">Checked recently</h2>
@@ -189,32 +242,67 @@ export function CheckPage() {
 
       <div aria-live="polite">
         {state.kind === "loading" && <LoadingResult quote={state.quote} />}
+        {state.kind === "resolving" && <p className="status-line">Finding the token for {state.query.length > 48 ? `${state.query.slice(0, 45)}...` : state.query}.</p>}
         {state.kind === "error" && <p className="error-line" role="alert">{state.message}</p>}
       </div>
 
+      {state.kind === "pick" && (
+        <div className="pick" ref={pickRef} tabIndex={-1} role="region" aria-labelledby="pick-title">
+          <h2 id="pick-title" className="subsection-title">Several tokens match &ldquo;{state.query}&rdquo;. Pick one.</h2>
+          <ul className="pick-list">
+            {state.matches.map((m) => (
+              <li key={m.mint}>
+                <button
+                  type="button"
+                  className="pick-item"
+                  onClick={() => {
+                    setMint(m.mint);
+                    void run(m.mint, state.size);
+                  }}
+                >
+                  <span className="pick-symbol">{m.symbol ? m.symbol.replace(/^\$/, "") : shortAddress(m.mint)}</span>
+                  {m.name && m.name.toLowerCase() !== (m.symbol ?? "").replace(/^\$/, "").toLowerCase() && <span className="pick-name">{m.name}</span>}
+                  <span className="pick-meta">
+                    {[m.reserveUsd !== null ? `${usdCompact(m.reserveUsd)} liquidity` : null, m.dex, shortAddress(m.mint)].filter(Boolean).join(" · ")}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {state.kind === "done" && (
         <div className="result" ref={resultRef} tabIndex={-1} aria-label="Check result">
-          <Result result={state.result} requestedSize={state.requestedSize} />
+          <Result result={state.result} requestedSize={state.requestedSize} onRecheck={() => void run(state.result.mint, state.requestedSize)} />
         </div>
       )}
     </>
   );
 }
 
-function Result({ result, requestedSize }: { result: CheckResponse; requestedSize: number }) {
+function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; requestedSize: number; onRecheck: () => void }) {
   const worst: Record<CheckResponse["verdict"], Status | null> = { holds: null, caution: "caution", fails: "fail", insufficient: "insufficient" };
-  const decidedBy = result.signals.filter((s) => s.status === worst[result.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id));
-  const name = result.token ? `${result.token.name} (${result.token.symbol.replace(/^\$/, "")})` : shortAddress(result.mint);
+  const decidedBy = result.signals
+    .filter((s) => s.status === worst[result.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id))
+    .sort((a, b) => signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
+  const name = tokenTitle(result.token, result.mint);
+  const cause = decidedBy[0] ? plainReason(result.verdict, decidedBy[0].id, decidedBy[0].reason) : null;
+  const exitStatus = result.signals.find((s) => s.id === "exit_test")?.status;
+  const canBuy = (result.verdict === "holds" || result.verdict === "caution") && (exitStatus === "pass" || exitStatus === "caution");
+  const buyLabel = canBuy ? `Buy ${usd(requestedSize)} via Jupiter` : null;
+  const unverified = useUnverifiedRecord(result.verdict === "insufficient");
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
   const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
   const safeText = !safe
     ? null
     : safe.kind === "below"
-      ? `under ${usd(safe.usd)}`
+      ? `None. Even ${usd(safe.usd)} loses more than ${safe.maxLossPct}%.`
       : safe.kind === "above"
         ? `over ${usd(safe.usd)}`
         : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
   const heroRef = useRef<HTMLElement>(null);
+  const share = <ShareCard result={result} requestedSize={requestedSize} reason={decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null} />;
   return (
     <>
       <StickySummary
@@ -223,12 +311,13 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
         verdict={result.verdict}
         inUsd={main?.inUsd ?? null}
         outUsd={main?.outUsd ?? null}
-        safeText={safeText}
+        safeText={safe?.kind === "below" ? "none" : safeText}
+        buyLabel={buyLabel}
+        onBuy={goToBuy}
       />
       {usingMocks && requestedSize !== result.sizeUsd && (
         <p className="notice">
-          Demo mode shows recorded quotes for {result.sizeUsd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}. Live
-          checks at your size start once the API is deployed.
+          This preview shows recorded quotes for {usd(result.sizeUsd)}, not your size.
         </p>
       )}
 
@@ -237,9 +326,17 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
         <div className="verdict-head">
           <p className="token-name">{name}</p>
           <h2 id="verdict-title">{verdictLabel[result.verdict]}</h2>
+          {cause && (
+            <p className="verdict-cause">
+              {cause[0]!.toUpperCase() + cause.slice(1)}
+              {decidedBy.length > 1 ? `, and ${decidedBy.length - 1} more below` : ""}.
+            </p>
+          )}
           <p className="verdict-summary">{verdictSummary[result.verdict]}</p>
-          {decidedBy.length > 0 && (
-            <p className="verdict-cause">Decided by: {decidedBy.map((s) => signalLabel[s.id]).join(", ")}</p>
+          {unverified && (
+            <p className="verdict-summary">
+              In our track record, {unverified.bad} of {unverified.total} tokens we could not verify went bad within 24h.
+            </p>
           )}
         </div>
         <dl className="verdict-meta">
@@ -248,7 +345,7 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
               <dt>Safe exit size</dt>
               <dd>
                 {safeText}
-                <span className="meta-hint"> with {safe!.maxLossPct}% or less lost</span>
+                {safe!.kind !== "below" && <span className="meta-hint"> with {safe!.maxLossPct}% or less lost</span>}
               </dd>
             </div>
           )}
@@ -258,7 +355,10 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
           </div>
           <div>
             <dt>Checked</dt>
-            <dd><time dateTime={result.asOf}>{utcStamp(result.asOf)}</time></dd>
+            <dd>
+              <time dateTime={result.asOf} title={utcStamp(result.asOf)}>{timeAgo(result.asOf)}</time>{" "}
+              <button type="button" className="buy-text" onClick={onRecheck}>Re-check now</button>
+            </dd>
           </div>
           <div>
             <dt>Mint</dt>
@@ -269,11 +369,22 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
         {main && (
           <div className="result-receipt">
             <ExitReceipt inUsd={main.inUsd} outUsd={main.outUsd} verdict={result.verdict} />
+            {buyLabel && (
+              <>
+                <p className="fee-note">
+                  Buying through Checkify adds a {FEE_BPS / 100}% fee ({feeUsd(requestedSize)} at {usd(requestedSize)}).
+                </p>
+                <button type="button" className="primary receipt-buy" onClick={goToBuy}>
+                  {buyLabel}
+                </button>
+              </>
+            )}
+            {share}
           </div>
         )}
       </section>
 
-      <ShareCard result={result} requestedSize={requestedSize} reason={decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null} />
+      {!main && share}
 
       <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} hideHeadline={Boolean(main)} />
 
@@ -297,6 +408,33 @@ function Result({ result, requestedSize }: { result: CheckResponse; requestedSiz
       <BuyLink mint={result.mint} verdict={result.verdict} sizeUsd={requestedSize} />
     </>
   );
+}
+
+function goToBuy() {
+  const el = document.getElementById("buy");
+  if (!el) return;
+  el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  el.focus({ preventScroll: true });
+}
+
+function useUnverifiedRecord(enabled: boolean): { bad: number; total: number } | null {
+  const [record, setRecord] = useState<{ bad: number; total: number } | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    getBenchmark().then(
+      (report) => {
+        const cell = report.heldOut.confusion?.insufficient;
+        const total = cell ? cell.good + cell.bad : 0;
+        if (live && cell && total > 0) setRecord({ bad: cell.bad, total });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return enabled ? record : null;
 }
 
 function HeroExample({ items }: { items: BoardItem[] }) {
@@ -349,30 +487,31 @@ function LoadingResult({ quote }: { quote: QuoteResponse | null }) {
   );
 }
 
-const differences: { title: string; body: string; icon: string }[] = [
-  { title: "Exit cost in dollars", body: "A real buy and sell quote at your size, not a liquidity number.", icon: "M4 17l6-6 4 4 6-8M14 7h6v6" },
-  { title: "Safe exit size", body: "The largest trade you can leave with under 5% lost.", icon: "M4 16a8 8 0 0 1 16 0M12 16l4.5-5" },
-  { title: "Fake volume and insiders", body: "Wash trading, holder concentration and pool divergence, with sources.", icon: "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" },
-  { title: "Alerts when it gets worse", body: "Watch a token on Telegram. Get a message when the exit cost rises.", icon: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" },
+const differences: { title: string; body: string }[] = [
+  { title: "Your exit in dollars.", body: "A Jupiter buy quote and a sell quote for the tokens it returns, at your size." },
+  { title: "Safe exit size.", body: "The largest trade that loses 5% or less on the way out." },
+  { title: "One named reason.", body: "Each verdict says which check decided it, with the threshold and the data source." },
 ];
 
 function Differences({ items }: { items: BoardItem[] }) {
-  const demo = pickSliderToken(items);
+  const demo = pickSliderToken(showcaseItems(items));
+  const first = demo?.curve[0];
+  const last = demo?.curve[demo.curve.length - 1];
+  const at = (p: { inUsd: number; lossPct: number }) => backUsd(p.inUsd * (1 - Math.max(p.lossPct, 0) / 100), p.inUsd);
   return (
     <section className={`diff${demo ? "" : " no-demo"}`} aria-labelledby="diff-title">
       <div className="diff-copy">
         <span className="stripe-rule" aria-hidden="true" />
         <h2 id="diff-title" className="diff-title">A chart shows the last price. Checkify shows your exit.</h2>
-        <p className="diff-lede">The same token can be fine at $250 and a trap at $1,500. Drag the size and watch what comes back.</p>
+        <p className="diff-lede">
+          {demo && first && last && first !== last
+            ? `${tokenSymbol(demo.symbol, demo.mint)}, checked ${timeAgo(demo.checkedAt)}: ${usd(first.inUsd)} in returned ${at(first)}, ${usd(last.inUsd)} in returned ${at(last)}. Drag the size and watch what comes back.`
+            : "The same token can be fine at $250 and a trap at $1,500."}
+        </p>
         <ul className="diff-list">
           {differences.map((d) => (
             <li key={d.title}>
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <path d={d.icon} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span>
-                <strong>{d.title}</strong> {d.body}
-              </span>
+              <strong>{d.title}</strong> {d.body}
             </li>
           ))}
         </ul>

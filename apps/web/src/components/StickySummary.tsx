@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Verdict } from "@checkify/core";
-import { usd, verdictLabel } from "../format.ts";
+import { backUsd, usd, verdictLabel } from "../format.ts";
 
 interface Props {
   target: RefObject<HTMLElement | null>;
@@ -10,10 +10,12 @@ interface Props {
   inUsd: number | null;
   outUsd: number | null;
   safeText: string | null;
+  buyLabel?: string | null;
+  onBuy?: () => void;
 }
 
 /** A thin bar that keeps the verdict and the exit in view once the result header scrolls away. */
-export function StickySummary({ target, symbol, verdict, inUsd, outUsd, safeText }: Props) {
+export function StickySummary({ target, symbol, verdict, inUsd, outUsd, safeText, buyLabel, onBuy }: Props) {
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -25,17 +27,22 @@ export function StickySummary({ target, symbol, verdict, inUsd, outUsd, safeText
   }, [target]);
 
   return createPortal(
-    <div className={`sticky-summary verdict-${verdict}${shown ? " is-shown" : ""}`} aria-hidden={!shown}>
+    <div className={`sticky-summary verdict-${verdict}${shown ? " is-shown" : ""}`} inert={!shown}>
       <div className="sticky-inner">
         <span className="sticky-symbol">{symbol}</span>
         <span className={`receipt-pill verdict-${verdict}`}>{verdictLabel[verdict]}</span>
         {inUsd !== null && outUsd !== null && (
           <span className="sticky-exit">
-            {usd(inUsd)} <span aria-hidden="true">→</span> <strong>{usd(outUsd)}</strong>
+            {usd(inUsd)} <span aria-hidden="true">→</span> <strong>{backUsd(outUsd, inUsd)}</strong>
           </span>
         )}
         {safeText && <span className="sticky-safe">Safe size {safeText}</span>}
-        <button type="button" className="sticky-top" tabIndex={shown ? 0 : -1} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+        {buyLabel && onBuy && (
+          <button type="button" className="sticky-buy" onClick={onBuy}>
+            {buyLabel}
+          </button>
+        )}
+        <button type="button" className="sticky-top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
           New check
         </button>
       </div>

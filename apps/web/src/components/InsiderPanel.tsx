@@ -1,5 +1,5 @@
 import type { InsiderInfo, LaunchpadInfo, Signal } from "@checkify/core";
-import { shortAddress, statusLabel, utcStamp } from "../format.ts";
+import { humanizeReason, shortAddress, statusLabel, utcStamp } from "../format.ts";
 
 const bucketLabel = (key: string): string => {
   if (key === "top_10") return "Top 10";
@@ -8,6 +8,7 @@ const bucketLabel = (key: string): string => {
 };
 
 const pct = (n: number): string => `${Math.round(n * 100) / 100}%`;
+const score = (n: number | null | undefined): string => (typeof n === "number" ? String(Math.round(n)) : "-");
 
 function launchpadText(lp: LaunchpadInfo | null): string {
   if (!lp) return "No launchpad record";
@@ -90,8 +91,8 @@ export function InsiderPanel({ insider, bundle }: { insider: InsiderInfo | null 
                 {insider.gtScore !== null ? `${Math.round(insider.gtScore)} / 100` : "No data"}
                 {gt && (
                   <span className="insider-sub">
-                    Pool {gt.pool ?? "-"}, transactions {gt.transaction ?? "-"}, creation {gt.creation ?? "-"}, info {gt.info ?? "-"}, holders{" "}
-                    {gt.holders ?? "-"}
+                    Pool {score(gt.pool)}, transactions {score(gt.transaction)}, creation {score(gt.creation)}, info {score(gt.info)}, holders{" "}
+                    {score(gt.holders)}
                   </span>
                 )}
               </dd>
@@ -105,25 +106,34 @@ export function InsiderPanel({ insider, bundle }: { insider: InsiderInfo | null 
               {bundle.status === "insufficient"
                 ? "Not measured"
                 : `${statusLabel[bundle.status]}: ${bundle.value ?? 0}% of early buy volume`}
-              <span className="insider-sub">{bundle.reason}</span>
+              <span className="insider-sub">{humanizeReason(bundle.reason)}</span>
             </dd>
           </div>
         )}
       </dl>
 
       <p className="insider-source">
-        Source: CoinGecko <code>{insider?.endpoint ?? "/onchain/networks/solana/tokens/{token_address}/info"}</code>
-        {bundle && (
-          <>
-            {" "}and <code>{bundle.endpoint}</code>
-          </>
-        )}
-        . Powered by{" "}
+        Source: CoinGecko token info and pool trades. Powered by{" "}
         <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
           CoinGecko
         </a>
         .
       </p>
+      <details className="signal-more">
+        <summary>Data sources</summary>
+        <ul className="source-list">
+          <li>
+            <span>Token info</span>
+            <code>{insider?.endpoint ?? "/onchain/networks/solana/tokens/{token_address}/info"}</code>
+          </li>
+          {bundle && (
+            <li>
+              <span>Launch bundle</span>
+              <code>{bundle.endpoint}</code>
+            </li>
+          )}
+        </ul>
+      </details>
     </section>
   );
 }

@@ -7,7 +7,7 @@
     holds: ["Market holds", "Every deciding signal passed at this trade size."],
     caution: ["Caution", "At least one signal is outside its pass range."],
     fails: ["Market fails", "At least one signal crossed its fail threshold. Getting out may cost more than the chart suggests."],
-    insufficient: ["Insufficient data", "There is not enough data to judge this market yet."],
+    insufficient: ["Not verified", "Checkify could not verify this market: there is not enough trade or pool data yet. Unverified long-tail tokens often go bad."],
   };
   const LABEL = {
     exit_test: "Exit test",
@@ -72,15 +72,34 @@
     @keyframes sh { from { background-position:200% 0; } to { background-position:-200% 0; } }
     @media (prefers-reduced-motion: reduce) { .sk { animation:none; } }
     .attr { margin:10px 0 0; font-size:11px; color:var(--muted); text-align:center; }
+    .mult { color:var(--muted); font-size:11px; }
+    .ctx { color:var(--muted); }
+    .ctx-h { margin:0 0 6px; font-size:12px; color:var(--muted); }
+    .ctx .sig li { border-color:var(--line); }
     .attr a { color:var(--muted); }
   `;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const usd = (n) => {
-    const d = Math.abs(n) >= 100 ? 0 : 2;
+    const whole = Math.abs(n - Math.round(n)) < 0.005;
+    const d = Math.abs(n) >= 100 && whole ? 0 : 2;
     return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d });
   };
-  const pct = (n) => `${n > 0.05 ? "-" : ""}${Math.abs(Math.round(n * 10) / 10).toFixed(1)}%`;
+  const cents = (n) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const back = (out, inUsd) => (out >= inUsd ? usd(out) : cents(Math.floor(out * 100 + 1e-6) / 100));
+  const lost = (inUsd, out) => (out >= inUsd ? usd(0) : cents(Math.ceil((inUsd - out) * 100 - 1e-6) / 100));
+  const pct = (n) => {
+    const abs = Math.abs(n);
+    const d = abs > 0 && abs < 1 ? 2 : 1;
+    const shown = abs > 0 && abs < 0.01 ? 0.01 : Number(abs.toFixed(d));
+    return `${shown === 0 ? "" : n > 0 ? "-" : "+"}${shown.toFixed(d)}%`;
+  };
+  const humanize = (text) =>
+    String(text ?? "").replace(/\b(\d+(?:\.\d+)?) minutes\b/g, (m, n) => {
+      const v = Number(n);
+      if (!Number.isFinite(v) || v < 120) return m;
+      return v < 2880 ? `${(v / 60).toFixed(1)} hours` : `${(v / 1440).toFixed(1)} days`;
+    });
 
   function safeExit(trips) {
     const pts = [...(trips ?? [])].filter((r) => r.inUsd > 0).sort((a, b) => a.inUsd - b.inUsd);
@@ -106,17 +125,24 @@
     const inUsd = Number(main.inUsd);
     const outUsd = Number(main.outUsd);
     const kept = Math.min(Math.max(outUsd / inUsd, 0), 1) * 100;
-    return `<div class="card"><div class="amounts"><div><small>You put in</small><b>${usd(inUsd)}</b></div><div><small>You get back</small><b class="out">${usd(outUsd)}</b></div></div>
-      <div class="bar" role="img" aria-label="${esc(`Returns ${usd(outUsd)} of ${usd(inUsd)}`)}"><span style="width:${kept}%"></span></div>
-      <div class="foot"><span>Round-trip cost <b>${usd(inUsd - outUsd)}</b></span><span class="mono">${pct(Number(main.lossPct))}</span></div></div>`;
+    return `<div class="card"><div class="amounts"><div><small>You put in</small><b>${usd(inUsd)}</b></div><div><small>You get back</small><b class="out">${back(outUsd, inUsd)}</b></div></div>
+      <div class="bar" role="img" aria-label="${esc(`Returns ${back(outUsd, inUsd)} of ${usd(inUsd)}`)}"><span style="width:${kept}%"></span></div>
+      <div class="foot"><span>Round-trip cost <b>${lost(inUsd, outUsd)}</b></span><span class="mono">${pct(Number(main.lossPct))}</span></div></div>`;
   }
 
   function result(r, size) {
     const [label, summary] = VERDICT[r.verdict] ?? VERDICT.insufficient;
-    const name = r.token ? `${esc(r.token.name)} (${esc(String(r.token.symbol).replace(/^\$/, ""))})` : esc(r.mint.slice(0, 4) + "..." + r.mint.slice(-4));
+    const symbol = r.token ? String(r.token.symbol).replace(/^\$/, "") : "";
+    const name = !r.token
+      ? esc(r.mint.slice(0, 4) + "..." + r.mint.slice(-4))
+      : !r.token.name || r.token.name.toLowerCase() === symbol.toLowerCase()
+        ? esc(symbol)
+        : `${esc(r.token.name)} (${esc(symbol)})`;
     const main = r.roundTrips?.find((t) => t.multiplier === 1);
-    const flagged = r.signals.filter((s) => s.status === "fail" || s.status === "caution");
-    flagged.sort((a, b) => (CONTEXT_ONLY.includes(a.id) ? 1 : 0) - (CONTEXT_ONLY.includes(b.id) ? 1 : 0) || (a.status === "fail" ? -1 : 1));
+    const deciding = r.signals.filter((s) => !CONTEXT_ONLY.includes(s.id));
+    const context = r.signals.filter((s) => CONTEXT_ONLY.includes(s.id) && (s.status === "fail" || s.status === "caution"));
+    const flagged = deciding.filter((s) => s.status === "fail" || s.status === "caution");
+    flagged.sort((a, b) => (a.status === "fail" ? -1 : 1) - (b.status === "fail" ? -1 : 1));
     const safe = safeExit(r.roundTrips);
     let html = `<div class="v-${esc(r.verdict)}"><p class="token">${name}</p><p class="verdict">${esc(label)}</p><p class="summary">${esc(summary)}</p>`;
     if (main) {
@@ -127,16 +153,22 @@
     html += `</div>`;
     if (safe) html += `<p class="safe">Safe exit size <b>${esc(safe)}</b> with ${PASS_LOSS}% or less lost</p>`;
     if (r.roundTrips?.length > 1) {
-      html += `<table><thead><tr><th>Size</th><th>Put in</th><th>Get back</th><th>Cost</th></tr></thead><tbody>${r.roundTrips
-        .map((t) => `<tr><td>${Number(t.multiplier)}x</td><td>${usd(t.inUsd)}</td><td>${usd(t.outUsd)}</td><td class="mono">${pct(t.lossPct)}</td></tr>`)
+      html += `<table><thead><tr><th>Put in</th><th>Get back</th><th>Cost</th></tr></thead><tbody>${r.roundTrips
+        .map((t) => `<tr><td>${usd(t.inUsd)} <span class="mult">${Number(t.multiplier)}x</span></td><td>${back(t.outUsd, t.inUsd)}</td><td class="mono">${pct(t.lossPct)}</td></tr>`)
         .join("")}</tbody></table><br>`;
     }
     if (flagged.length) {
       html += `<ul class="sig">${flagged
-        .map((s) => `<li class="${esc(s.status)}"><strong>${esc(LABEL[s.id] ?? s.id)}${CONTEXT_ONLY.includes(s.id) ? " (context only)" : ""}</strong>${esc(s.reason)}</li>`)
+        .map((s) => `<li class="${esc(s.status)}"><strong>${esc(LABEL[s.id] ?? s.id)}</strong>${esc(humanize(s.reason))}</li>`)
         .join("")}</ul>`;
     } else {
-      html += `<p class="ok">All ${r.signals.length} signals passed.</p>`;
+      const passed = deciding.filter((s) => s.status === "pass").length;
+      html += `<p class="ok">${passed === deciding.length ? `All ${passed} deciding signals passed.` : `${passed} of ${deciding.length} deciding signals passed. The rest had no data.`}</p>`;
+    }
+    if (context.length) {
+      html += `<div class="ctx"><p class="ctx-h">Context, does not change the verdict</p><ul class="sig">${context
+        .map((s) => `<li><strong>${esc(LABEL[s.id] ?? s.id)}</strong>${esc(humanize(s.reason))}</li>`)
+        .join("")}</ul></div>`;
     }
     html += `<p class="meta">Confidence ${esc(r.confidence)}. Quoted ${timeAgo(r.asOf)} from ${r.sample.trades.toLocaleString("en-US")} trades by ${r.sample.wallets.toLocaleString("en-US")} wallets.</p>
       <a class="full" href="${SITE}/#/?mint=${encodeURIComponent(r.mint)}&size=${size}" target="_blank" rel="noopener">Open full check</a>`;

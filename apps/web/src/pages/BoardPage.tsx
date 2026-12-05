@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckError, getBoard, usingMocks, type BoardFilter, type BoardResponse } from "../api.ts";
+import { CheckError, getBoard, usingMocks, type BoardFilter, type BoardItem, type BoardResponse } from "../api.ts";
 import { BoardList } from "../components/BoardList.tsx";
 
 const filters: { id: BoardFilter; label: string }[] = [
@@ -8,7 +8,7 @@ const filters: { id: BoardFilter; label: string }[] = [
   { id: "caution", label: "Caution" },
   { id: "holds", label: "Market holds" },
   { id: "rwa", label: "Tokenized stocks and assets" },
-  { id: "insufficient", label: "Insufficient data" },
+  { id: "insufficient", label: "Not verified" },
 ];
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; board: BoardResponse };
@@ -32,10 +32,10 @@ export function BoardPage() {
   return (
     <section className="board-page" aria-labelledby="board-title">
       <div className="intro">
-        <h1 id="board-title">What is moving on Solana, and can you get out</h1>
+        <h1 id="board-title">What is moving on Solana, and can you get out?</h1>
         <p>
-          The latest verdict for each token Checkify sampled in the last 48 hours, with what a $500 round trip returns right
-          now. Open any card for the full check.
+          The latest verdict for each token Checkify sampled in the last 48 hours, with what a $500 round trip returned when
+          last checked. Open any card to check it again.
         </p>
       </div>
 
@@ -54,7 +54,7 @@ export function BoardPage() {
       </div>
 
       {usingMocks && (
-        <p className="notice">Demo mode shows the recorded example tokens. The live board fills from the API.</p>
+        <p className="notice">This preview shows recorded example tokens only.</p>
       )}
 
       <div aria-live="polite">
@@ -68,6 +68,7 @@ export function BoardPage() {
           </p>
         )}
       </div>
+      {state.kind === "done" && state.board.items.length > 0 && filter === "all" && <Distribution items={state.board.items} />}
       {state.kind === "done" && state.board.items.length > 0 && <BoardList items={state.board.items} />}
 
       <p className="pf-attribution">
@@ -79,4 +80,15 @@ export function BoardPage() {
       </p>
     </section>
   );
+}
+
+function Distribution({ items }: { items: BoardItem[] }) {
+  const count = (v: BoardItem["verdict"]) => items.filter((i) => i.verdict === v).length;
+  const parts = [
+    `${count("holds")} of ${items.length} sampled tokens hold`,
+    count("caution") ? `${count("caution")} need caution` : null,
+    count("fails") ? `${count("fails")} fail` : null,
+    count("insufficient") ? `${count("insufficient")} could not be verified` : null,
+  ].filter(Boolean);
+  return <p className="board-dist">{parts.join(", ")}.</p>;
 }

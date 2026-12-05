@@ -19,22 +19,45 @@ export interface ExampleToken {
   verdict: Verdict;
 }
 
+export interface Outcome {
+  good: number;
+  bad: number;
+}
+
 export interface ConfusionMatrix {
-  holds: { good: number; bad: number };
-  caution: { good: number; bad: number };
-  fails: { good: number; bad: number };
-  insufficient: { good: number; bad: number };
+  holds: Outcome;
+  caution: Outcome;
+  fails: Outcome;
+  insufficient: Outcome;
+}
+
+export type BadRule = "drawdown" | "roundTrip" | "liquidity" | "deadToken";
+
+export interface BenchmarkSection {
+  policyVersion: string | null;
+  labelled: number;
+  bad: number;
+  baseRate: number | null;
+  confusion: ConfusionMatrix | null;
+  decidedBy: Record<Verdict, { exitCost: Outcome; otherSignals: Outcome }> | null;
+  badRules: Record<BadRule, { fired: number; only: number }>;
+  holdsLabelled: number;
+  falseHolds: number | null;
+  upperBound95: number | null;
 }
 
 export interface BenchmarkReport {
+  days: number;
   cohorts: number;
+  tokensSampled: number;
   labelled: number;
+  expiredUnlabelled: number;
   firstLabelsOn: string;
-  heldOut: {
-    confusion: ConfusionMatrix | null;
-    falseHolds: number | null;
-    upperBound95: number | null;
-  };
+  currentPolicyVersion: string | null;
+  current: BenchmarkSection | null;
+  allVersions: BenchmarkSection;
+  heldOut: BenchmarkSection;
+  policyVersions: { version: string; labelled: number; heldOutLabelled: number; heldOutBad: number }[];
 }
 
 export class CheckError extends Error {
@@ -114,9 +137,62 @@ export async function buildSwap(req: SwapRequest, userPublicKey: string): Promis
 }
 
 const MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const MINT_URL_PATTERN = /(pump\.fun\/(coin\/)?|birdeye\.so\/token\/|solscan\.io\/token\/|gmgn\.ai\/(sol\/)?token\/|jup\.ag\/)/i;
 
 export function isMint(value: string): boolean {
   return MINT_PATTERN.test(value);
+}
+
+export interface ResolveMatch {
+  mint: string;
+  symbol: string | null;
+  name: string | null;
+  reserveUsd: number | null;
+  dex: string | null;
+}
+
+export type ResolveResult = { kind: "mint"; mint: string } | { kind: "matches"; matches: ResolveMatch[] };
+
+/** Turns a link, pool address, ticker or name into a mint, or a short list of candidates to pick from. */
+export async function resolveToken(q: string): Promise<ResolveResult> {
+  const query = q.trim();
+  if (isMint(query)) return { kind: "mint", mint: query };
+  if (!query) throw new CheckError("invalid", "Paste a token mint, a pump.fun or DexScreener link, or a ticker.");
+  if (!API_URL) {
+    const lower = query.toLowerCase().replace(/^\$/, "");
+    const hit = examples.find((ex) => query.includes(ex.mint) || ex.symbol.replace(/^\$/, "").toLowerCase() === lower);
+    if (hit) return { kind: "mint", mint: hit.mint };
+    throw new CheckError("not_found", "Demo mode only knows the example tokens below. Pick one of them.");
+  }
+  const found = query.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g)?.find(isMint);
+  const embedded = found && MINT_URL_PATTERN.test(query) ? found : undefined;
+  const linkError = () => new CheckError("not_found", "Could not look up that link right now. Paste the token mint instead.");
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/resolve?q=${encodeURIComponent(query)}`, { headers: { accept: "application/json" } });
+  } catch {
+    if (embedded) return { kind: "mint", mint: embedded };
+    if (found) throw linkError();
+    throw new CheckError("network", "Could not look up that token right now. Paste the mint address instead.");
+  }
+  if (res.status === 400) {
+    throw new CheckError("invalid", "Checkify could not read that. Paste a token mint, a pump.fun or DexScreener link, or a ticker.");
+  }
+  if (res.status === 404) {
+    if (embedded) return { kind: "mint", mint: embedded };
+    if (found) throw linkError();
+    throw new CheckError("not_found", "No Solana token matched that. Try pasting the mint address from the token page.");
+  }
+  if (res.status === 429) throw new CheckError("server", "Too many lookups right now. Try again in a minute.");
+  if (!res.ok && embedded) return { kind: "mint", mint: embedded };
+  if (!res.ok && found) throw linkError();
+  if (!res.ok) throw new CheckError("server", "Could not look up that token right now. Paste the mint address instead.");
+  const body = (await res.json()) as { mint?: string; via?: "mint" | "pool"; matches?: ResolveMatch[] };
+  if (body.mint && isMint(body.mint)) return { kind: "mint", mint: body.mint };
+  const matches = (body.matches ?? []).filter((m) => isMint(m.mint));
+  if (matches.length === 1) return { kind: "mint", mint: matches[0]!.mint };
+  if (matches.length === 0) throw new CheckError("not_found", "No Solana token matched that. Try pasting the mint address from the token page.");
+  return { kind: "matches", matches };
 }
 
 export async function checkToken(mint: string, sizeUsd: number): Promise<CheckResponse> {
@@ -132,7 +208,7 @@ export async function checkToken(mint: string, sizeUsd: number): Promise<CheckRe
     if (!load) {
       throw new CheckError(
         "not_found",
-        "Demo mode only has recorded data for the example tokens below. Pick one of them, or run with VITE_API_URL set for live checks.",
+        "This preview only has recorded data for the example tokens below. Pick one of them.",
       );
     }
     return load();
@@ -181,6 +257,17 @@ export interface PortfolioRow {
   flag: "loss" | "cannot_sell" | null;
   lastCheck: { verdict: Verdict; sizeUsd: number; checkedAt: string } | null;
   pnl?: { realizedUsd: number | null; unrealizedUsd: number | null } | null;
+  baseAsset?: "SOL" | "USDC" | "USDT";
+}
+
+const BASE_MINTS = new Set([
+  "So11111111111111111111111111111111111111112",
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+]);
+
+export function isBaseAsset(row: Pick<PortfolioRow, "mint" | "baseAsset">): boolean {
+  return Boolean(row.baseAsset) || BASE_MINTS.has(row.mint);
 }
 
 export interface PortfolioResponse {
@@ -201,7 +288,7 @@ export async function getPortfolio(owner: string): Promise<PortfolioResponse> {
   if (!isMint(owner)) {
     throw new CheckError("invalid", "That is not a Solana wallet address. Paste the 32 to 44 character address.");
   }
-  if (!API_URL) throw new CheckError("server", "The portfolio check needs the live API. Run with VITE_API_URL set.");
+  if (!API_URL) throw new CheckError("server", "Wallet checks are not available in this preview.");
   let res: Response;
   try {
     res = await fetch(`${API_URL}/portfolio?owner=${encodeURIComponent(owner)}`, { headers: { accept: "application/json" } });
@@ -229,7 +316,7 @@ export interface BoardItem {
   sizeUsd: number;
   exitLossPct: number | null;
   exitOutUsd: number | null;
-  curve?: { inUsd: number; lossPct: number }[] | null;
+  curve?: { inUsd: number; lossPct: number; outUsd?: number }[] | null;
   reason: string | null;
   reasonSignal: string | null;
   checkedAt: string;
@@ -262,7 +349,7 @@ function mockBoardItem(ex: ExampleToken, r: CheckResponse): BoardItem {
     sizeUsd: r.sizeUsd,
     exitLossPct: main?.lossPct ?? null,
     exitOutUsd: main?.outUsd ?? null,
-    curve: r.roundTrips ? [...r.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((t) => ({ inUsd: t.inUsd, lossPct: t.lossPct })) : null,
+    curve: r.roundTrips ? [...r.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((t) => ({ inUsd: t.inUsd, lossPct: t.lossPct, outUsd: t.outUsd })) : null,
     reason: top ? (top.reason.split(/(?<=\.)\s/)[0] ?? top.reason) : null,
     reasonSignal: top?.id ?? null,
     checkedAt: r.asOf,
@@ -310,18 +397,65 @@ export async function getStats(): Promise<PublicStats | null> {
   }
 }
 
-const EMPTY_BENCHMARK: BenchmarkReport = {
-  cohorts: 0,
+const emptySection = (policyVersion: string | null = null): BenchmarkSection => ({
+  policyVersion,
   labelled: 0,
+  bad: 0,
+  baseRate: null,
+  confusion: null,
+  decidedBy: null,
+  badRules: { drawdown: { fired: 0, only: 0 }, roundTrip: { fired: 0, only: 0 }, liquidity: { fired: 0, only: 0 }, deadToken: { fired: 0, only: 0 } },
+  holdsLabelled: 0,
+  falseHolds: null,
+  upperBound95: null,
+});
+
+const EMPTY_BENCHMARK: BenchmarkReport = {
+  days: 0,
+  cohorts: 0,
+  tokensSampled: 0,
+  labelled: 0,
+  expiredUnlabelled: 0,
   firstLabelsOn: "2026-12-04",
-  heldOut: { confusion: null, falseHolds: null, upperBound95: null },
+  currentPolicyVersion: null,
+  current: null,
+  allVersions: emptySection(),
+  heldOut: emptySection(),
+  policyVersions: [],
 };
+
+function normalizeBenchmark(raw: any): BenchmarkReport {
+  const legacy = raw?.heldOut;
+  const confusion: ConfusionMatrix | null = legacy?.confusion ?? null;
+  const cells = confusion ? Object.values(confusion) : [];
+  const labelled = cells.reduce((sum, o) => sum + o.good + o.bad, 0);
+  const bad = cells.reduce((sum, o) => sum + o.bad, 0);
+  const allVersions: BenchmarkSection = raw?.allVersions ?? {
+    ...emptySection(),
+    labelled: legacy?.labelled ?? labelled,
+    bad: legacy?.bad ?? bad,
+    baseRate: legacy?.baseRate ?? (labelled > 0 ? bad / labelled : null),
+    confusion,
+    holdsLabelled: legacy?.holdsLabelled ?? (confusion ? confusion.holds.good + confusion.holds.bad : 0),
+    falseHolds: legacy?.falseHolds ?? null,
+    upperBound95: legacy?.upperBound95 ?? null,
+  };
+  return {
+    ...EMPTY_BENCHMARK,
+    ...raw,
+    days: raw?.days ?? raw?.cohorts ?? 0,
+    allVersions,
+    heldOut: allVersions,
+    current: raw?.current ?? null,
+    policyVersions: Array.isArray(raw?.policyVersions) ? raw.policyVersions : [],
+  };
+}
 
 export async function getBenchmark(): Promise<BenchmarkReport> {
   if (!API_URL) return EMPTY_BENCHMARK;
   try {
     const res = await fetch(`${API_URL}/benchmark`, { headers: { accept: "application/json" } });
-    return res.ok ? ((await res.json()) as BenchmarkReport) : EMPTY_BENCHMARK;
+    return res.ok ? normalizeBenchmark(await res.json()) : EMPTY_BENCHMARK;
   } catch {
     return EMPTY_BENCHMARK;
   }

@@ -3,7 +3,7 @@ import type { Verdict } from "@checkify/core";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { CheckError, buildSwap, swapAvailable } from "../api.ts";
 import type { SwapBuild } from "../api.ts";
-import { shortAddress } from "../format.ts";
+import { FEE_BPS, feeUsd, shortAddress, usd } from "../format.ts";
 import { classifyFailure, connectWallet, sendTransaction, useWallets } from "../wallet.ts";
 
 type Step =
@@ -115,7 +115,7 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
 
   if (gated) {
     return (
-      <section className="buy buy-fails" aria-label="Buy">
+      <section id="buy" tabIndex={-1} className="buy buy-fails" aria-label="Buy">
         <p>
           This market failed the check. If you still want to trade it, confirm that you have read the reasons and accept the
           exit cost shown above.
@@ -135,7 +135,7 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
   );
 
   return (
-    <section className={`buy ${verdict === "fails" ? "buy-fails" : ""}`} aria-label="Buy">
+    <section id="buy" tabIndex={-1} className={`buy ${verdict === "fails" ? "buy-fails" : ""}`} aria-label="Buy">
       {step.kind === "sent" ? (
         <div className="buy-panel" role="status">
           <p>Sent. The transaction was submitted by your wallet.</p>
@@ -161,7 +161,10 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
         </>
       ) : !account ? (
         <div className="buy-panel">
-          <p>Connect a wallet to buy about ${sizeUsd.toLocaleString("en-US")} of this token with SOL. Checkify never holds your funds.</p>
+          <p>Connect a wallet to buy about {usd(sizeUsd)} of this token with SOL. Checkify never holds your funds.</p>
+          <p className="fee-note">
+            Buying through Checkify adds a {FEE_BPS / 100}% fee ({feeUsd(sizeUsd)} at {usd(sizeUsd)}). The Jupiter link below adds no Checkify fee.
+          </p>
           <div className="buy-wallets">
             {wallets.map((w) => (
               <button key={w.name} type="button" className="secondary" disabled={step.kind === "connecting"} onClick={() => connect(w)}>

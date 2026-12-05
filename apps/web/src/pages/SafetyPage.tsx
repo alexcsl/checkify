@@ -3,7 +3,7 @@ const FEE_ACCOUNT = "2Wy1h8pBD2Fen9J8UHmdW8xmTFrCYK6X3GAE88QEUnLf";
 
 const facts: { title: string; body: string }[] = [
   { title: "No sign-up", body: "No account, email or wallet connection is needed to check a token." },
-  { title: "No custody", body: "Checkify never holds funds or private keys. Every buy is signed in your own wallet." },
+  { title: "No custody", body: "Checkify never holds funds or private keys. Every buy or sell is signed in your own wallet." },
   { title: "No token", body: "There is no Checkify token, presale or airdrop. Anyone offering one is not us." },
   { title: "One fee", body: "0.3% on swaps you choose to make through Checkify. Checks, the board and portfolio reads are free." },
   { title: "Open source", body: "Every rule, threshold and line of code is public on GitHub." },
@@ -15,7 +15,7 @@ export function SafetyPage() {
     <article className="prose-page" aria-labelledby="safety-title">
       <h1 id="safety-title">Safety and fees</h1>
       <p className="lede">
-        Checkify is a read-only market check with an optional buy button. This page lists what it can and cannot do, where
+        Checkify is a read-only market check with optional buy and sell buttons. This page lists what it can and cannot do, where
         its numbers come from and how it makes money, so you can verify each claim yourself.
       </p>
 
@@ -28,9 +28,9 @@ export function SafetyPage() {
         ))}
       </dl>
 
-      <h2>What happens when you buy</h2>
+      <h2>What happens when you buy or sell</h2>
       <p>
-        Checkify asks Jupiter for a swap from SOL to the token and builds an unsigned transaction. Your wallet opens it and
+        Checkify asks Jupiter for a swap, from SOL to the token on a buy or from the token to USDC on a sell, and builds an unsigned transaction. Your wallet opens it and
         shows the amounts before anything is sent. The transaction only swaps through Jupiter and pays the fee below; it
         cannot grant Checkify any later access to your wallet. If you close the wallet prompt, nothing happens.
       </p>
@@ -40,7 +40,7 @@ export function SafetyPage() {
 
       <h2>Where the fee goes</h2>
       <p>
-        The 0.3% fee (30 basis points) is taken in SOL by Jupiter&apos;s platform fee and paid into one public account. You
+        The 0.3% fee (30 basis points) is taken by Jupiter&apos;s platform fee, in SOL on buys and in USDC on sells, and paid to one public wallet. You
         can see every payment on Solscan:
       </p>
       <ul className="plain-list">
@@ -56,8 +56,9 @@ export function SafetyPage() {
             <code>{FEE_ACCOUNT}</code>
           </a>
         </li>
+        <li>Fee account (USDC): the fee wallet&apos;s USDC account</li>
       </ul>
-      <p>The fee is listed in the buy panel next to the price impact before you sign.</p>
+      <p>The fee is listed in the buy and sell panels next to the price impact before you sign.</p>
 
       <h2>Where the numbers come from</h2>
       <ul className="plain-list">

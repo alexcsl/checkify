@@ -8,9 +8,18 @@ const COUNT_MS = 1100;
 
 type Quoted = BoardItem & { exitOutUsd: number; exitLossPct: number };
 
+const FRESH_MS = 2 * 60 * 60 * 1000;
+
+/** Confident, quoted board items, limited to the last two hours when there are any that fresh. */
+export function showcaseItems(items: BoardItem[], nowMs = Date.now()): BoardItem[] {
+  const confident = items.filter((i) => i.confidence !== "low");
+  const fresh = confident.filter((i) => nowMs - Date.parse(i.checkedAt) <= FRESH_MS);
+  return fresh.length ? fresh : confident;
+}
+
 /** Up to three real checks that tell the story by contrast: the worst exit, a clean one, and one in between. */
 export function pickShowcase(items: BoardItem[]): Quoted[] {
-  const quoted = items.filter((i): i is Quoted => i.exitLossPct !== null && i.exitOutUsd !== null);
+  const quoted = showcaseItems(items).filter((i): i is Quoted => i.exitLossPct !== null && i.exitOutUsd !== null);
   const fails = quoted.filter((i) => i.verdict === "fails").sort((a, b) => b.exitLossPct - a.exitLossPct);
   const worst = fails.find((i) => i.exitLossPct < 90) ?? fails[0];
   const clean = [...quoted].filter((i) => i.verdict === "holds").sort((a, b) => a.exitLossPct - b.exitLossPct)[0];
@@ -27,6 +36,7 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
   const [index, setIndex] = useState(0);
   const [shown, setShown] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
+  const [stopped, setStopped] = useState(false);
   const frame = useRef(0);
   const item = items[index % items.length]!;
 
@@ -50,10 +60,10 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
   }, [item]);
 
   useEffect(() => {
-    if (items.length < 2 || paused || reducedMotion()) return;
+    if (items.length < 2 || paused || stopped || reducedMotion()) return;
     const id = window.setTimeout(() => setIndex((i) => (i + 1) % items.length), CYCLE_MS);
     return () => window.clearTimeout(id);
-  }, [index, items.length, paused]);
+  }, [index, items.length, paused, stopped]);
 
   return (
     <div
@@ -66,10 +76,11 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
       <a key={item.mint} className="hero-example" href={`#/?mint=${encodeURIComponent(item.mint)}&size=${item.sizeUsd}`}>
         <ExitReceipt
           inUsd={item.sizeUsd}
-          outUsd={shown ?? item.exitOutUsd}
+          outUsd={item.exitOutUsd}
+          shownOutUsd={shown ?? item.exitOutUsd}
           verdict={item.verdict}
           title={tokenSymbol(item.symbol, item.mint)}
-          caption={`Live check, ${timeAgo(item.checkedAt)}. A price chart would not show this cost.`}
+          caption={`Checked ${timeAgo(item.checkedAt)}. A price chart would not show this cost.`}
         />
       </a>
       {items.length > 1 && (
@@ -83,6 +94,13 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
               onClick={() => setIndex(i)}
             />
           ))}
+          {!reducedMotion() && (
+            <button type="button" className="live-pause" aria-label="Pause examples" aria-pressed={stopped} onClick={() => setStopped((s) => !s)}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                {stopped ? <path d="M5 3.5v9l7-4.5z" fill="currentColor" /> : <path d="M4.5 3h2.5v10H4.5zM9 3h2.5v10H9z" fill="currentColor" />}
+              </svg>
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import { CheckError, getPortfolio, portfolioAvailable, type PortfolioResponse, type PortfolioRow } from "../api.ts";
+import { CheckError, getPortfolio, isBaseAsset, portfolioAvailable, type PortfolioResponse, type PortfolioRow } from "../api.ts";
 import { SellPanel } from "../components/SellPanel.tsx";
-import { shortAddress, usd, utcStamp, verdictLabel } from "../format.ts";
+import { backUsd, signedPct, shortAddress, usd, utcStamp, verdictLabel } from "../format.ts";
 import { classifyFailure, connectWallet, useWallets } from "../wallet.ts";
 
 type State =
@@ -162,7 +162,7 @@ export function PortfolioPage() {
 
       <div aria-live="polite">
         {!portfolioAvailable && (
-          <p className="notice">Demo mode has no live data. The portfolio check works once VITE_API_URL points at the Checkify API.</p>
+          <p className="notice">Wallet checks are not available in this preview. Use usecheckify.vercel.app to check a wallet.</p>
         )}
         {walletError && <p className="error-line" role="alert">{walletError}</p>}
         {state.kind === "loading" && (
@@ -190,11 +190,11 @@ function Headline({ result }: { result: PortfolioResponse }) {
   }
   const loss = t.lossPct ?? 0;
   const zone = loss > 15 ? "fail" : loss > 5 ? "caution" : "pass";
-  const change = loss > 0 ? `-${loss.toFixed(1)}%` : `${Math.abs(loss).toFixed(1)}%`;
+  const change = signedPct((t.exitUsd / t.quotedValueUsd - 1) * 100);
   return (
     <p className={`exit-headline zone-${zone}`}>
-      Your tokens show <strong>{usd(t.quotedValueUsd)}</strong>. Selling everything now returns{" "}
-      <strong>{usd(t.exitUsd)}</strong> <span className="exit-change">({change})</span>.
+      Your tokens are worth <strong>{usd(t.quotedValueUsd)}</strong> at market price. Selling everything now returns{" "}
+      <strong>{backUsd(t.exitUsd, t.quotedValueUsd)}</strong> <span className="exit-change">({change})</span>.
     </p>
   );
 }
@@ -232,7 +232,7 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
               CoinGecko wallet PnL:
               {result.pnl.realizedUsd !== null ? ` ${signedUsd(result.pnl.realizedUsd)} realized` : ""}
               {result.pnl.realizedUsd !== null && result.pnl.unrealizedUsd !== null ? "," : ""}
-              {result.pnl.unrealizedUsd !== null ? ` ${signedUsd(result.pnl.unrealizedUsd)} paper unrealized` : ""}
+              {result.pnl.unrealizedUsd !== null ? ` ${signedUsd(result.pnl.unrealizedUsd)} unrealized` : ""}
               {result.pnl.unrealizedUsd !== null && t.quotedValueUsd > 0
                 ? ` (${signedUsd(result.pnl.unrealizedUsd - (t.quotedValueUsd - t.exitUsd))} after current exit loss)`
                 : ""}
@@ -275,7 +275,7 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
               <th scope="col">Balance</th>
               <th scope="col">Value at price</th>
               <th scope="col">If sold now</th>
-              <th scope="col">Loss</th>
+              <th scope="col">Change</th>
               <th scope="col">Last check</th>
               {signer && <th scope="col">Exit</th>}
             </tr>
@@ -317,11 +317,15 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
 }
 
 function exitCell(r: PortfolioRow): { value: string; loss: string } {
+  if (isBaseAsset(r)) return { value: money(r.exit.returnUsd ?? r.valueUsd), loss: "Base asset, no exit risk" };
   switch (r.exit.status) {
     case "quoted":
-      return { value: money(r.exit.returnUsd ?? 0), loss: r.exit.lossPct === null ? "-" : `${r.exit.lossPct > 0 ? "-" : ""}${Math.abs(r.exit.lossPct).toFixed(1)}%` };
+      return {
+        value: r.exit.returnUsd !== null && r.exit.returnUsd >= 0.01 && r.exit.returnUsd < r.valueUsd ? backUsd(r.exit.returnUsd, r.valueUsd) : money(r.exit.returnUsd ?? 0),
+        loss: r.exit.lossPct === null ? "-" : signedPct(-r.exit.lossPct),
+      };
     case "stable":
-      return { value: money(r.exit.returnUsd ?? 0), loss: "USDC" };
+      return { value: money(r.exit.returnUsd ?? 0), loss: r.symbol ? `${r.symbol.replace(/^\$/, "")}, stablecoin` : "Stablecoin" };
     case "no_route":
       return { value: "$0", loss: "Cannot sell" };
     case "quote_failed":
@@ -351,7 +355,7 @@ function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boole
       <td data-label="If sold now" className={row.exit.status === "quoted" || row.exit.status === "stable" ? undefined : "pf-muted"}>
         {cell.value}
       </td>
-      <td data-label="Loss" className={row.flag ? "zone-text-fail pf-strong" : undefined}>{cell.loss}</td>
+      <td data-label="Change" className={row.flag ? "zone-text-fail pf-strong" : undefined}>{cell.loss}</td>
       <td data-label="Last check">
         {row.lastCheck ? (
           <a href={checkHref} className={`pf-verdict verdict-text-${row.lastCheck.verdict}`}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { defaultPolicy, safeExitSize, type Verdict } from "@checkify/core";
 import { blinkUrl, type CheckResponse } from "../api.ts";
-import { signedPct, usd, verdictLabel } from "../format.ts";
+import { backUsd, lossUsd, signedPct, usd, verdictLabel } from "../format.ts";
 
 const W = 1200;
 const H = 675;
@@ -41,7 +41,7 @@ export function deepLink(mint: string, size: number): string {
 function exitLine(result: CheckResponse): string | null {
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
   if (!main) return null;
-  return `Put in ${usd(main.inUsd)}, get back ${usd(main.outUsd)} (${signedPct(-main.lossPct)})`;
+  return `Put in ${usd(main.inUsd)}, get back ${backUsd(main.outUsd, main.inUsd)} (${signedPct(-main.lossPct)})`;
 }
 
 function trimTo(text: string, max: number): string {
@@ -54,7 +54,7 @@ function trimTo(text: string, max: number): string {
 export function shareText({ result, reason }: ShareInput): string {
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
   const head = main
-    ? `${cashtag(result)}: put in ${usd(main.inUsd)}, get back ${usd(main.outUsd)} right now.`
+    ? `${cashtag(result)}: put in ${usd(main.inUsd)}, get back ${backUsd(main.outUsd, main.inUsd)} (${signedPct(-main.lossPct)}).`
     : `${cashtag(result)}: no round-trip quote right now.`;
   const tail = "Checked with Checkify, data @coingecko_api";
   const verdict = verdictLabel[result.verdict];
@@ -168,7 +168,7 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
     ctx.fillText("You get back", W - PAD, 262);
     setFont(ctx, 700, 120);
     ctx.fillStyle = color;
-    ctx.fillText(usd(main.outUsd), W - PAD, 372);
+    ctx.fillText(backUsd(main.outUsd, main.inUsd), W - PAD, 372);
     ctx.textAlign = "left";
     ctx.fillStyle = palette.ink;
     ctx.fillText(usd(main.inUsd), PAD, 372);
@@ -200,7 +200,7 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
     const costX = PAD + ctx.measureText("Round-trip cost ").width;
     setFont(ctx, 600, 28);
     ctx.fillStyle = palette.ink;
-    ctx.fillText(usd(main.inUsd - main.outUsd), costX, 486);
+    ctx.fillText(lossUsd(main.inUsd, main.outUsd), costX, 486);
     ctx.textAlign = "right";
     setFont(ctx, 600, 28, true);
     ctx.fillStyle = color;
@@ -209,10 +209,13 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
 
     const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
     if (safe) {
-      const text = safe.kind === "below" ? `under ${usd(safe.usd)}` : safe.kind === "above" ? `over ${usd(safe.usd)}` : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
+      const text =
+        safe.kind === "below"
+          ? `None. Even ${usd(safe.usd)} loses more than ${safe.maxLossPct}%.`
+          : `${safe.kind === "above" ? `over ${usd(safe.usd)}` : `about ${usd(Math.floor(safe.usd / 10) * 10)}`} with ${safe.maxLossPct}% or less lost`;
       setFont(ctx, 400, 28);
       ctx.fillStyle = palette.muted;
-      ctx.fillText(`Safe exit size ${text} with ${safe.maxLossPct}% or less lost`, PAD, 532);
+      ctx.fillText(`Safe exit size ${text}`, PAD, 532);
     }
   } else {
     setFont(ctx, 600, 56);
@@ -233,6 +236,33 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
 }
 
 type State = { kind: "closed" } | { kind: "rendering" } | { kind: "error" } | { kind: "ready"; url: string };
+
+function CopyLink({ href }: { href: string }) {
+  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  useEffect(() => {
+    if (copied === "idle") return;
+    const id = window.setTimeout(() => setCopied("idle"), 2400);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(href);
+      setCopied("done");
+    } catch {
+      setCopied("failed");
+    }
+  }
+  return (
+    <>
+      <button type="button" className="secondary" onClick={() => void copy()}>
+        {copied === "done" ? "Link copied" : "Copy link"}
+      </button>
+      <span className="sr-only" role="status">
+        {copied === "done" ? "Link copied to the clipboard." : copied === "failed" ? "Could not copy. Copy the address bar instead." : ""}
+      </span>
+    </>
+  );
+}
 
 export function ShareCard(input: ShareInput) {
   const [state, setState] = useState<State>({ kind: "closed" });
@@ -271,15 +301,19 @@ export function ShareCard(input: ShareInput) {
   const symbol = (result.token?.symbol ?? result.mint.slice(0, 6)).replace(/[^A-Za-z0-9_-]/g, "");
   const fileName = `checkify-${symbol || "token"}-${result.asOf.slice(0, 10)}.png`;
   const blink = blinkUrl(result.mint, requestedSize);
-  const intent = `https://x.com/intent/post?text=${encodeURIComponent(shareText(input))}&url=${encodeURIComponent(deepLink(result.mint, requestedSize))}`;
+  const link = deepLink(result.mint, requestedSize);
+  const intent = `https://x.com/intent/post?text=${encodeURIComponent(shareText(input))}&url=${encodeURIComponent(link)}`;
 
   return (
     <section className="share" aria-label="Share this check">
       <canvas ref={canvasRef} hidden width={W} height={H} />
       {state.kind !== "ready" && (
-        <button type="button" className="secondary" onClick={() => void open()} disabled={state.kind === "rendering"}>
-          {state.kind === "rendering" ? "Drawing the card" : "Share"}
-        </button>
+        <div className="share-actions">
+          <CopyLink href={link} />
+          <button type="button" className="secondary" onClick={() => void open()} disabled={state.kind === "rendering"}>
+            {state.kind === "rendering" ? "Drawing the card" : "Share image"}
+          </button>
+        </div>
       )}
       {state.kind === "error" && <p className="error-line" role="alert">Could not draw the share image in this browser.</p>}
       {state.kind === "ready" && (
@@ -291,6 +325,7 @@ export function ShareCard(input: ShareInput) {
             alt={`${verdictLabel[result.verdict]} for ${cashtag(result)}. ${exitLine(result) ?? "No round-trip quote"}.`}
           />
           <div className="share-actions">
+            <CopyLink href={link} />
             <a className="primary" href={state.url} download={fileName}>Download image</a>
             <a className="secondary" href={intent} target="_blank" rel="noreferrer">Post on X</a>
             {blink && (

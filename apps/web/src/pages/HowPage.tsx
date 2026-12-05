@@ -14,8 +14,8 @@ export function HowPage() {
         It repeats this at half and three times your size, so you can see how fast the cost grows.
       </p>
       <p>
-        Up to 5% lost at your size passes. Above 15% fails. A quote is not a fill, so the swap is always re-quoted before
-        you sign.
+        Pass: lose 5% or less at your size. Fail: lose more than 15%. A quote is not a fill, so the swap is always
+        re-quoted before you sign.
       </p>
 
       <h2>The signals behind the verdict</h2>

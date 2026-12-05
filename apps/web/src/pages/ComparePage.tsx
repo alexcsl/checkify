@@ -17,7 +17,7 @@ type Side = { kind: "loading" } | { kind: "error"; message: string } | { kind: "
 function safeText(result: CheckResponse): string | null {
   const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
   if (!safe) return null;
-  if (safe.kind === "below") return `under ${usd(safe.usd)}`;
+  if (safe.kind === "below") return `None. Even ${usd(safe.usd)} loses more than ${safe.maxLossPct}%.`;
   if (safe.kind === "above") return `over ${usd(safe.usd)}`;
   return `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
 }
@@ -82,11 +82,11 @@ export function ComparePage() {
 
       <form className="ticket ticket-compare" onSubmit={onSubmit} aria-label="Compare two tokens">
         <div className="field field-mint">
-          <label htmlFor="mint-a">First token mint</label>
+          <label htmlFor="mint-a">First token address</label>
           <input id="mint-a" value={a} onChange={(e) => setA(e.target.value)} autoComplete="off" spellCheck={false} required />
         </div>
         <div className="field field-mint">
-          <label htmlFor="mint-b">Second token mint</label>
+          <label htmlFor="mint-b">Second token address</label>
           <input id="mint-b" value={b} onChange={(e) => setB(e.target.value)} autoComplete="off" spellCheck={false} required />
         </div>
         <div className="field field-size">

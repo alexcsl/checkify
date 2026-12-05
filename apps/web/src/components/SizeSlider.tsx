@@ -2,9 +2,9 @@ import { useId, useMemo, useState } from "react";
 import { defaultPolicy, safeExitSize, type RoundTrip } from "@checkify/core";
 import type { BoardItem } from "../api.ts";
 import { checkHref } from "./BoardList.tsx";
-import { signedPct, tokenSymbol, usd, verdictLabel } from "../format.ts";
+import { backUsd, signedPct, tokenSymbol, usd, verdictLabel } from "../format.ts";
 
-type Point = { inUsd: number; lossPct: number };
+type Point = { inUsd: number; lossPct: number; outUsd?: number };
 type Curved = BoardItem & { curve: Point[] };
 
 const band = defaultPolicy.exitLossPct1x;
@@ -35,8 +35,10 @@ export function SizeSlider({ item }: { item: Curved }) {
   const max = item.curve[item.curve.length - 1]!.inUsd;
   const [t, setT] = useState(() => (item.sizeUsd - min) / (max - min));
   const x = Math.round((min + (max - min) * t) / 10) * 10;
-  const loss = Math.max(lossAt(item.curve, x), 0);
-  const back = x * (1 - loss / 100);
+  const quoted = item.curve.find((p) => p.inUsd === x);
+  const quotedOut = quoted ? quoted.outUsd ?? (quoted.inUsd === item.sizeUsd ? item.exitOutUsd : null) ?? null : null;
+  const loss = quotedOut !== null ? Math.max((1 - quotedOut / x) * 100, 0) : Math.max(lossAt(item.curve, x), 0);
+  const back = quotedOut ?? x * (1 - loss / 100);
   const kept = Math.min(Math.max(100 - loss, 0), 100);
   const safe = useMemo(() => safeExitSize(item.curve as RoundTrip[], band.pass), [item]);
   const safePos = safe?.kind === "estimate" ? ((safe.usd - min) / (max - min)) * 100 : null;
@@ -57,7 +59,7 @@ export function SizeSlider({ item }: { item: Curved }) {
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <path d="M4 12h15m-5-6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span className="slider-out">{usd(back)}</span>
+        <span className="slider-out">{backUsd(back, x)}</span>
         <span className="slider-pct">{signedPct(-loss)}</span>
       </p>
       <div className="receipt-bar slider-bar" aria-hidden="true">
@@ -74,7 +76,7 @@ export function SizeSlider({ item }: { item: Curved }) {
           step={0.005}
           value={t}
           onChange={(e) => setT(Number(e.target.value))}
-          aria-valuetext={`${usd(x)} in, ${usd(back)} back`}
+          aria-valuetext={`${usd(x)} in, ${backUsd(back, x)} back`}
         />
         {safePos !== null && (
           <span className="slider-safe" style={{ left: `${safePos}%` }} aria-hidden="true">

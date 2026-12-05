@@ -1,5 +1,5 @@
 import { defaultPolicy, type RoundTrip } from "@checkify/core";
-import { signedPct, usd, utcStamp } from "../format.ts";
+import { backUsd, signedPct, thresholdSentence, usd, utcStamp } from "../format.ts";
 
 const band = defaultPolicy.exitLossPct1x;
 
@@ -25,14 +25,15 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
   }
 
   const maxLoss = Math.max(...rows.map((r) => r.lossPct), 0);
-  const scaleMax = Math.max(band.fail + 5, Math.ceil(maxLoss / 5) * 5 + 5);
+  const step = maxLoss > 40 ? 25 : 5;
+  const scaleMax = Math.min(100, Math.max(band.fail + 5, Math.ceil(maxLoss / step) * step));
   const at = (pct: number) => `${(Math.min(Math.max(pct, 0), scaleMax) / scaleMax) * 100}%`;
   const labels = new Map<number, string>();
   let cluster: RoundTrip[] = [];
   const flush = () => {
     if (cluster.length === 0) return;
     const lead = cluster.find((r) => r.multiplier === 1) ?? cluster[0]!;
-    labels.set(lead.multiplier, cluster.map((r) => `${r.multiplier}x`).join(", "));
+    labels.set(lead.multiplier, cluster.map((r) => usd(r.inUsd)).join(", "));
     cluster = [];
   };
   for (const r of rows) {
@@ -41,19 +42,19 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
     cluster.push(r);
   }
   flush();
-  const ticks = Array.from({ length: scaleMax / 5 + 1 }, (_, i) => i * 5);
+  const ticks = Array.from({ length: Math.floor(scaleMax / step) + 1 }, (_, i) => i * step);
 
   return (
     <section className="exit" aria-labelledby="exit-title">
       <h2 id="exit-title" className="section-title">Exit cost by trade size</h2>
       {!hideHeadline && (
         <p className={`exit-headline zone-${zone(main.lossPct)}`}>
-          Put in <strong>{usd(main.inUsd)}</strong>, get back <strong>{usd(main.outUsd)}</strong> right now{" "}
+          Put in <strong>{usd(main.inUsd)}</strong>, get back <strong>{backUsd(main.outUsd, main.inUsd)}</strong> right now{" "}
           <span className="exit-change">({signedPct(-main.lossPct)})</span>
         </p>
       )}
 
-      <div className="ruler" role="img" aria-label={`Round-trip loss: ${rows.map((r) => `${r.multiplier}x ${r.lossPct.toFixed(1)}%`).join(", ")}. Pass up to ${band.pass}%, fail above ${band.fail}%.`}>
+      <div className="ruler" role="img" aria-label={`Round-trip loss: ${rows.map((r) => `${usd(r.inUsd)} ${signedPct(-r.lossPct)}`).join(", ")}. ${thresholdSentence}`}>
         <div className="ruler-track">
           <span className="ruler-zone zone-pass" style={{ left: 0, width: at(band.pass) }} />
           <span className="ruler-zone zone-caution" style={{ left: at(band.pass), width: `calc(${at(band.fail)} - ${at(band.pass)})` }} />
@@ -79,7 +80,6 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
         <caption className="sr-only">Round-trip quotes at three trade sizes</caption>
         <thead>
           <tr>
-            <th scope="col">Size</th>
             <th scope="col">You put in</th>
             <th scope="col">You get back</th>
             <th scope="col">Change</th>
@@ -89,15 +89,17 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
         <tbody>
           {rows.map((r) => (
             <tr key={r.multiplier} className={r.multiplier === 1 ? "is-main" : undefined}>
-              <th scope="row">{r.multiplier}x</th>
-              <td>{usd(r.inUsd)}</td>
-              <td>{usd(r.outUsd)}</td>
+              <th scope="row">
+                {usd(r.inUsd)} <span className="exit-mult">{r.multiplier}x</span>
+              </th>
+              <td>{backUsd(r.outUsd, r.inUsd)}</td>
               <td className={`zone-text-${zone(r.lossPct)}`}>{signedPct(-r.lossPct)}</td>
               <td className="route-col">{r.buyRoute.join(", ")}; {r.sellRoute.join(", ")}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      <p className="threshold-line">{thresholdSentence}</p>
       <p className="quote-note">
         Quote, not a guarantee. Buy quote then sell quote for the tokens received, from Jupiter at{" "}
         <time dateTime={main.quotedAt}>{utcStamp(main.quotedAt)}</time>. Prices move; the swap is re-quoted before you sign.

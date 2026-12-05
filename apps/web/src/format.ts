@@ -1,18 +1,49 @@
 import type { SignalId, Source, Status, Verdict } from "@checkify/core";
 
 export function usd(n: number): string {
-  const digits = Math.abs(n) >= 100 ? 0 : 2;
+  const whole = Math.abs(n - Math.round(n)) < 0.005;
+  const digits = Math.abs(n) >= 100 && whole ? 0 : 2;
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
+
+function usdCents(n: number): string {
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** What comes back, rounded down to the cent so it never reads as equal to what went in when something was lost. */
+export function backUsd(outUsd: number, inUsd: number): string {
+  if (outUsd >= inUsd) return usd(outUsd);
+  return usdCents(Math.floor(outUsd * 100 + 1e-6) / 100);
+}
+
+/** The dollar loss on a round trip, rounded up to the cent so a real loss never shows as $0. */
+export function lossUsd(inUsd: number, outUsd: number): string {
+  const lost = Math.max(inUsd - outUsd, 0);
+  return lost === 0 ? usd(0) : usdCents(Math.ceil(lost * 100 - 1e-6) / 100);
+}
+
+/** "$500 → $499.61, -0.08%" */
+export function exitLine(inUsd: number, outUsd: number, lossPct: number): string {
+  return `${usd(inUsd)} → ${backUsd(outUsd, inUsd)}, ${signedPct(-lossPct)}`;
+}
+
+export function feeUsd(sizeUsd: number): string {
+  return usd(Math.round(sizeUsd * FEE_BPS) / 10_000);
+}
+
+export const FEE_BPS = 30;
+export const thresholdSentence = "Pass: lose 5% or less at your size. Fail: lose more than 15%.";
 
 export function usdCompact(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: n < 1000 ? 0 : 1 });
 }
 
 export function signedPct(change: number): string {
-  const rounded = Math.round(change * 10) / 10;
-  const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
-  return `${sign}${Math.abs(rounded).toFixed(1)}%`;
+  const abs = Math.abs(change);
+  const digits = abs > 0 && abs < 1 ? 2 : 1;
+  const shown = abs > 0 && abs < 0.01 ? 0.01 : Number(abs.toFixed(digits));
+  const sign = shown === 0 ? "" : change > 0 ? "+" : "-";
+  return `${sign}${shown.toFixed(digits)}%`;
 }
 
 export function shortAddress(a: string): string {
@@ -39,30 +70,93 @@ export function tokenSymbol(symbol: string | null | undefined, mint: string): st
   return symbol ? symbol.replace(/^\$/, "") : shortAddress(mint);
 }
 
+export function tokenTitle(token: { symbol: string; name: string } | null | undefined, mint: string): string {
+  if (!token) return shortAddress(mint);
+  const symbol = token.symbol.replace(/^\$/, "");
+  return !token.name || token.name.toLowerCase() === symbol.toLowerCase() ? symbol : `${token.name} (${symbol})`;
+}
+
 export function duration(minutes: number): string {
+  if (minutes < 60) {
+    const m = Math.round(minutes);
+    return `${m} minute${m === 1 ? "" : "s"}`;
+  }
   if (minutes < 120) return `${Math.round(minutes)} minutes`;
-  return `${(minutes / 60).toFixed(1)} hours`;
+  if (minutes < 2880) return `${(minutes / 60).toFixed(1)} hours`;
+  return `${(minutes / 1440).toFixed(1)} days`;
+}
+
+/** Rewrites long minute counts in engine reasons ("1111.7 minutes") as hours or days. */
+export function humanizeReason(text: string): string {
+  return text.replace(/\b(\d+(?:\.\d+)?) minutes\b/g, (match, n: string) => {
+    const minutes = Number(n);
+    return Number.isFinite(minutes) && minutes >= 120 ? duration(minutes) : match;
+  });
+}
+
+export const verdictShort: Record<Verdict, string> = {
+  holds: "Holds",
+  caution: "Caution",
+  fails: "Fails",
+  insufficient: "Not verified",
+};
+
+/** One plain-words reason for a verdict, from the deciding signal and its engine reason. */
+export function plainReason(verdict: Verdict, signal: string | null, reason: string | null): string {
+  if (verdict === "holds") return "every deciding signal passed";
+  const text = reason ?? "";
+  switch (signal) {
+    case "exit_test":
+      if (/honeypot/i.test(text)) return "flagged as a honeypot";
+      if (/No round-trip quote/i.test(text)) return "no exit quote at this size";
+      return verdict === "fails" ? "selling back loses more than 15%" : "selling back costs more than 5% at some size";
+    case "authorities":
+      if (/could not be (read|checked|verified)|unavailable/i.test(text)) return "mint settings could not be read";
+      if (/issuer can/i.test(text)) return "issuer controls transfers";
+      if (/freeze/i.test(text)) return "issuer can freeze accounts";
+      if (/mint authority .* active/i.test(text)) return "issuer can mint more tokens";
+      return "risky token settings";
+    case "liquidity_age":
+      if (/No pools/i.test(text)) return "no pools found";
+      if (/only .* old|no creation time/i.test(text)) return "pool is too new to judge";
+      if (/under \d+x the/i.test(text)) return "pool is too thin for this size";
+      return "pool is thin or new for this size";
+    case "pool_divergence":
+      return "pools disagree on price";
+    case "turnover":
+      return "volume is out of line with liquidity";
+    case "size_uniformity":
+      return "trade sizes look scripted";
+    case "holder_concentration":
+      return "a few wallets hold most of the supply";
+    case "sample_sufficiency":
+      return "too few trades to judge";
+    case "round_trip_wallets":
+      return "wallets trading in circles";
+    default:
+      return verdict === "insufficient" ? "not enough data to judge" : "one check is outside its range";
+  }
 }
 
 export const verdictLabel: Record<Verdict, string> = {
   holds: "Market holds",
   caution: "Caution",
   fails: "Market fails",
-  insufficient: "Insufficient data",
+  insufficient: "Not verified",
 };
 
 export const verdictSummary: Record<Verdict, string> = {
   holds: "Every deciding signal passed at this trade size.",
   caution: "At least one signal is outside its pass range. The reasons are below.",
   fails: "At least one signal crossed its fail threshold. Getting out may cost more than the chart suggests.",
-  insufficient: "There is not enough data to judge this market yet.",
+  insufficient: "Checkify could not verify this market: there is not enough trade or pool data yet. Unverified long-tail tokens often go bad, so treat it as unproven.",
 };
 
 export const statusLabel: Record<Status, string> = {
   pass: "Pass",
   caution: "Caution",
   fail: "Fail",
-  insufficient: "No data",
+  insufficient: "Too little data",
 };
 
 export const signalLabel: Record<SignalId, string> = {

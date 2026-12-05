@@ -1,5 +1,5 @@
 import { defaultPolicy, type Signal } from "@checkify/core";
-import { signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
+import { humanizeReason, signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
 import { StatusGlyph } from "./StatusGlyph.tsx";
 
 const contextOnly = new Set(defaultPolicy.contextOnlySignals);
@@ -14,7 +14,7 @@ function SignalRow({ s }: { s: Signal }) {
       </div>
       <div className="signal-body">
         <p className="signal-name">{signalLabel[s.id]}</p>
-        <p className="signal-reason">{s.reason}</p>
+        <p className="signal-reason">{humanizeReason(s.reason)}</p>
         <dl className="signal-meta">
           <div>
             <dt>Threshold</dt>
@@ -22,9 +22,7 @@ function SignalRow({ s }: { s: Signal }) {
           </div>
           <div>
             <dt>Source</dt>
-            <dd>
-              {src.name} <code>{src.detail}</code>
-            </dd>
+            <dd>{src.name}</dd>
           </div>
         </dl>
       </div>
@@ -72,6 +70,23 @@ export function Signals({ signals }: { signals: Signal[] }) {
           </ul>
         </details>
       )}
+
+      <details className="signal-more">
+        <summary>Data sources</summary>
+        <ul className="source-list">
+          {sorted.map((s) => {
+            const src = sourceText(s.source, s.endpoint);
+            return (
+              <li key={s.id}>
+                <span>{signalLabel[s.id]}</span>
+                <span>
+                  {src.name} <code>{src.detail}</code>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mark } from "./components/Mark.tsx";
 import { CheckPage } from "./pages/CheckPage.tsx";
 import { ComparePage } from "./pages/ComparePage.tsx";
@@ -33,12 +33,66 @@ function readTheme(): Theme {
 
 const nav: { route: Route; href: string; label: string }[] = [
   { route: "check", href: "#/", label: "Check" },
-  { route: "compare", href: "#/compare", label: "Compare" },
   { route: "board", href: "#/board", label: "Board" },
   { route: "portfolio", href: "#/portfolio", label: "Portfolio" },
-  { route: "how", href: "#/how", label: "How it works" },
-  { route: "benchmark", href: "#/benchmark", label: "Benchmark" },
 ];
+
+const more: { route: Route; href: string; label: string }[] = [
+  { route: "benchmark", href: "#/benchmark", label: "Track record" },
+  { route: "how", href: "#/how", label: "How it works" },
+  { route: "compare", href: "#/compare", label: "Compare" },
+  { route: "safety", href: "#/safety", label: "Safety" },
+];
+
+function MoreMenu({ route }: { route: Route }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLLIElement>(null);
+  const current = more.some((m) => m.route === route);
+
+  useEffect(() => setOpen(false), [route]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      ref.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <li ref={ref} className="nav-more">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="nav-more-list"
+        className={current ? "is-current" : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
+        More
+        <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+          <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <ul id="nav-more-list" className="nav-more-list" hidden={!open}>
+        {more.map((m) => (
+          <li key={m.route}>
+            <a href={m.href} aria-current={route === m.route ? "page" : undefined} onClick={() => setOpen(false)}>{m.label}</a>
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
 
 export function App() {
   const [route, setRoute] = useState<Route>(readRoute);
@@ -63,7 +117,7 @@ export function App() {
   }
 
   useEffect(() => {
-    const titles: Record<Route, string> = { check: "Checkify", compare: "Compare - Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Benchmark - Checkify", safety: "Safety and fees - Checkify" };
+    const titles: Record<Route, string> = { check: "Checkify: see what you get back before you buy", compare: "Compare - Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Track record - Checkify", safety: "Safety and fees - Checkify" };
     document.title = titles[route];
   }, [route]);
 
@@ -82,6 +136,7 @@ export function App() {
                 <a href={n.href} aria-current={route === n.route ? "page" : undefined}>{n.label}</a>
               </li>
             ))}
+            <MoreMenu route={route} />
           </ul>
         </nav>
         <button
@@ -112,6 +167,7 @@ export function App() {
         <nav className="footer-links" aria-label="More">
           <a href="#/safety">Safety and fees</a>
           <a href="#/how">How it works</a>
+          <a href="#/benchmark">Track record</a>
           <a href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">Telegram bot</a>
           <a href="https://github.com/alexcsl/checkify" target="_blank" rel="noreferrer">Source code</a>
         </nav>

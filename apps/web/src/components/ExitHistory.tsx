@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type PointerEvent } from "react";
 import { defaultPolicy } from "@checkify/core";
 import { getHistory, type HistoryPoint } from "../api.ts";
-import { signedPct, usd, utcStamp, verdictLabel } from "../format.ts";
+import { backUsd, signedPct, usd, utcStamp, verdictLabel } from "../format.ts";
 
 const band = defaultPolicy.exitLossPct1x;
 const W = 640;
@@ -62,11 +62,12 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
   const t0 = Date.parse(series[0]!.checkedAt);
   const t1 = Date.parse(series[series.length - 1]!.checkedAt);
   const maxLoss = Math.max(...series.map((p) => p.exitLossPct));
-  const yMax = Math.max(band.fail + 5, Math.ceil(maxLoss / 5) * 5);
+  const step = maxLoss > 40 ? 25 : 5;
+  const yMax = Math.min(100, Math.max(band.fail + 5, Math.ceil(maxLoss / step) * step));
   const x = (iso: string) => PAD.left + ((Date.parse(iso) - t0) / Math.max(t1 - t0, 1)) * (W - PAD.left - PAD.right);
   const y = (loss: number) => PAD.top + (1 - Math.min(Math.max(loss, 0), yMax) / yMax) * (H - PAD.top - PAD.bottom);
   const path = series.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.checkedAt).toFixed(1)},${y(p.exitLossPct).toFixed(1)}`).join("");
-  const ticks = Array.from({ length: yMax / 5 + 1 }, (_, i) => i * 5);
+  const ticks = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, i) => i * step);
   const first = series[0]!;
   const last = series[series.length - 1]!;
   const change = last.exitLossPct - first.exitLossPct;
@@ -107,7 +108,7 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
           {ticks.map((t) => (
             <g key={t} className="history-tick">
               <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} />
-              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{t === 0 ? "0" : `${t}%`}</text>
+              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{t === 0 ? "0" : `-${t}%`}</text>
             </g>
           ))}
           <text className="history-axis" x={PAD.left} y={H - 6}>{shortTime(first.checkedAt)}</text>
@@ -124,7 +125,7 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
             style={{ left: `${Math.min(Math.max((x(active.checkedAt) / W) * 100, 22), 78)}%`, top: `${(y(active.exitLossPct) / H) * 100}%` }}
             role="status"
           >
-            <strong>{signedPct(-active.exitLossPct)}</strong> {usd(active.sizeUsd)} in, {usd(active.exitOutUsd)} back
+            <strong>{signedPct(-active.exitLossPct)}</strong> {usd(active.sizeUsd)} in, {backUsd(active.exitOutUsd, active.sizeUsd)} back
             <span>{active.verdict ? verdictLabel[active.verdict] : "Exit re-quote"}, {utcStamp(active.checkedAt)}</span>
           </div>
         )}
@@ -145,7 +146,7 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
             {[...series].reverse().map((p) => (
               <tr key={p.checkedAt}>
                 <th scope="row">{shortTime(p.checkedAt)}</th>
-                <td>{usd(p.exitOutUsd)}</td>
+                <td>{backUsd(p.exitOutUsd, p.sizeUsd)}</td>
                 <td>{signedPct(-p.exitLossPct)}</td>
                 <td>{p.verdict ? verdictLabel[p.verdict] : "Re-quote only"}</td>
               </tr>

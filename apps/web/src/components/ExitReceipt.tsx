@@ -1,19 +1,22 @@
 import type { Verdict } from "@checkify/core";
-import { signedPct, usd, verdictLabel } from "../format.ts";
+import { backUsd, lossUsd, signedPct, usd, verdictLabel } from "../format.ts";
 
 export function ExitReceipt({
-  inUsd, outUsd, verdict, title, caption, size = "large",
+  inUsd, outUsd, shownOutUsd, verdict, title, caption, size = "large",
 }: {
   inUsd: number;
   outUsd: number;
+  shownOutUsd?: number;
   verdict: Verdict;
   title?: string;
   caption?: string;
   size?: "large" | "small";
 }) {
-  const lost = Math.max(inUsd - outUsd, 0);
-  const keptPct = inUsd > 0 ? Math.min(Math.max((outUsd / inUsd) * 100, 0), 100) : 0;
+  const shown = shownOutUsd ?? outUsd;
+  const lost = Math.max(inUsd - shown, 0);
+  const keptPct = inUsd > 0 ? Math.min(Math.max((shown / inUsd) * 100, 0), 100) : 0;
   const lossPct = inUsd > 0 ? (lost / inUsd) * 100 : 0;
+  const finalLossPct = inUsd > 0 ? (Math.max(inUsd - outUsd, 0) / inUsd) * 100 : 0;
   return (
     <figure className={`receipt receipt-${size} verdict-${verdict}`}>
       {title && (
@@ -32,20 +35,20 @@ export function ExitReceipt({
         </svg>
         <div>
           <span className="receipt-label">You get back</span>
-          <span className="receipt-value receipt-out">{usd(outUsd)}</span>
+          <span className="receipt-value receipt-out">{backUsd(shown, inUsd)}</span>
         </div>
       </div>
       <div
         className="receipt-bar"
         role="img"
-        aria-label={`Selling right away returns ${usd(outUsd)} of ${usd(inUsd)}, a loss of ${usd(lost)} (${lossPct.toFixed(1)}%).`}
+        aria-label={`Selling right away returns ${backUsd(outUsd, inUsd)} of ${usd(inUsd)}, a loss of ${lossUsd(inUsd, outUsd)} (${signedPct(-finalLossPct)}).`}
       >
         <span className="receipt-kept" style={{ transform: `scaleX(${keptPct / 100})` }} />
         <span className="receipt-lost" style={{ left: `${keptPct}%` }} />
       </div>
       <p className="receipt-foot">
         <span>
-          Round-trip cost <strong className="receipt-loss">{usd(lost)}</strong>
+          Round-trip cost <strong className="receipt-loss">{lossUsd(inUsd, shown)}</strong>
         </span>
         <span className="receipt-pct">{signedPct(-lossPct)}</span>
       </p>

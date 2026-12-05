@@ -81,7 +81,10 @@ async function prefetch(mint) {
   el.classList.add(`is-${verdict}`);
   el.innerHTML = `<span class="checkify-dot"></span>Check exit<span class="checkify-sep"></span>${VERDICT_SHORT[verdict]}`;
   const main = res.body.roundTrips?.find((t) => t.multiplier === 1);
-  if (main) el.title = `A $500 round trip returns $${Math.round(main.outUsd)}. Click for the full exit check.`;
+  if (main) {
+    const out = main.outUsd < main.inUsd ? Math.floor(main.outUsd * 100 + 1e-6) / 100 : main.outUsd;
+    el.title = `A $500 round trip returns $${out.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Click for the full exit check.`;
+  }
 }
 
 let lastPath = "";
