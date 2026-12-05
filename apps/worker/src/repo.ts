@@ -105,6 +105,12 @@ export interface LabelledCheck {
   label: "good" | "bad";
 }
 
+export interface BenchmarkRow extends LabelledCheck {
+  policyVersion: string;
+  statuses: string | null;
+  detailsJson: string;
+}
+
 export interface CheckStats {
   checkDays: number;
   tokensSampled: number;
@@ -118,6 +124,7 @@ export interface LatestVerdict {
   verdict: string;
   sizeUsd: number;
   createdAt: string;
+  exitStatus?: string | null;
 }
 
 export interface Repo {
@@ -129,6 +136,10 @@ export interface Repo {
   listUnlabelled(olderThanIso: string, newerThanIso: string, limit: number): Promise<PendingCheck[]>;
   insertLabel(row: LabelRow): Promise<void>;
   listFirstLabelPerMint(): Promise<LabelledCheck[]>;
+  listLabelDue(olderThanIso: string, newerThanIso: string, retryBeforeIso: string, limit: number): Promise<PendingCheck[]>;
+  recordLabelAttempt(checkId: number, atIso: string): Promise<void>;
+  listBenchmarkRows(): Promise<BenchmarkRow[]>;
+  countExpiredUnlabelled(olderThanIso: string): Promise<number>;
   listCohortMintsSince(sinceIso: string): Promise<string[]>;
   checkStats(): Promise<CheckStats>;
   latestCohortChecks(sinceIso: string): Promise<BoardRow[]>;
@@ -182,12 +193,16 @@ export function d1Repo(db: D1Database): Repo {
       if (mints.length === 0) return [];
       const res = await db
         .prepare(
-          "SELECT mint, verdict, size_usd, created_at FROM checks WHERE id IN (" +
+          "SELECT c.mint, c.verdict, c.size_usd, c.created_at, CASE WHEN json_valid(c.result_json) THEN (" +
+            "SELECT json_extract(s.value, '$.status') FROM json_each(c.result_json, '$.signals') s " +
+            "WHERE json_extract(s.value, '$.id') = 'exit_test') END AS exit_status FROM checks c WHERE c.id IN (" +
             `SELECT MAX(id) FROM checks WHERE mint IN (${mints.map(() => "?").join(", ")}) AND created_at >= ? GROUP BY mint)`,
         )
         .bind(...mints, sinceIso)
-        .all<{ mint: string; verdict: string; size_usd: number; created_at: string }>();
-      return res.results.map((r) => ({ mint: r.mint, verdict: r.verdict, sizeUsd: r.size_usd, createdAt: r.created_at }));
+        .all<{ mint: string; verdict: string; size_usd: number; created_at: string; exit_status: string | null }>();
+      return res.results.map((r) => ({
+        mint: r.mint, verdict: r.verdict, sizeUsd: r.size_usd, createdAt: r.created_at, exitStatus: r.exit_status ?? null,
+      }));
     },
 
     async getCachedResponse(key, nowMs) {
@@ -280,6 +295,68 @@ export function d1Repo(db: D1Database): Repo {
         )
         .all<LabelledCheck>();
       return res.results;
+    },
+
+    async listLabelDue(olderThanIso, newerThanIso, retryBeforeIso, limit) {
+      const res = await db
+        .prepare(
+          "SELECT c.id, c.mint, c.size_usd, c.price_usd, c.top_pool_address, c.top_pool_reserve_usd, c.created_at " +
+            "FROM checks c WHERE c.id IN (" +
+            "SELECT MIN(id) FROM checks WHERE source = 'cohort' AND created_at <= ? AND created_at > ? GROUP BY mint) " +
+            "AND NOT EXISTS (SELECT 1 FROM outcome_labels l JOIN checks c2 ON c2.id = l.check_id WHERE c2.mint = c.mint) " +
+            "AND NOT EXISTS (SELECT 1 FROM label_attempts a WHERE a.check_id = c.id AND a.last_attempt_at > ?) " +
+            "ORDER BY RANDOM() LIMIT ?",
+        )
+        .bind(olderThanIso, newerThanIso, retryBeforeIso, limit)
+        .all<{
+          id: number; mint: string; size_usd: number; price_usd: number | null;
+          top_pool_address: string | null; top_pool_reserve_usd: number | null; created_at: string;
+        }>();
+      return res.results.map((r) => ({
+        id: r.id,
+        mint: r.mint,
+        sizeUsd: r.size_usd,
+        priceUsd: r.price_usd,
+        topPoolAddress: r.top_pool_address,
+        topPoolReserveUsd: r.top_pool_reserve_usd,
+        createdAt: r.created_at,
+      }));
+    },
+
+    async recordLabelAttempt(checkId, atIso) {
+      await db
+        .prepare(
+          "INSERT INTO label_attempts (check_id, attempts, last_attempt_at) VALUES (?, 1, ?) " +
+            "ON CONFLICT (check_id) DO UPDATE SET attempts = attempts + 1, last_attempt_at = excluded.last_attempt_at",
+        )
+        .bind(checkId, atIso)
+        .run();
+    },
+
+    async listBenchmarkRows() {
+      const res = await db
+        .prepare(
+          "SELECT c.mint AS mint, c.verdict AS verdict, l.label AS label, c.policy_version AS policyVersion, " +
+            "l.details_json AS detailsJson, CASE WHEN json_valid(c.result_json) THEN (" +
+            "SELECT group_concat(json_extract(s.value, '$.id') || ':' || json_extract(s.value, '$.status')) " +
+            "FROM json_each(c.result_json, '$.signals') s) END AS statuses " +
+            "FROM checks c JOIN outcome_labels l ON l.check_id = c.id " +
+            "WHERE c.source = 'cohort' AND c.id = (SELECT MIN(c2.id) FROM checks c2 JOIN outcome_labels l2 ON l2.check_id = c2.id " +
+            "WHERE c2.mint = c.mint AND c2.source = 'cohort')",
+        )
+        .all<BenchmarkRow>();
+      return res.results;
+    },
+
+    async countExpiredUnlabelled(olderThanIso) {
+      const row = await db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM (SELECT mint FROM checks WHERE source = 'cohort' GROUP BY mint HAVING MAX(created_at) <= ?) m " +
+            "WHERE NOT EXISTS (SELECT 1 FROM outcome_labels l JOIN checks c2 ON c2.id = l.check_id WHERE c2.mint = m.mint)",
+        )
+        .bind(olderThanIso)
+        .first<{ n: number }>();
+      return row?.n ?? 0;
     },
 
     async listCohortMintsSince(sinceIso) {

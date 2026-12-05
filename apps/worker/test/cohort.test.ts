@@ -3,8 +3,9 @@ import type { MarketSnapshot } from "@checkify/core";
 import { createApp } from "../src/app.ts";
 import { GLOBAL_LIMIT_PER_DAY } from "../src/check.ts";
 import {
-  CHECK_CALLS, CHECK_CALLS_WORST, COHORT_CRON, COHORT_SLOT_MS, RUN_OVERHEAD_CALLS, SUBREQUEST_BUDGET, SUBREQUEST_LIMIT,
-  batchSize, runCohort, secondaryFeed, selectCandidates,
+  CANDIDATE_CALLS, CHECK_CALLS, CHECK_CALLS_WORST, COHORT_CRON, COHORT_SLOT_MS, ESTABLISHED_MIN_AGE_HOURS,
+  ESTABLISHED_MIN_RESERVE_USD, RUN_OVERHEAD_CALLS, SUBREQUEST_BUDGET, SUBREQUEST_LIMIT, batchSize, runCohort, secondaryFeed,
+  selectCandidates,
 } from "../src/cohort.ts";
 import { runScheduled } from "../src/scheduled.ts";
 import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
@@ -108,7 +109,7 @@ describe("runCohort", () => {
     expect(repo.checks).toHaveLength(0);
   });
 
-  it("rotates the second feed across new_pools, pools/megafilter, and xStock RWA search", async () => {
+  it("rotates the second feed across new_pools, pools/megafilter, xStock RWA search, and established pools", async () => {
     expect(secondaryFeed(NOW).source).toBe("new_pools");
     expect(secondaryFeed(NOW + COHORT_SLOT_MS).url).toContain("/onchain/pools/megafilter?");
     expect(secondaryFeed(NOW + 2 * COHORT_SLOT_MS).url).toContain("/onchain/search/pools?query=xStock&network=solana");
@@ -125,6 +126,54 @@ describe("runCohort", () => {
     expect(seen.some((u) => u.includes("/search/pools?query=xStock"))).toBe(true);
     expect(run.sampled).toBe(2);
     expect(repo.checks.map((c) => c.mint).sort()).toEqual([mint(7), mint(8)].sort());
+  });
+});
+
+describe("established feed", () => {
+  it("fills the fourth slot from mature, deep Solana pools", async () => {
+    const slot = NOW + 3 * COHORT_SLOT_MS;
+    const feed = secondaryFeed(slot);
+    expect(feed.source).toBe("established");
+    const q = new URL(feed.url).searchParams;
+    expect(feed.url).toContain("/onchain/pools/megafilter?");
+    expect(q.get("networks")).toBe("solana");
+    expect(Number(q.get("reserve_in_usd_min"))).toBe(ESTABLISHED_MIN_RESERVE_USD);
+    expect(Number(q.get("pool_created_hour_min"))).toBe(ESTABLISHED_MIN_AGE_HOURS);
+    expect(secondaryFeed(slot + COHORT_SLOT_MS).source).toBe("new_pools");
+
+    const urls: string[] = [];
+    const repo = memoryRepo();
+    const old = { pool_created_at: "2026-11-01T00:00:00Z", reserve_in_usd: "400000" };
+    const established = [
+      pool(mint(20), "YOUNG / SOL", { reserve_in_usd: "400000", pool_created_at: "2026-12-10T06:00:00Z" }),
+      pool(mint(21), "OLD1 / SOL", old),
+      pool(mint(22), "OLD2 / SOL", old),
+    ];
+    const ctx = makeCtx(repo, async (input) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      urls.push(url);
+      if (url.includes("/pools/megafilter")) return new Response(JSON.stringify({ data: established }));
+      return new Response(JSON.stringify({ data: [pool(mint(23), "HOT / SOL")] }));
+    });
+    const run = await runCohort({ ...ctx, now: () => slot });
+    expect(urls).toHaveLength(CANDIDATE_CALLS);
+    expect(run.sampled).toBe(batchSize());
+    expect(repo.checks.map((c) => c.mint)).toEqual([mint(21), mint(22)].slice(0, batchSize()));
+    expect(run.subrequests).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
+  });
+
+  it("tops up from trending when the established feed has too few new tokens", async () => {
+    const slot = NOW + 3 * COHORT_SLOT_MS;
+    const repo = memoryRepo();
+    const ctx = makeCtx(repo, async (input) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.includes("/pools/megafilter")) {
+        return new Response(JSON.stringify({ data: [pool(mint(21), "OLD1 / SOL", { pool_created_at: "2026-11-01T00:00:00Z" })] }));
+      }
+      return new Response(JSON.stringify({ data: [pool(mint(23), "HOT / SOL")] }));
+    });
+    await runCohort({ ...ctx, now: () => slot });
+    expect(repo.checks.map((c) => c.mint)).toEqual([mint(21), mint(23)]);
   });
 });
 

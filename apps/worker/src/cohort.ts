@@ -11,17 +11,20 @@ export const SUBREQUEST_LIMIT = 50;
 export const SUBREQUEST_BUDGET = 40;
 export const CANDIDATE_CALLS = 2;
 export const RUN_OVERHEAD_CALLS = CANDIDATE_CALLS + 2;
-export const CHECK_CALLS = 17;
-export const CHECK_CALLS_WORST = 29;
+export const CHECK_CALLS = 18;
+export const CHECK_CALLS_WORST = 30;
 export const MAX_TOKENS_PER_RUN = 3;
 
 const CG_ONCHAIN = "https://pro-api.coingecko.com/api/v3/onchain";
 const CG_NET = `${CG_ONCHAIN}/networks/solana`;
 const DAY_MS = 86_400_000;
 export const COHORT_SLOT_MS = 30 * 60_000;
+export const ESTABLISHED_MIN_RESERVE_USD = 50_000;
+export const ESTABLISHED_MIN_AGE_HOURS = 24;
+const FEEDS = 4;
 
 export function secondaryFeed(nowMs: number): { url: string; source: string } {
-  const slot = ((Math.floor(nowMs / COHORT_SLOT_MS) % 3) + 3) % 3;
+  const slot = ((Math.floor(nowMs / COHORT_SLOT_MS) % FEEDS) + FEEDS) % FEEDS;
   if (slot === 0) return { url: `${CG_NET}/new_pools?page=1`, source: "new_pools" };
   if (slot === 1) {
     return {
@@ -29,7 +32,13 @@ export function secondaryFeed(nowMs: number): { url: string; source: string } {
       source: "megafilter",
     };
   }
-  return { url: `${CG_ONCHAIN}/search/pools?query=xStock&network=solana&page=1`, source: "rwa_xstocks" };
+  if (slot === 2) return { url: `${CG_ONCHAIN}/search/pools?query=xStock&network=solana&page=1`, source: "rwa_xstocks" };
+  return {
+    url:
+      `${CG_ONCHAIN}/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&reserve_in_usd_min=${ESTABLISHED_MIN_RESERVE_USD}` +
+      `&pool_created_hour_min=${ESTABLISHED_MIN_AGE_HOURS}&page=1`,
+    source: "established",
+  };
 }
 
 export function batchSize(budget = SUBREQUEST_BUDGET): number {
@@ -94,7 +103,14 @@ export async function runCohort(ctx: CohortContext): Promise<CohortRun> {
     list(secondary.url, secondary.source),
   ]);
   run.candidates = trending.length + second.length;
-  const picked = selectCandidates([trending, second], taken, size);
+  const established = second.filter(
+    (c) => c.reserveUsd >= ESTABLISHED_MIN_RESERVE_USD && c.ageHours >= ESTABLISHED_MIN_AGE_HOURS,
+  );
+  const lead = secondary.source === "established" ? selectCandidates([established], taken, size) : [];
+  const picked = [
+    ...lead,
+    ...selectCandidates([trending, second], new Set([...taken, ...lead.map((c) => c.mint)]), size - lead.length),
+  ];
   run.picked = picked.length;
 
   for (const c of picked) {

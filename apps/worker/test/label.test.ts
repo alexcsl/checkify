@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_LABELS_PER_RUN, runLabelling } from "../src/label.ts";
+import { LABEL_RETRY_MS, MAX_LABELS_PER_RUN, runLabelling } from "../src/label.ts";
 import type { CheckRow } from "../src/repo.ts";
 import { memoryRepo } from "./helpers.ts";
 
@@ -15,7 +15,7 @@ function check(mint: string, ageHours: number, over: Partial<CheckRow> = {}): Ch
   };
 }
 
-interface Scenario { lowPrice: number; reserve: number; roundTripOut: number | null }
+interface Scenario { lowPrice: number; reserve: number; roundTripOut: number | null; candles?: number; noBuyRoute?: boolean; poolGone?: boolean }
 
 function fakeFetch(scenarios: Record<string, Scenario>, seen: string[] = []): typeof fetch {
   return async (input) => {
@@ -26,16 +26,20 @@ function fakeFetch(scenarios: Record<string, Scenario>, seen: string[] = []): ty
     if (url.includes("/ohlcv/hour")) {
       const s = scenarios[mintOf(url)]!;
       const before = Number(new URL(url).searchParams.get("before_timestamp"));
-      const list = Array.from({ length: 30 }, (_, i) => [before - 3600 * (i + 1), 1, 1, s.lowPrice, 1, 1]);
+      const list = Array.from({ length: s.candles ?? 30 }, (_, i) => [before - 3600 * (i + 1), 1, 1, s.lowPrice, 1, 1]);
       return json({ data: { attributes: { ohlcv_list: list } } });
     }
-    if (url.includes("/pools/")) return json({ data: { attributes: { reserve_in_usd: String(scenarios[mintOf(url)]!.reserve) } } });
+    if (url.includes("/pools/")) {
+      const s = scenarios[mintOf(url)]!;
+      if (s.poolGone) return new Response("{}", { status: 404 });
+      return json({ data: { attributes: { reserve_in_usd: String(s.reserve) } } });
+    }
     if (url.includes("jup.ag")) {
       const params = new URL(url).searchParams;
       const buying = params.get("outputMint") !== "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
       const mint = buying ? params.get("outputMint")! : params.get("inputMint")!;
       const s = scenarios[mint]!;
-      if (buying) return json({ outAmount: "1000000" });
+      if (buying) return s.noBuyRoute ? new Response("{}", { status: 400 }) : json({ outAmount: "1000000" });
       return s.roundTripOut === null ? new Response("{}", { status: 400 }) : json({ outAmount: String(s.roundTripOut * 1e6) });
     }
     return new Response("{}", { status: 404 });
@@ -90,6 +94,68 @@ describe("runLabelling", () => {
     });
     expect(run).toEqual({ considered: 1, good: 0, bad: 0, pending: 1 });
     expect(repo.labels).toHaveLength(0);
+  });
+
+  it("asks CoinGecko to pad hours with no trades", async () => {
+    const repo = memoryRepo();
+    await repo.insertCheck(check("quiet", 30));
+    const seen: string[] = [];
+    await runLabelling({
+      env, repo, now: () => NOW,
+      fetch: fakeFetch({ quiet: { lowPrice: 0.9, reserve: 95_000, roundTripOut: 490 } }, seen),
+    });
+    const ohlcv = new URL(seen.find((u) => u.includes("/ohlcv/hour"))!);
+    expect(ohlcv.searchParams.get("include_empty_intervals")).toBe("true");
+  });
+
+  it("labels a token with no buy route and a removed or drained pool as dead", async () => {
+    const repo = memoryRepo();
+    for (const m of ["gone", "drained", "routeless"]) await repo.insertCheck(check(m, 30));
+    const run = await runLabelling({
+      env, repo, now: () => NOW,
+      fetch: fakeFetch({
+        gone: { lowPrice: 0.9, reserve: 0, roundTripOut: null, noBuyRoute: true, poolGone: true },
+        drained: { lowPrice: 0.9, reserve: 1_000, roundTripOut: null, noBuyRoute: true },
+        routeless: { lowPrice: 0.9, reserve: 95_000, roundTripOut: null, noBuyRoute: true },
+      }),
+    });
+    expect(run).toEqual({ considered: 3, good: 0, bad: 2, pending: 1 });
+    const byMint = (m: string) => repo.labels.find((l) => l.checkId === repo.checks.find((c) => c.mint === m)!.id);
+    expect(byMint("gone")!.label).toBe("bad");
+    expect(JSON.parse(byMint("gone")!.detailsJson).reasons).toEqual([expect.stringMatching(/^dead token:/)]);
+    expect(byMint("drained")!.label).toBe("bad");
+    expect(byMint("routeless")).toBeUndefined();
+  });
+
+  it("backs off retries of an unknown label to once every few hours", async () => {
+    const repo = memoryRepo();
+    await repo.insertCheck(check("flaky", 26));
+    const missing = { flaky: { lowPrice: 0.9, reserve: 95_000, roundTripOut: null } };
+    const first = await runLabelling({ env, repo, now: () => NOW, fetch: fakeFetch(missing) });
+    expect(first.pending).toBe(1);
+    expect(repo.labelAttempts.get(1)).toEqual({ attempts: 1, lastAttemptAt: new Date(NOW).toISOString() });
+    const soon = await runLabelling({ env, repo, now: () => NOW + HOUR, fetch: fakeFetch(missing) });
+    expect(soon.considered).toBe(0);
+    const later = await runLabelling({
+      env, repo, now: () => NOW + LABEL_RETRY_MS,
+      fetch: fakeFetch({ flaky: { lowPrice: 0.9, reserve: 95_000, roundTripOut: 490 } }),
+    });
+    expect(later).toMatchObject({ considered: 1, good: 1 });
+  });
+
+  it("needs at least 12 hourly candles to measure drawdown", async () => {
+    const repo = memoryRepo();
+    await repo.insertCheck(check("thin", 30));
+    await repo.insertCheck(check("silent", 30));
+    const run = await runLabelling({
+      env, repo, now: () => NOW,
+      fetch: fakeFetch({
+        thin: { lowPrice: 0.9, reserve: 95_000, roundTripOut: 490, candles: 12 },
+        silent: { lowPrice: 0.9, reserve: 95_000, roundTripOut: 490, candles: 3 },
+      }),
+    });
+    expect(run).toEqual({ considered: 2, good: 1, bad: 0, pending: 1 });
+    expect(repo.labels[0]!.drawdownPct).toBe(10);
   });
 
   it("labels one check per mint, ignoring repeat checks of a labelled mint", async () => {

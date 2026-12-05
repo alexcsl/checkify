@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import type { MarketSnapshot } from "@checkify/core";
 import type { Env } from "../src/env.ts";
 import type {
-  BoardRow, CheckRow, ExitQuoteRow, CheckStats, CounterName, LabelRow, LabelledCheck, PendingCheck, PublicStats, Repo, WatchRow,
+  BenchmarkRow, BoardRow, CheckRow, ExitQuoteRow, CheckStats, CounterName, LabelRow, LabelledCheck, PendingCheck, PublicStats, Repo, WatchRow,
 } from "../src/repo.ts";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -23,6 +23,7 @@ export interface MemoryRepo extends Repo {
   counters: Map<CounterName, number>;
   watches: WatchRow[];
   exitQuotes: ExitQuoteRow[];
+  labelAttempts: Map<number, { attempts: number; lastAttemptAt: string }>;
 }
 
 export function memoryRepo(): MemoryRepo {
@@ -33,7 +34,20 @@ export function memoryRepo(): MemoryRepo {
   const counters: MemoryRepo["counters"] = new Map();
   const watches: WatchRow[] = [];
   const exitQuotes: ExitQuoteRow[] = [];
+  const labelAttempts: MemoryRepo["labelAttempts"] = new Map();
+  const firstLabelled = () => {
+    const seen = new Set<string>();
+    const out: { check: CheckRow & { id: number }; label: LabelRow }[] = [];
+    for (const c of checks.filter((x) => x.source === "cohort")) {
+      const l = labels.find((x) => x.checkId === c.id);
+      if (!l || seen.has(c.mint)) continue;
+      seen.add(c.mint);
+      out.push({ check: c, label: l });
+    }
+    return out;
+  };
   return {
+    labelAttempts,
     watches,
     exitQuotes,
     checks,
@@ -48,7 +62,16 @@ export function memoryRepo(): MemoryRepo {
         const prev = latest.get(c.mint);
         if (!prev || c.id > prev.id) latest.set(c.mint, c);
       }
-      return [...latest.values()].map((c) => ({ mint: c.mint, verdict: c.verdict, sizeUsd: c.sizeUsd, createdAt: c.createdAt }));
+      const exitOf = (json: string | undefined): string | null => {
+        try {
+          return (JSON.parse(json ?? "") as { signals?: { id: string; status: string }[] }).signals?.find((s) => s.id === "exit_test")?.status ?? null;
+        } catch {
+          return null;
+        }
+      };
+      return [...latest.values()].map((c) => ({
+        mint: c.mint, verdict: c.verdict, sizeUsd: c.sizeUsd, createdAt: c.createdAt, exitStatus: exitOf(c.resultJson),
+      }));
     },
     async getCachedResponse(key, nowMs) {
       const hit = cache.get(key);
@@ -94,6 +117,38 @@ export function memoryRepo(): MemoryRepo {
         out.push({ mint: c.mint, verdict: c.verdict, label: l.label });
       }
       return out;
+    },
+    async listLabelDue(olderThanIso, newerThanIso, retryBeforeIso, limit) {
+      const due = await this.listUnlabelled(olderThanIso, newerThanIso, Number.MAX_SAFE_INTEGER);
+      return due
+        .filter((c) => {
+          const a = labelAttempts.get(c.id);
+          return !a || a.lastAttemptAt <= retryBeforeIso;
+        })
+        .slice(0, limit);
+    },
+    async recordLabelAttempt(checkId, atIso) {
+      const prev = labelAttempts.get(checkId);
+      labelAttempts.set(checkId, { attempts: (prev?.attempts ?? 0) + 1, lastAttemptAt: atIso });
+    },
+    async listBenchmarkRows(): Promise<BenchmarkRow[]> {
+      return firstLabelled().map(({ check: c, label: l }) => {
+        let statuses: string | null = null;
+        try {
+          const signals = JSON.parse(c.resultJson)?.signals;
+          if (Array.isArray(signals) && signals.length) statuses = signals.map((s: any) => `${s.id}:${s.status}`).join(",");
+        } catch {}
+        return { mint: c.mint, verdict: c.verdict, label: l.label, policyVersion: c.policyVersion, statuses, detailsJson: l.detailsJson };
+      });
+    },
+    async countExpiredUnlabelled(olderThanIso) {
+      const labelledMints = new Set(checks.filter((c) => labels.some((l) => l.checkId === c.id)).map((c) => c.mint));
+      const latest = new Map<string, string>();
+      for (const c of checks) {
+        if (c.source !== "cohort") continue;
+        if ((latest.get(c.mint) ?? "") < c.createdAt) latest.set(c.mint, c.createdAt);
+      }
+      return [...latest].filter(([m, at]) => at <= olderThanIso && !labelledMints.has(m)).length;
     },
     async listCohortMintsSince(sinceIso) {
       return [...new Set(checks.filter((c) => c.source === "cohort" && c.createdAt >= sinceIso).map((c) => c.mint))];
