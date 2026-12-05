@@ -67,7 +67,19 @@ describe("parseSearch", () => {
       data: [pool(BONK, WSOL, "100"), pool(BONK, WSOL, "5000")],
       included: [{ attributes: { address: BONK, symbol: "Bonk", name: "Bonk" } }],
     });
-    expect(res).toEqual([{ mint: BONK, symbol: "Bonk", name: "Bonk", reserveUsd: 5000, dex: "orca" }]);
+    expect(res).toEqual([{ mint: BONK, symbol: "Bonk", name: "Bonk", reserveUsd: 5000, dex: "orca", listed: false }]);
+  });
+
+  it("ranks the coin CoinGecko lists above a deeper lookalike with the same name", () => {
+    const FAKE = "BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY";
+    const res = parseSearch({
+      data: [pool(FAKE, WSOL, "1704254"), pool(BONK, WSOL, "173653")],
+      included: [
+        { attributes: { address: FAKE, symbol: "Bonk", name: "Bonk", coingecko_coin_id: null } },
+        { attributes: { address: BONK, symbol: "Bonk", name: "Bonk", coingecko_coin_id: "bonk" } },
+      ],
+    });
+    expect(res.map((m) => [m.mint, m.listed])).toEqual([[BONK, true], [FAKE, false]]);
   });
 });
 

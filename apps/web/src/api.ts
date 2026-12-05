@@ -149,6 +149,7 @@ export interface ResolveMatch {
   name: string | null;
   reserveUsd: number | null;
   dex: string | null;
+  listed?: boolean;
 }
 
 export type ResolveResult = { kind: "mint"; mint: string } | { kind: "matches"; matches: ResolveMatch[] };

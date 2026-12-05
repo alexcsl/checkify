@@ -23,6 +23,7 @@ export interface ResolveMatch {
   name: string;
   reserveUsd: number;
   dex: string;
+  listed: boolean;
 }
 
 export type ParsedQuery =
@@ -120,10 +121,10 @@ function sideMint(pool: any): string | null {
 }
 
 export function parseSearch(json: any): ResolveMatch[] {
-  const tokens = new Map<string, { symbol: string; name: string }>();
+  const tokens = new Map<string, { symbol: string; name: string; listed: boolean }>();
   for (const t of Array.isArray(json?.included) ? json.included : []) {
     const a = t?.attributes;
-    if (a?.address) tokens.set(String(a.address), { symbol: String(a.symbol ?? ""), name: String(a.name ?? "") });
+    if (a?.address) tokens.set(String(a.address), { symbol: String(a.symbol ?? ""), name: String(a.name ?? ""), listed: Boolean(a.coingecko_coin_id) });
   }
   const best = new Map<string, ResolveMatch>();
   for (const p of Array.isArray(json?.data) ? json.data : []) {
@@ -140,9 +141,10 @@ export function parseSearch(json: any): ResolveMatch[] {
       name: meta?.name || baseName,
       reserveUsd: Math.round(reserveUsd),
       dex: String(p?.relationships?.dex?.data?.id ?? ""),
+      listed: meta?.listed ?? false,
     });
   }
-  return [...best.values()].sort((a, b) => b.reserveUsd - a.reserveUsd).slice(0, MAX_MATCHES);
+  return [...best.values()].sort((a, b) => Number(b.listed) - Number(a.listed) || b.reserveUsd - a.reserveUsd).slice(0, MAX_MATCHES);
 }
 
 async function cg(ctx: ResolveContext, path: string): Promise<{ status: number; json: any }> {
@@ -181,7 +183,7 @@ export async function performResolve(ctx: ResolveContext, raw: string, ip: strin
   if (parsed.kind === "mint") return { status: "ok", body: { mint: parsed.mint, via: "mint" }, cached: false };
 
   const nowMs = ctx.now();
-  const key = `resolve:v1:${parsed.kind === "address" ? parsed.address : parsed.text.toLowerCase()}`;
+  const key = `resolve:v2:${parsed.kind === "address" ? parsed.address : parsed.text.toLowerCase()}`;
   const hit = await ctx.repo.getCachedResponse(key, nowMs);
   if (hit) {
     const body = JSON.parse(hit) as ResolveBody | null;

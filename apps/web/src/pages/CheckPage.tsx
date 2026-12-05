@@ -263,7 +263,7 @@ export function CheckPage() {
                   <span className="pick-symbol">{m.symbol ? m.symbol.replace(/^\$/, "") : shortAddress(m.mint)}</span>
                   {m.name && m.name.toLowerCase() !== (m.symbol ?? "").replace(/^\$/, "").toLowerCase() && <span className="pick-name">{m.name}</span>}
                   <span className="pick-meta">
-                    {[m.reserveUsd !== null ? `${usdCompact(m.reserveUsd)} liquidity` : null, m.dex, shortAddress(m.mint)].filter(Boolean).join(" · ")}
+                    {[m.listed ? "Listed on CoinGecko" : null, m.reserveUsd !== null ? `${usdCompact(m.reserveUsd)} liquidity` : null, m.dex, shortAddress(m.mint)].filter(Boolean).join(" · ")}
                   </span>
                 </button>
               </li>
