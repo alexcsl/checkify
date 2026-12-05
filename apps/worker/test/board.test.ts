@@ -99,8 +99,8 @@ describe("GET /board", () => {
       exitLossPct: 22.3,
       exitOutUsd: 388.5,
       curve: [
-        { inUsd: 500, lossPct: 22.3 },
-        { inUsd: 1500, lossPct: 6.6 },
+        { inUsd: 500, lossPct: 22.3, outUsd: 388.5 },
+        { inUsd: 1500, lossPct: 6.6, outUsd: 1400 },
       ],
       reason: "A $500 round trip loses 22.3%.",
       reasonSignal: "exit_test",

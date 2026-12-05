@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { cors } from "hono/cors";
-import { logCheck, MINT_PATTERN, parseSize, sha256Hex } from "./check.ts";
+import { CACHE_TTL_MS, countPaidCheck, logCheck, MINT_PATTERN, parseSize, sha256Hex } from "./check.ts";
 import type { CheckContext, CheckOutcome, CheckResponse } from "./check.ts";
 import type { Env } from "./env.ts";
 import { USDC_MINT } from "./swap.ts";
@@ -216,10 +216,13 @@ export async function paidQuota(ctx: CheckContext, payer: string | undefined): P
   return null;
 }
 
+/** Runs a paid check without caching its response; the caller caches it only after settlement succeeds. */
 export async function performPaidCheck(ctx: CheckContext, mint: string, sizeUsd: number): Promise<CheckOutcome> {
   const cached = await ctx.repo.getCachedResponse(`${mint}:${sizeUsd}`, ctx.now());
   if (cached) return { status: "ok", body: JSON.parse(cached) as CheckResponse, cached: true };
-  return logCheck(ctx, mint, sizeUsd, "user", true);
+  const ceiling = await countPaidCheck(ctx.repo, ctx.now());
+  if (ceiling !== null) return { status: "rate_limited", retryAfterSec: ceiling };
+  return logCheck(ctx, mint, sizeUsd, "user", true, true);
 }
 
 export interface X402Deps {
@@ -267,7 +270,6 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
     if (!payment) return paymentRequired("invalid_payment_header");
     if (payment.x402Version !== X402_VERSION) return paymentRequired("unsupported_x402_version");
     if (!matchesRequirements(payment.accepted, requirements)) return paymentRequired("payment_requirements_mismatch");
-    if (!(await claimPayment(ctx, payment))) return paymentRequired("payment_already_used");
 
     let verified: VerifyResponse;
     try {
@@ -276,6 +278,7 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
       return c.json({ error: "facilitator_unavailable" }, 502);
     }
     if (!verified.isValid) return paymentRequired(verified.invalidReason ?? "invalid_payment");
+    if (!(await claimPayment(ctx, payment))) return paymentRequired("payment_already_used");
     const limited = await paidQuota(ctx, verified.payer);
     if (limited !== null) {
       c.header("retry-after", String(limited));
@@ -300,6 +303,9 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
     c.header("payment-response", settlementHeader);
     c.header("x-payment-response", settlementHeader);
     if (!settled.success) return paymentRequired(settled.errorReason ?? "settlement_failed");
+    if (outcome.cacheable) {
+      await ctx.repo.putCachedResponse(`${mint}:${size}`, JSON.stringify(outcome.body), ctx.now() + CACHE_TTL_MS);
+    }
 
     c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
     return c.json(outcome.body);

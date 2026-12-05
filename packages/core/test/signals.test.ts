@@ -243,6 +243,19 @@ describe("pool_divergence", () => {
       expect(s.value).toBeNull();
     }
   });
+  it("caps at caution when only a small, low-volume pool diverges", () => {
+    const stale = [
+      pool("PoolA", { priceUsd: 100, reserveUsd: 500_000, volume24hUsd: 1_000_000 }),
+      pool("PoolB", { priceUsd: 100.5, reserveUsd: 400_000, volume24hUsd: 800_000 }),
+      pool("Stale", { priceUsd: 160, reserveUsd: 20_000, volume24hUsd: 30_000 }),
+    ];
+    const s = sig(snap({ pools: stale }), "pool_divergence");
+    expect(s.value).toBe(60);
+    expect(s.status).toBe("caution");
+    expect(s.reason).toContain("capped at Caution");
+    const busy = [stale[0]!, stale[1]!, { ...stale[2]!, volume24hUsd: 400_000 }];
+    expectStatus(snap({ pools: busy }), "pool_divergence", "fail");
+  });
 });
 
 describe("holder_concentration", () => {
@@ -279,6 +292,18 @@ describe("holder_concentration", () => {
     expect(fb.status).toBe("caution");
     expect(fb.reason).toContain("tokenized stock");
   });
+  it("is insufficient when unread owners would push concentration over the pass line", () => {
+    const unread = holders(8, 8.1).map((h) => (h.isPool ? h : { ...h, isPool: null }));
+    const s = sig(snap({ topHolders: unread, token: token({ top10HolderPct: 95 }) }), "holder_concentration");
+    expect(s.status).toBe("insufficient");
+    expect(s.reason).toContain("could not be read");
+  });
+  it("still passes when unread owners counted as holders stay under the pass line", () => {
+    const unread = holders(4, 2).map((h) => (h.isPool ? h : { ...h, isPool: null }));
+    const s = sig(snap({ topHolders: unread }), "holder_concentration");
+    expect(s.status).toBe("pass");
+    expect(s.reason).toContain("could not be read is counted as a holder");
+  });
   it("is insufficient with no holder data", () => {
     expectStatus(snap({ topHolders: null, token: token({ top10HolderPct: null }) }), "holder_concentration", "insufficient");
     expectStatus(snap({ topHolders: null, token: null }), "holder_concentration", "insufficient");
@@ -298,6 +323,9 @@ describe("authorities", () => {
   it("cautions when authorities are unknown", () => {
     expectStatus(snap({ token: token({ mintAuthority: "unknown" }) }), "authorities", "caution");
     expectStatus(snap({ token: token({ freezeAuthority: "unknown" }) }), "authorities", "caution");
+    const s = sig(snap({ token: token({ mintAuthority: "unknown", freezeAuthority: "unknown" }) }), "authorities");
+    expect(s.status).toBe("caution");
+    expect(s.reason).toContain("Token-2022 extensions could not be read");
   });
   it("cautions on Token-2022 transfer fee or hook", () => {
     expectStatus(snap({ token: token({ isToken2022: true, extensions: ["transferFeeConfig"] }) }), "authorities", "caution");
@@ -447,7 +475,7 @@ describe("exit_test", () => {
 
 describe("policy", () => {
   it("uses the plan thresholds", () => {
-    expect(defaultPolicy.version).toBe("2026-12-03");
+    expect(defaultPolicy.version).toBe("2026-12-05");
     expect(defaultPolicy.volumeConcentrationTop5Pct).toEqual({ pass: 40, fail: 70 });
     expect(defaultPolicy.exitLossPct1x).toEqual({ pass: 5, fail: 15 });
   });

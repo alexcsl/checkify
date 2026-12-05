@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fetchSnapshot as fetchReplay, fsStore } from "../src/node/fixtures.ts";
-import { fetchSnapshot, parseInsider, resetRwaCache } from "../src/snapshot.ts";
+import {
+  fetchSnapshot, isBackedXStock, parseInsider, resetRwaCache, XSTOCKS_FREEZE_AUTHORITY, XSTOCKS_MINT_AUTHORITY,
+} from "../src/snapshot.ts";
 import { fixtureFetch, ReplayMissError } from "../src/http.ts";
 import type { DataDeps } from "@checkify/core";
 
@@ -104,19 +106,32 @@ describe("rwa fields", () => {
     expect(s.token).toBeNull();
   });
 
-  it("a failed list call yields null and is retried next time", async () => {
+  it("a failed list call is retried next time and Backed xStocks are still detected by issuer authority", async () => {
     resetRwaCache();
     const replay = fixtureFetch("replay", spcx, fsStore(fixtureDir), RPC, fetch);
     let fail = true;
+    let listCalls = 0;
     const f: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.includes("/rwas/list")) listCalls++;
       if (fail && url.includes("/rwas/list")) return new Response("{}", { status: 429 });
       return replay(input, init);
     };
     const deps: DataDeps = { ...base({ mode: "live" }), fetch: f };
-    expect((await fetchSnapshot(spcx, sizeOf(spcx), deps)).token?.rwaAssetType).toBeNull();
+    const first = await fetchSnapshot(spcx, sizeOf(spcx), deps);
+    expect(first.token?.mintAuthority).toBe(XSTOCKS_MINT_AUTHORITY);
+    expect(first.token?.freezeAuthority).toBe(XSTOCKS_FREEZE_AUTHORITY);
+    expect(first.token?.rwaAssetType).toBe("stock");
     fail = false;
     expect((await fetchSnapshot(spcx, sizeOf(spcx), deps)).token?.rwaAssetType).toBe("stock");
+    expect(listCalls).toBe(2);
+  });
+
+  it("matches the Backed issuer only when both authorities match", () => {
+    expect(isBackedXStock({ mintAuthority: XSTOCKS_MINT_AUTHORITY, freezeAuthority: XSTOCKS_FREEZE_AUTHORITY })).toBe(true);
+    expect(isBackedXStock({ mintAuthority: null, freezeAuthority: XSTOCKS_FREEZE_AUTHORITY })).toBe(false);
+    expect(isBackedXStock({ mintAuthority: XSTOCKS_MINT_AUTHORITY, freezeAuthority: "Freeze111111111111111111111111111" })).toBe(false);
+    expect(isBackedXStock(null)).toBe(false);
   });
 });
 
@@ -229,14 +244,42 @@ describe("missing sources", () => {
       expect(s.token?.symbol).toBe("JUP");
     });
 
-    it(`RPC ${status}: authorities fall back without fabrication`, async () => {
+    it(`RPC ${status}: authorities become unknown instead of trusting CoinGecko`, async () => {
       const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (u === RPC ? status : null)));
       expect(s.token?.symbol).toBe("JUP");
       expect(s.token?.isToken2022).toBe(false);
       expect(s.token?.extensions).toEqual([]);
-      expect(["unknown", null]).toContain(s.token?.mintAuthority);
+      expect(s.token?.mintAuthority).toBe("unknown");
+      expect(s.token?.freezeAuthority).toBe("unknown");
+    });
+
+    it(`RPC ${status} on holder owners: unidentified holders are unclassified`, async () => {
+      const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u, body) => (u === RPC && body.includes("getMultipleAccounts") ? status : null)));
+      expect(s.token?.mintAuthority).not.toBe("unknown");
+      expect(s.topHolders!.some((h) => h.isPool === null)).toBe(true);
+      expect(s.topHolders!.every((h) => h.isPool !== false)).toBe(true);
+    });
+
+    it(`Jupiter ${status} on the sell leg only: no trip is recorded`, async () => {
+      const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (u.includes("jup.ag") && u.includes(`inputMint=${mint}`) ? status : null)));
+      expect(s.roundTrips).toBeNull();
     });
   }
+
+  it("a rejected sell after a successful buy records a 100% loss trip", async () => {
+    const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (u.includes("jup.ag") && u.includes(`inputMint=${mint}`) ? 400 : null)));
+    expect(s.roundTrips?.map((r) => r.multiplier)).toEqual([0.5, 1, 3]);
+    for (const r of s.roundTrips!) {
+      expect(r.outUsd).toBe(0);
+      expect(r.lossPct).toBe(100);
+      expect(r.sellRoute).toEqual([]);
+    }
+  });
+
+  it("counts lock and vote-escrow program accounts as holders, not pools", async () => {
+    const s = await fetchReplay(mint, sizeUsd(), base());
+    expect(s.topHolders!.find((h) => h.address === "6wsjaQTidXNqmPDw4st2yMtFmTk7yyBEox5SydFQeJe7")?.isPool).toBe(false);
+  });
 
   it("a single failing pool trades call keeps the other pools", async () => {
     const s = await fetchSnapshot(mint, sizeUsd(), withFailures((u) => (/pools\/[^/]+\/trades/.test(u) && u.includes(recorded(mint).snapshot.pools[0].address) ? 500 : null)));
@@ -269,6 +312,19 @@ describe("missing sources", () => {
     const recovered = await fetchSnapshot(mint, sizeUsd(), { ...base({ mode: "live", rpcFallbackUrl: fallback }), fetch: fbFetch });
     expect(usedFallback).toBe(true);
     expect(recovered.token?.mintAuthority).not.toBe("unknown");
+  });
+
+  it("puts a timeout on every CoinGecko, Jupiter and RPC request", async () => {
+    const replay = fixtureFetch("replay", mint, fsStore(fixtureDir), RPC, fetch);
+    const signals: unknown[] = [];
+    const f: typeof fetch = async (input, init) => {
+      signals.push(init?.signal);
+      return replay(input, init);
+    };
+    resetRwaCache();
+    await fetchSnapshot(mint, sizeUsd(), { ...base({ mode: "live" }), fetch: f });
+    expect(signals.length).toBeGreaterThan(5);
+    expect(signals.every((sg) => sg instanceof AbortSignal)).toBe(true);
   });
 
   it("network exceptions are swallowed", async () => {

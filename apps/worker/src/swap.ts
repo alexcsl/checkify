@@ -27,6 +27,7 @@ export const QUOTE_TTL_SEC = 45;
 export const SWAP_LIMIT_PER_MINUTE = 5;
 export const SWAP_LIMIT_PER_DAY = 40;
 export const SWAP_GLOBAL_PER_MINUTE = 20;
+export const FETCH_TIMEOUT_MS = 8_000;
 const RATE_WINDOW_SEC = 60;
 const WINDOWS_PER_DAY = 1440;
 
@@ -179,15 +180,18 @@ export function validateSwapInput(body: unknown): SwapInput | { ok: false; error
   return { ok: true, side, mint, sizeUsd: size, user };
 }
 
-async function rateLimit(ctx: SwapContext, ip: string): Promise<number | null> {
+async function rateLimit(ctx: SwapContext, ip: string, clientId?: string, ipScale = 1): Promise<number | null> {
   const nowMs = ctx.now();
   const window = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC);
   const retryAfterSec = (window + 1) * RATE_WINDOW_SEC - Math.floor(nowMs / 1000);
   const day = Math.floor(window / WINDOWS_PER_DAY);
   const untilTomorrow = (day + 1) * 86_400 - Math.floor(nowMs / 1000);
-  const client = `swap:${await sha256Hex(rateLimitKey(ip))}`;
-  if ((await ctx.repo.countHit(client, window)) > SWAP_LIMIT_PER_MINUTE) return retryAfterSec;
-  if ((await ctx.repo.countHit(`${client}:day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > SWAP_LIMIT_PER_DAY) return untilTomorrow;
+  const ids = [{ id: rateLimitKey(ip), scale: ipScale }, ...(clientId ? [{ id: clientId, scale: 1 }] : [])];
+  for (const { id, scale } of ids) {
+    const client = `swap:${await sha256Hex(id)}`;
+    if ((await ctx.repo.countHit(client, window)) > SWAP_LIMIT_PER_MINUTE * scale) return retryAfterSec;
+    if ((await ctx.repo.countHit(`${client}:day:${day}`, (day + 1) * WINDOWS_PER_DAY)) > SWAP_LIMIT_PER_DAY * scale) return untilTomorrow;
+  }
   if ((await ctx.repo.countHit("swap-global", window)) > SWAP_GLOBAL_PER_MINUTE) return retryAfterSec;
   return null;
 }
@@ -196,7 +200,7 @@ async function jupiter<T>(ctx: SwapContext, path: string, params: Record<string,
   const f = ctx.fetch ?? fetch;
   const headers: Record<string, string> = { accept: "application/json" };
   if (ctx.env.JUPITER_API_KEY) headers["x-api-key"] = ctx.env.JUPITER_API_KEY;
-  const res = await f(`${JUPITER_BASE}${path}?${new URLSearchParams(params)}`, { headers });
+  const res = await f(`${JUPITER_BASE}${path}?${new URLSearchParams(params)}`, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Upstream(res.status, `jupiter${path}`);
   return (await res.json()) as T;
 }
@@ -207,6 +211,7 @@ async function rpc<T>(ctx: SwapContext, method: string, params: unknown[]): Prom
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Upstream(res.status, `rpc:${method}`);
   const json = (await res.json()) as { result?: T; error?: unknown };
@@ -243,10 +248,11 @@ async function resolveFee(ctx: SwapContext, feeMint: string): Promise<{ feeAccou
   return { feeAccount: ata, reason: null };
 }
 
-export async function buildSwap(ctx: SwapContext, body: unknown, ip: string): Promise<SwapOutcome> {
+/** `clientId` adds a limit on another identity, such as a Blink wallet account; `ipScale` loosens the IP limit for shared proxies. */
+export async function buildSwap(ctx: SwapContext, body: unknown, ip: string, clientId?: string, ipScale = 1): Promise<SwapOutcome> {
   const input = validateSwapInput(body);
   if (!input.ok) return { status: "invalid", error: input.error };
-  const limited = await rateLimit(ctx, ip);
+  const limited = await rateLimit(ctx, ip, clientId, ipScale);
   if (limited !== null) return { status: "rate_limited", retryAfterSec: limited };
 
   try {

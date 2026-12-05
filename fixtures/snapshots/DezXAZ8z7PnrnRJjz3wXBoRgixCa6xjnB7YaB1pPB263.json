@@ -7517,7 +7517,7 @@
       {
         "address": "634QWfYYzXuqdDWoVtNgQisVYkTdBmfBbBPYZoNZyHwE",
         "pct": 0.8053,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "CSSJFgoeqidqVtHKSNP7i7s6WX8APHfH2kYGdLV195Jb",
@@ -7602,7 +7602,7 @@
       {
         "address": "9AdEE8AAm1XgJrPEs4zkTPozr3o4U5iGbgvPwkNdLDJ3",
         "pct": 0.5146,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "5Dq8ZLo3rjNERxNsB4w9GZqyi6pjV5e7Ki2ZgmxJw81R",

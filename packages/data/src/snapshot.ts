@@ -9,11 +9,21 @@ const JUP_LITE = "https://lite-api.jup.ag/swap/v1/quote";
 const JUP_PRO = "https://api.jup.ag/swap/v1/quote";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-const NON_POOL_OWNERS = new Set([
-  "11111111111111111111111111111111",
-  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-  TOKEN_2022,
+export const AMM_AUTHORITIES = new Set([
+  "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1",
+  "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL",
 ]);
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+export const LOCKER_PROGRAMS = new Set([
+  "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m",
+  "LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn",
+]);
+export const XSTOCKS_MINT_AUTHORITY = "7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj";
+export const XSTOCKS_FREEZE_AUTHORITY = "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs";
+export const FETCH_TIMEOUT_MS = 8_000;
+export const OWNER_BATCH = 10;
+export const OWNER_LOOKUP_MAX = 20;
+const RPC_429_RETRIES = 2;
 const MULTIPLIERS = [0.5, 1, 3] as const;
 const MAX_TRADE_POOLS = 3;
 const POOL_LABEL = /pool|vault|amm|raydium|orca|meteora|pump|lp\b/i;
@@ -37,7 +47,7 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | null> {
 
 async function getJson(f: typeof fetch, url: string, init?: RequestInit): Promise<Json | null> {
   return guard(async () => {
-    const res = await f(url, init);
+    const res = await f(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) return null;
     return await res.json();
   });
@@ -55,8 +65,18 @@ async function rpcJson(
   f: typeof fetch, rpcUrl: string, body: string, opts: { fallbackUrl?: string; retry?: boolean } = {},
 ): Promise<Json | null> {
   const attempt = async (url: string): Promise<Json | null> => {
-    const json = await getJson(f, url, { method: "POST", headers: { "content-type": "application/json" }, body });
-    return json && json.error === undefined ? json : null;
+    for (let tries = 0; ; tries++) {
+      const out = await guard(async () => {
+        const res = await f(url, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        const json: Json = res.ok ? await res.json() : null;
+        if (!res.ok || json?.error !== undefined) {
+          console.warn("rpc failed", res.status, String(json?.error?.code ?? ""), String(json?.error?.message ?? "").slice(0, 160));
+        }
+        return { limited: res.status === 429, json: json && json.error === undefined ? json : null };
+      });
+      if (!out?.limited || tries >= RPC_429_RETRIES) return out?.json ?? null;
+      await new Promise((r) => setTimeout(r, 300 * (tries + 1) + Math.random() * 300));
+    }
   };
   const first = await attempt(rpcUrl);
   if (first) return first;
@@ -96,20 +116,24 @@ async function fetchMint(
 async function fetchProgramOwners(
   f: typeof fetch, rpcUrl: string, addresses: string[], opts: { fallbackUrl?: string; retry?: boolean } = {},
 ): Promise<Map<string, string | null> | null> {
-  if (!addresses.length) return new Map();
-  const json = await rpcJson(
-    f,
-    rpcUrl,
-    JSON.stringify({
-      jsonrpc: "2.0", id: 1, method: "getMultipleAccounts",
-      params: [addresses, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }],
-    }),
-    opts,
-  );
-  const values = json?.result?.value;
-  if (!Array.isArray(values) || values.length !== addresses.length) return null;
+  const ask = addresses.slice(0, OWNER_LOOKUP_MAX);
+  if (!ask.length) return new Map();
+  const chunks = Array.from({ length: Math.ceil(ask.length / OWNER_BATCH) }, (_, i) => ask.slice(i * OWNER_BATCH, (i + 1) * OWNER_BATCH));
   const out = new Map<string, string | null>();
-  addresses.forEach((a, i) => out.set(a, values[i]?.owner ?? null));
+  for (const chunk of chunks) {
+    const json = await rpcJson(
+      f,
+      rpcUrl,
+      JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "getMultipleAccounts",
+        params: [chunk, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }],
+      }),
+      opts,
+    );
+    const values = json?.result?.value;
+    if (!Array.isArray(values) || values.length !== chunk.length) return null;
+    chunk.forEach((a, j) => out.set(a, values[j]?.owner ?? null));
+  }
   return out;
 }
 
@@ -118,6 +142,11 @@ let rwaCache: { at: number; types: Map<string, string> } | null = null;
 
 export function resetRwaCache(): void {
   rwaCache = null;
+}
+
+/** Backed Finance xStocks share one mint and freeze authority; CoinGecko's RWA list misses some of them. */
+export function isBackedXStock(rpc: Pick<MintInfo, "mintAuthority" | "freezeAuthority"> | null): boolean {
+  return rpc?.mintAuthority === XSTOCKS_MINT_AUTHORITY && rpc.freezeAuthority === XSTOCKS_FREEZE_AUTHORITY;
 }
 
 async function rwaAssetType(
@@ -137,11 +166,6 @@ async function rwaAssetType(
 function parseTokenInfo(mint: string, json: Json | null, rpc: MintInfo | null, pools: Pool[], poolsOk: boolean): TokenInfo | null {
   const a = json?.data?.attributes;
   if (!a && !rpc) return null;
-  const cgAuth = (v: unknown): string | null | "unknown" => {
-    if (v === "no" || v === null) return v === null ? "unknown" : null;
-    if (typeof v === "string" && v !== "unknown" && v.length > 20) return v;
-    return "unknown";
-  };
   const created = pools.map((p) => p.createdAt).filter((c): c is string => !!c).sort()[0] ?? null;
   const dist = num(a?.holders?.distribution_percentage?.top_10);
   return {
@@ -150,8 +174,8 @@ function parseTokenInfo(mint: string, json: Json | null, rpc: MintInfo | null, p
     name: a?.name ?? "",
     decimals: rpc?.decimals ?? num(a?.decimals) ?? 0,
     createdAt: poolsOk ? created : null,
-    mintAuthority: rpc ? rpc.mintAuthority : cgAuth(a?.mint_authority),
-    freezeAuthority: rpc ? rpc.freezeAuthority : cgAuth(a?.freeze_authority),
+    mintAuthority: rpc ? rpc.mintAuthority : "unknown",
+    freezeAuthority: rpc ? rpc.freezeAuthority : "unknown",
     isToken2022: rpc?.isToken2022 ?? false,
     extensions: rpc?.extensions ?? [],
     gtScore: num(a?.gt_score),
@@ -265,20 +289,22 @@ function parseHolders(json: Json | null): RawHolder[] | null {
 
 /**
  * Holder.isPool heuristic (best effort): true when the holder address equals a known pool
- * address or a Jupiter route AMM key, the CoinGecko label names a pool/DEX, or the address
- * is an on-chain account owned by a program other than System/Token/Token-2022 (Orca and
- * Meteora vault authorities are the pool state account itself). Raydium-style PDA authorities
- * that do not exist as accounts are not detected.
+ * address, a Jupiter route AMM key or a known AMM authority PDA, the CoinGecko label names a
+ * pool/DEX, or the address is an account owned by a known AMM/DEX program (Orca, Meteora,
+ * Raydium CLMM/CPMM and pump pools hold their vaults under the pool state account). Null when
+ * account owners could not be read, so pool accounts cannot be told apart from holders.
  */
 async function classifyHolders(
   f: typeof fetch, rpcUrl: string, raw: RawHolder[], poolAddrs: Set<string>, opts: { fallbackUrl?: string; retry?: boolean } = {},
 ): Promise<Holder[]> {
   const owners = await fetchProgramOwners(f, rpcUrl, raw.map((h) => h.address), opts);
   return raw.map((h) => {
-    const owner = owners?.get(h.address) ?? null;
-    const programOwned = owner !== null && !NON_POOL_OWNERS.has(owner);
-    const isPool = poolAddrs.has(h.address) || (h.label !== null && POOL_LABEL.test(h.label)) || programOwned;
-    return { address: h.address, pct: h.pct, isPool };
+    const known = poolAddrs.has(h.address) || AMM_AUTHORITIES.has(h.address) || (h.label !== null && POOL_LABEL.test(h.label));
+    if (known) return { address: h.address, pct: h.pct, isPool: true };
+    if (!owners) return { address: h.address, pct: h.pct, isPool: null };
+    const owner = owners.get(h.address) ?? null;
+    if (owner === null || owner === SYSTEM_PROGRAM || LOCKER_PROGRAMS.has(owner)) return { address: h.address, pct: h.pct, isPool: false };
+    return { address: h.address, pct: h.pct, isPool: true };
   });
 }
 
@@ -293,7 +319,7 @@ async function jupQuoteResult(
   const qs = params.toString();
   const tryUrl = async (url: string, headers: Record<string, string>) => {
     try {
-      const res = await f(`${url}?${qs}`, { headers });
+      const res = await f(`${url}?${qs}`, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (res.ok) return { json: await res.json(), rejected: false, retry: false };
       return { json: null, rejected: res.status === 400, retry: res.status !== 400 };
     } catch (e) {
@@ -356,13 +382,14 @@ async function roundTrip(
   }));
   const buyOut = buy?.outAmount;
   if (!buyOut || buyOut === "0") return null;
-  const sell = await jupQuote(f, jupKey, new URLSearchParams({
+  const sellRes = await jupQuoteResult(f, jupKey, new URLSearchParams({
     inputMint: mint, outputMint: USDC, amount: String(buyOut), slippageBps: "50", swapMode: "ExactIn",
   }));
-  const sellOut = num(sell?.outAmount);
+  const sell = sellRes.json;
+  const sellOut = sellRes.rejected ? 0 : num(sell?.outAmount);
   if (sellOut === null) return null;
-  const routeOf = (q: Json): string[] =>
-    (q.routePlan ?? []).map((r: Json) => {
+  const routeOf = (q: Json | null): string[] =>
+    (q?.routePlan ?? []).map((r: Json) => {
       if (r?.swapInfo?.ammKey) ammKeys.add(r.swapInfo.ammKey);
       return r?.swapInfo?.label ?? "unknown";
     });
@@ -408,7 +435,7 @@ export async function fetchSnapshot(
     async ([infoJson, poolsJson, rpcMint]) => {
       const parsed = parsePools(poolsJson);
       const token = parseTokenInfo(mint, infoJson, rpcMint, parsed ?? [], parsed !== null);
-      if (token) token.rwaAssetType = await rwaAssetType(f, cg, token.coingeckoId ?? null);
+      if (token) token.rwaAssetType = (await rwaAssetType(f, cg, token.coingeckoId ?? null)) ?? (isBackedXStock(rpcMint) ? "stock" : null);
       return token;
     },
   );

@@ -28,8 +28,10 @@ interface Opts {
 function setup(opts: Opts = {}) {
   const jupiterCalls: URL[] = [];
   const headers: Headers[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
   const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
+    signals.push(init?.signal);
     if (url.host === "api.jup.ag") {
       jupiterCalls.push(url);
       headers.push(new Headers(init?.headers));
@@ -54,7 +56,7 @@ function setup(opts: Opts = {}) {
       { ...testEnv, ...env },
     );
   const valid = { mint: BONK, sizeUsd: 500, userPublicKey: TAKER };
-  return { post, valid, jupiterCalls, headers, repo };
+  return { post, valid, jupiterCalls, headers, repo, signals };
 }
 
 describe("POST /swap/build validation", () => {
@@ -143,6 +145,13 @@ describe("POST /swap/build", () => {
     const keyed = setup();
     await keyed.post(keyed.valid, { JUPITER_API_KEY: "k" });
     expect(keyed.headers.every((h) => h.get("x-api-key") === "k")).toBe(true);
+  });
+
+  it("puts a timeout on every Jupiter and RPC call", async () => {
+    const { post, valid, signals } = setup({ feeAccountExists: true });
+    expect((await post(valid, { FEE_WALLET })).status).toBe(200);
+    expect(signals.length).toBeGreaterThanOrEqual(4);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
   });
 
   it("maps upstream failures", async () => {

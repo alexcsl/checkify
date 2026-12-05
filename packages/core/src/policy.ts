@@ -1,7 +1,7 @@
 import type { Policy } from "./types.ts";
 
 export const defaultPolicy: Policy = {
-  version: "2026-12-03",
+  version: "2026-12-05",
   volumeConcentrationTop5Pct: { pass: 40, fail: 70 },
   roundTripVolumePct: { pass: 10, fail: 30 },
   sizeClusterPct: { pass: 25, fail: 50 },

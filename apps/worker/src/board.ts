@@ -25,7 +25,7 @@ export interface BoardItem {
   exitLossPct: number | null;
   exitOutUsd: number | null;
   /** Round-trip loss at 0.5x, 1x and 3x the check size, for the trade-size slider. */
-  curve: { inUsd: number; lossPct: number }[] | null;
+  curve: { inUsd: number; lossPct: number; outUsd: number }[] | null;
   reason: string | null;
   reasonSignal: SignalId | null;
   checkedAt: string;
@@ -78,7 +78,7 @@ export function boardItem(row: BoardRow): BoardItem {
     exitLossPct: main ? Math.round(main.lossPct * 100) / 100 : null,
     exitOutUsd: main ? Math.round(main.outUsd * 100) / 100 : null,
     curve: result.roundTrips?.length
-      ? [...result.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((r) => ({ inUsd: r.inUsd, lossPct: Math.round(r.lossPct * 100) / 100 }))
+      ? [...result.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((r) => ({ inUsd: r.inUsd, lossPct: Math.round(r.lossPct * 100) / 100, outUsd: Math.round(r.outUsd * 100) / 100 }))
       : null,
     reason: top ? shortReason(top.reason) : null,
     reasonSignal: top?.id ?? null,

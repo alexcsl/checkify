@@ -98,7 +98,8 @@ export interface TraderStat {
 export interface Holder {
   address: string;
   pct: number;
-  isPool: boolean;
+  /** null when the holder's account owner could not be read, so it may be a pool account. */
+  isPool: boolean | null;
 }
 
 export interface RoundTrip {

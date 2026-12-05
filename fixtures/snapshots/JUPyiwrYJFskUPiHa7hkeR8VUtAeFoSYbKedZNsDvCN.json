@@ -7708,7 +7708,7 @@
       {
         "address": "6wsjaQTidXNqmPDw4st2yMtFmTk7yyBEox5SydFQeJe7",
         "pct": 1.376,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "3gd3dqgtJ4jWfBfLYTX67DALFetjc5iS72sCgRhCkW2u",
@@ -7758,17 +7758,17 @@
       {
         "address": "HmU2GUjRjWxFJ7PLZWC4ULKco5qN4NCUhx6hsRo6WgG3",
         "pct": 0.4587,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "5JA6jjjTKSEMDUKRcNgVmVtn7QcpWWkL7svTNVjgksEq",
         "pct": 0.4587,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "HZVW75BkNM6JyFerRgrtkpAzDSoZj6Z8HSaf9RPWvydy",
         "pct": 0.4587,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "Ew6iUFb1dwu2fy1apprCJBa27mnpV6rZTe9XYeDnfQZc",
@@ -7783,7 +7783,7 @@
       {
         "address": "AvKDhGaL9Qbf4QmGNbV3mEDPCLWhrQKL5Sos3W6MkDnb",
         "pct": 0.3736,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "CBEADkb8TZAXHjVE3zwad4L995GZE7rJcacJ7asebkVG",
@@ -7798,22 +7798,22 @@
       {
         "address": "7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z",
         "pct": 0.3199,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "2sAU9KAbwYnr1TbbMNSfjeFAbbJHqrwBu9TNCKHvauHQ",
         "pct": 0.2963,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "8MVABBMvKr8CNMnD7n5yNDMqZMfLDJ23Rjr3sZMCJweU",
         "pct": 0.2682,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "3ni7eujip6vuaGJEqtLRpZgX8orcs4qSqr58WYPMyRGZ",
         "pct": 0.2678,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "44P5Ct5JkPz76Rs2K6juC65zXMpFRDrHatxcASJ4Dyra",
@@ -7848,7 +7848,7 @@
       {
         "address": "2ikhY2bMWCgfH7BdXkKz9GBoq7gfiF8g9axvqEhxJ17q",
         "pct": 0.1964,
-        "isPool": true
+        "isPool": false
       },
       {
         "address": "6QqVvibpcQpju2QCqR7pdD4dzFKdAEDrCFAFCscFmCy6",
@@ -7863,7 +7863,7 @@
       {
         "address": "5BojE7oswEFdM4NNmdyaPzsia678J5m2wPrCUfoHWssF",
         "pct": 0.1831,
-        "isPool": true
+        "isPool": false
       }
     ],
     "roundTrips": [

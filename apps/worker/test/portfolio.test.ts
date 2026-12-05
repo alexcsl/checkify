@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { getAddressDecoder } from "@solana/addresses";
 import { createApp } from "../src/app.ts";
 import {
-  MAX_QUOTES, PORTFOLIO_GLOBAL_PER_DAY, PORTFOLIO_LIMIT_PER_DAY, PORTFOLIO_LIMIT_PER_MINUTE, PRICE_BATCH, parseHoldings, sellableRaw,
+  MAX_QUOTES, META_BATCH, PORTFOLIO_GLOBAL_PER_DAY, PORTFOLIO_LIMIT_PER_DAY, PORTFOLIO_LIMIT_PER_MINUTE, PRICE_BATCH, USDT_MINT, parseHoldings,
+  sellableRaw,
 } from "../src/portfolio.ts";
 import type { PortfolioResponse } from "../src/portfolio.ts";
 import { TOKEN_PROGRAM, USDC_MINT, WSOL_MINT, deriveAta } from "../src/swap.ts";
@@ -168,6 +169,8 @@ describe("GET /portfolio", () => {
     expect(rug.flag).toBe("cannot_sell");
 
     expect(body.rows[2]!.exit).toMatchObject({ status: "stable", returnUsd: 25 });
+    expect(body.rows[2]!.baseAsset).toBe("USDC");
+    expect(jup.baseAsset).toBeUndefined();
     const bonk = body.rows[3]!;
     expect(bonk.exit.lossPct).toBe(1);
     expect(bonk.flag).toBeNull();
@@ -181,6 +184,17 @@ describe("GET /portfolio", () => {
     expect(body.unpriced.mints[0]!.mint).toBe(mintN(3));
     expect(body.attribution.prices.text).toBe("Powered by CoinGecko");
     expect(body.attribution.quotes.text).toBe("Exit quotes from Jupiter");
+  });
+
+  it("treats USDT as a base asset without quoting its exit", async () => {
+    const holdings = [...basic.holdings, { mint: USDT_MINT, raw: "40000000", decimals: 6 }];
+    const { get, calls } = setup({ ...basic, holdings, prices: { ...basic.prices, [USDT_MINT]: 1 } });
+    const body = (await (await get()).json()) as PortfolioResponse;
+    const usdt = body.rows.find((r) => r.mint === USDT_MINT)!;
+    expect(usdt.baseAsset).toBe("USDT");
+    expect(usdt.exit).toMatchObject({ status: "stable", returnUsd: 40 });
+    expect(usdt.flag).toBeNull();
+    expect(calls.some((u) => u.includes("/swap/v1/quote") && u.includes(`inputMint=${USDT_MINT}`))).toBe(false);
   });
 
   it("flags a quoted loss over 15%", async () => {
@@ -208,9 +222,11 @@ describe("GET /portfolio", () => {
     expect(priceCalls[0]!.split("/token_price/")[1]!.split(",")).toHaveLength(PRICE_BATCH);
     expect(priceCalls[0]).toContain(WSOL_MINT);
     expect(calls.filter((u) => u.includes("/swap/v1/quote"))).toHaveLength(MAX_QUOTES);
-    expect(calls.filter((u) => u.includes("/tokens/multi/"))).toHaveLength(1);
+    const metaCalls = calls.filter((u) => u.includes("/tokens/multi/"));
+    expect(metaCalls).toHaveLength(2);
+    for (const u of metaCalls) expect(u.split("/tokens/multi/")[1]!.split(",").length).toBeLessThanOrEqual(META_BATCH);
     expect(calls.filter((u) => u.includes("/pnl"))).toHaveLength(1);
-    expect(calls.length).toBe(1 + 2 + 1 + 1 + MAX_QUOTES);
+    expect(calls.length).toBe(1 + 2 + 2 + 1 + MAX_QUOTES);
 
     expect(body.rows).toHaveLength(50);
     expect(body.rows[0]!.valueUsd).toBe(199);

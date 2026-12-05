@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getAddressDecoder } from "@solana/addresses";
 import { createApp } from "../src/app.ts";
 import { ACTION_ICON, buyable, describeCheck } from "../src/actions.ts";
 import type { CheckResponse } from "../src/check.ts";
+import { GLOBAL_LIMIT_PER_MINUTE, RATE_LIMIT_PER_MINUTE } from "../src/check.ts";
+import { SWAP_LIMIT_PER_MINUTE } from "../src/swap.ts";
 import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -30,7 +33,10 @@ function base(verdict: CheckResponse["verdict"]): CheckResponse {
   return {
     mint: BONK, sizeUsd: 500, verdict, confidence: "high",
     roundTrips: [{ multiplier: 1, inUsd: 500, outUsd: 470, lossPct: 6 } as never],
-    signals: [{ id: "x", status: verdict === "fails" ? "fail" : "pass", reason: "Top wallets made most of the volume." } as never],
+    signals: [
+      { id: "x", status: verdict === "fails" ? "fail" : "pass", reason: "Top wallets made most of the volume." } as never,
+      { id: "exit_test", status: "pass", reason: "Exit measured." } as never,
+    ],
     sample: {} as never, asOf: "2026-12-10T12:00:00Z", engineVersion: "1", policyVersion: "1",
     token: { symbol: "BONK", name: "Bonk" }, trades: [], attribution: { text: "Powered by CoinGecko", url: "https://www.coingecko.com/en/api" },
   };
@@ -44,10 +50,18 @@ describe("Blink helpers", () => {
     expect(buyable(base("insufficient"))).toBe(false);
   });
 
+  it("offers no buy when the exit test was not measured", () => {
+    const unmeasured = { ...base("caution"), signals: [{ id: "exit_test", status: "insufficient" } as never] };
+    expect(buyable(unmeasured)).toBe(false);
+    expect(buyable({ verdict: "holds", exitStatus: "pass" })).toBe(true);
+    expect(buyable({ verdict: "holds", exitStatus: "insufficient" })).toBe(false);
+    expect(buyable({ verdict: "holds" })).toBe(false);
+  });
+
   it("writes a plain-dollar exit line and the failing reason", () => {
     const d = describeCheck(base("fails"));
-    expect(d.title).toBe("Checkify: BONK Fails");
-    expect(d.description).toContain("returns $470 (-6.0%)");
+    expect(d.title).toBe("Checkify: BONK, Market fails");
+    expect(d.description).toContain("returns $470.00 (-6.0%)");
     expect(d.description).toContain("Failed: Top wallets made most of the volume.");
     expect(d.description).toContain("does not offer a buy");
     expect(d.description).toContain("Powered by CoinGecko");
@@ -121,9 +135,61 @@ describe("Solana Actions endpoints", () => {
     expect(pre.headers.get("access-control-allow-headers")).toContain("X-Accept-Blockchain-Ids");
   });
 
+  const recentRow = (resultJson?: string) =>
+    ({ id: 1, mint: BONK, verdict: "holds", sizeUsd: 500, createdAt: new Date(NOW - 60_000).toISOString(), resultJson }) as never;
+  const measured = JSON.stringify({ signals: [{ id: "exit_test", status: "pass" }] });
+  const post = (app: ReturnType<typeof createApp>, account: string, size = 100, ip = "9.9.9.9") =>
+    app.request(
+      `/actions/check?mint=${BONK}&size=${size}`,
+      { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify({ account }) },
+      testEnv,
+    );
+
+  it("re-runs the full check when the recent verdict lacks exit-test info", async () => {
+    const repo = memoryRepo();
+    repo.checks.push(recentRow());
+    let snapshots = 0;
+    const app = createApp({
+      repo: () => repo,
+      now: () => NOW,
+      fetch: fakeFetch,
+      fetchSnapshot: async () => {
+        snapshots++;
+        return recorded(BONK).snapshot;
+      },
+    });
+    await post(app, TAKER);
+    expect(snapshots).toBe(1);
+  });
+
+  it("keys Blink swap limits on the wallet account, not the shared proxy IP", async () => {
+    const repo = memoryRepo();
+    repo.checks.push(recentRow(measured));
+    const app = createApp({ repo: () => repo, now: () => NOW, fetch: fakeFetch, fetchSnapshot: async () => recorded(BONK).snapshot });
+    const accounts = Array.from({ length: SWAP_LIMIT_PER_MINUTE + 2 }, (_, i) => getAddressDecoder().decode(new Uint8Array(32).fill(i + 1)));
+    for (const a of accounts) expect((await post(app, a)).status).toBe(200);
+    const statuses: number[] = [];
+    for (let i = 0; i <= SWAP_LIMIT_PER_MINUTE; i++) statuses.push((await post(app, TAKER)).status);
+    expect(statuses.slice(0, SWAP_LIMIT_PER_MINUTE).every((s) => s === 200)).toBe(true);
+    expect(statuses[SWAP_LIMIT_PER_MINUTE]).toBe(429);
+  });
+
+  it("skips the per-IP check limit on Blink GETs but keeps global limits", async () => {
+    const app = appWith();
+    for (let i = 0; i < RATE_LIMIT_PER_MINUTE + 3; i++) {
+      const res = await app.request(`/actions/check?mint=${BONK}&size=${100 + i}`, { headers: { "cf-connecting-ip": "8.8.8.8" } }, testEnv);
+      expect(res.status).toBe(200);
+    }
+    const repo = memoryRepo();
+    const window = Math.floor(NOW / 60_000);
+    repo.hits.set(`global:${window}`, GLOBAL_LIMIT_PER_MINUTE);
+    const capped = createApp({ repo: () => repo, now: () => NOW, fetch: fakeFetch, fetchSnapshot: async () => recorded(BONK).snapshot });
+    expect((await capped.request(`/actions/check?mint=${BONK}&size=100`, {}, testEnv)).status).toBe(429);
+  });
+
   it("builds from a recent buyable verdict at a larger size without re-running the check", async () => {
     const repo = memoryRepo();
-    repo.checks.push({ id: 1, mint: BONK, verdict: "holds", sizeUsd: 500, createdAt: new Date(NOW - 60_000).toISOString() } as never);
+    repo.checks.push(recentRow(measured));
     let snapshots = 0;
     const app = createApp({
       repo: () => repo,

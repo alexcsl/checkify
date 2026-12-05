@@ -13,6 +13,10 @@ export const PORTFOLIO_GLOBAL_PER_MINUTE = 30;
 export const PORTFOLIO_GLOBAL_PER_DAY = 1000;
 export const PORTFOLIO_CACHE_TTL_MS = 60_000;
 export const PRICE_BATCH = 100;
+export const META_BATCH = 30;
+export const FETCH_TIMEOUT_MS = 8_000;
+export const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+export const BASE_ASSETS = new Map([[WSOL_MINT, "SOL"], [USDC_MINT, "USDC"], [USDT_MINT, "USDT"]]);
 export const MAX_PRICE_BATCHES = 2;
 export const MAX_ROWS = 50;
 export const MAX_QUOTES = 15;
@@ -57,6 +61,8 @@ export interface PortfolioRow {
   flag: "loss" | "cannot_sell" | null;
   lastCheck: { verdict: string; sizeUsd: number; checkedAt: string } | null;
   pnl?: { realizedUsd: number | null; unrealizedUsd: number | null } | null;
+  /** Set for SOL, USDC and USDT: a base asset with no exit risk to check. */
+  baseAsset?: string;
 }
 
 export interface PortfolioResponse {
@@ -149,7 +155,7 @@ async function jupiter<T>(ctx: PortfolioContext, path: string): Promise<JupResul
   const f = ctx.fetch ?? fetch;
   const attempt = async (base: string, headers: Record<string, string>): Promise<JupResult<T>> => {
     try {
-      const res = await f(`${base}${path}`, { headers: { accept: "application/json", ...headers } });
+      const res = await f(`${base}${path}`, { headers: { accept: "application/json", ...headers }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (res.ok) return { ok: true, json: (await res.json()) as T };
       return { ok: false, status: res.status };
     } catch {
@@ -166,6 +172,7 @@ async function coingecko<T>(ctx: PortfolioContext, path: string): Promise<T | nu
   try {
     const res = await f(`${CG_BASE}${path}`, {
       headers: { accept: "application/json", "x-cg-pro-api-key": ctx.env.COINGECKO_API_KEY },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
@@ -197,14 +204,21 @@ async function fetchPrices(ctx: PortfolioContext, mints: string[]): Promise<Map<
 
 async function fetchMeta(ctx: PortfolioContext, mints: string[]): Promise<Map<string, { symbol: string; name: string }>> {
   const meta = new Map<string, { symbol: string; name: string }>();
-  if (mints.length === 0) return meta;
-  const json = await coingecko<{ data?: { attributes?: { address?: string; symbol?: string; name?: string } }[] }>(
-    ctx,
-    `/onchain/networks/solana/tokens/multi/${mints.join(",")}`,
+  const batches: string[][] = [];
+  for (let i = 0; i < mints.length; i += META_BATCH) batches.push(mints.slice(i, i + META_BATCH));
+  const results = await Promise.all(
+    batches.map((b) =>
+      coingecko<{ data?: { attributes?: { address?: string; symbol?: string; name?: string } }[] }>(
+        ctx,
+        `/onchain/networks/solana/tokens/multi/${b.join(",")}`,
+      ),
+    ),
   );
-  for (const t of json?.data ?? []) {
-    const a = t.attributes;
-    if (a?.address && a.symbol) meta.set(a.address, { symbol: a.symbol, name: a.name ?? a.symbol });
+  for (const json of results) {
+    for (const t of json?.data ?? []) {
+      const a = t.attributes;
+      if (a?.address && a.symbol) meta.set(a.address, { symbol: a.symbol, name: a.name ?? a.symbol });
+    }
   }
   return meta;
 }
@@ -327,7 +341,7 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
   priced.sort((a, b) => b.valueUsd - a.valueUsd);
   const shown = priced.slice(0, MAX_ROWS);
   const hidden = priced.slice(MAX_ROWS);
-  const toQuote = shown.filter((t) => t.mint !== USDC_MINT).slice(0, MAX_QUOTES);
+  const toQuote = shown.filter((t) => !BASE_ASSETS.has(t.mint)).slice(0, MAX_QUOTES);
   const quoteSet = new Set(toQuote.map((t) => t.mint));
 
   const sinceIso = new Date(nowMs - VERDICT_WINDOW_MS).toISOString();
@@ -343,8 +357,8 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
   const sellable = new Map(await Promise.all(shown.map(async (t) => [t.mint, await sellableRaw(owner, t)] as const)));
   const rows: PortfolioRow[] = shown.map((t) => {
     let exit: PortfolioRow["exit"];
-    if (t.mint === USDC_MINT) {
-      exit = { status: "stable", returnUsd: round2(t.amount), lossPct: null, priceImpactPct: null };
+    if (BASE_ASSETS.has(t.mint)) {
+      exit = { status: "stable", returnUsd: round2(t.mint === USDC_MINT ? t.amount : t.valueUsd), lossPct: null, priceImpactPct: null };
     } else if (quoteSet.has(t.mint)) {
       const q = quoteByMint.get(t.mint)!;
       const lossPct = q.returnUsd === null ? null : ((t.valueUsd - q.returnUsd) / t.valueUsd) * 100;
@@ -373,6 +387,7 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
       flag,
       lastCheck: v ? { verdict: v.verdict, sizeUsd: v.sizeUsd, checkedAt: v.createdAt } : null,
       pnl: walletPnl.byMint.get(t.mint) ?? null,
+      ...(BASE_ASSETS.has(t.mint) ? { baseAsset: BASE_ASSETS.get(t.mint) } : {}),
     };
   });
 

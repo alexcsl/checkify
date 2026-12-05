@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import type { Env } from "../src/env.ts";
+import { GLOBAL_HARD_LIMIT_PER_DAY, GLOBAL_LIMIT_PER_DAY } from "../src/check.ts";
 import { USDC_MINT } from "../src/swap.ts";
 import {
   buildRequirements, decodePaymentHeader, encodeHeader, PAID_PAYER_PER_MINUTE, PRICE_BASE_UNITS, SOLANA_MAINNET, X402_VERSION,
@@ -14,7 +15,7 @@ const FEE_PAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
 let facilitatorSeq = 0;
 
 interface FakeOptions {
-  verify?: VerifyResponse;
+  verify?: VerifyResponse | "throw";
   settle?: SettleResponse | "throw";
   supportedStatus?: number;
 }
@@ -34,7 +35,10 @@ function setup(opts: FakeOptions = {}) {
         { status: opts.supportedStatus ?? 200 },
       );
     }
-    if (path === "/verify") return Response.json(opts.verify ?? { isValid: true, payer: "Payer111" });
+    if (path === "/verify") {
+      if (opts.verify === "throw") throw new Error("network down");
+      return Response.json(opts.verify ?? { isValid: true, payer: "Payer111" });
+    }
     if (path === "/settle") {
       if (opts.settle === "throw") throw new Error("network down");
       return Response.json(opts.settle ?? { success: true, transaction: "5igSig", network: SOLANA_MAINNET, payer: "Payer111" });
@@ -181,6 +185,39 @@ describe("GET /x402/check with payment", () => {
     expect(decode(res.headers.get("payment-response")).success).toBe(false);
   });
 
+  it("does not claim the payment when verify throws, so the same payment can be retried", async () => {
+    const opts: FakeOptions = { verify: "throw" };
+    const { get, snapshotCalls } = setup(opts);
+    const header = encodeHeader(paymentFor());
+    expect((await get(path, { "payment-signature": header })).status).toBe(502);
+    expect(snapshotCalls()).toBe(0);
+    opts.verify = undefined;
+    expect((await get(path, { "payment-signature": header })).status).toBe(200);
+  });
+
+  it("caches the paid result only after settlement succeeds", async () => {
+    const failed = setup({ settle: { success: false, transaction: "", network: SOLANA_MAINNET, errorReason: "transaction_failed" } });
+    expect((await failed.get(path, { "payment-signature": encodeHeader(paymentFor()) })).status).toBe(402);
+    expect([...failed.repo.cache.keys()].some((k) => k.startsWith(`${BONK}:`))).toBe(false);
+    const ok = setup();
+    expect((await ok.get(path, { "payment-signature": encodeHeader(paymentFor()) })).status).toBe(200);
+    expect([...ok.repo.cache.keys()].some((k) => k.startsWith(`${BONK}:`))).toBe(true);
+  });
+
+  it("counts paid checks against the global daily budget and blocks only at the hard ceiling", async () => {
+    const day = Math.floor(NOW / 86_400_000);
+    const key = `global-day:${day}:${(day + 1) * 1440}`;
+    const overFree = setup();
+    overFree.repo.hits.set(key, GLOBAL_LIMIT_PER_DAY + 10);
+    expect((await overFree.get(path, { "payment-signature": encodeHeader(paymentFor()) })).status).toBe(200);
+    expect(overFree.repo.hits.get(key)).toBe(GLOBAL_LIMIT_PER_DAY + 11);
+    const atCeiling = setup();
+    atCeiling.repo.hits.set(key, GLOBAL_HARD_LIMIT_PER_DAY);
+    const res = await atCeiling.get(path, { "payment-signature": encodeHeader(paymentFor()) });
+    expect(res.status).toBe(429);
+    expect(atCeiling.calls.some((c) => c.path === "/settle")).toBe(false);
+  });
+
   it("does not return the result when settle throws", async () => {
     const { get } = setup({ settle: "throw" });
     const res = await get(path, { "payment-signature": encodeHeader(paymentFor()) });
@@ -217,7 +254,7 @@ describe("GET /x402/check with payment", () => {
     }
   });
 
-  it("rejects a reused payment before calling the facilitator again", async () => {
+  it("rejects a reused payment after verify, without settling or checking again", async () => {
     const { get, calls, snapshotCalls } = setup();
     const header = encodeHeader(paymentFor({ payload: { transaction: fakeTx("same-tx") } }));
     expect((await get(path, { "payment-signature": header })).status).toBe(200);
@@ -225,7 +262,7 @@ describe("GET /x402/check with payment", () => {
     const replay = await get(`/x402/check?mint=${BONK}&size=600`, { "payment-signature": header });
     expect(replay.status).toBe(402);
     expect(((await replay.json()) as PaymentRequired).error).toBe("payment_already_used");
-    expect(calls.length).toBe(before);
+    expect(calls.slice(before).map((c) => c.path)).toEqual(["/verify"]);
     expect(snapshotCalls()).toBe(1);
     const padded = encodeHeader(paymentFor({ payload: { transaction: ` ${fakeTx("same-tx")}\n`, note: "x" } as PaymentPayload["payload"] }));
     const replay2 = await get(`/x402/check?mint=${BONK}&size=700`, { "payment-signature": padded });

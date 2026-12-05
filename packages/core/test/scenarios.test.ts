@@ -61,7 +61,7 @@ describe("result shape", () => {
     const r = score(healthyA(), 1000);
     expect(r.signals.map((s) => s.id)).toEqual(SIGNAL_ORDER);
     expect(r.engineVersion).toBe("0.1.0");
-    expect(r.policyVersion).toBe("2026-12-03");
+    expect(r.policyVersion).toBe("2026-12-05");
     expect(r.asOf).toBe(healthyA().fetchedAt);
     expect(r.sample).toEqual({ trades: 500, spanMinutes: 360, wallets: 250 });
     expect(r.confidence).toBe("high");

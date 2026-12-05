@@ -47,7 +47,7 @@ describe("GET /check validation", () => {
 
   it("rejects sizes outside 10..100000 or non-numeric", async () => {
     const { get, calls } = setup();
-    for (const size of ["9.99", "100001", "abc", "NaN", "-5"]) {
+    for (const size of ["9.4", "100001", "abc", "NaN", "-5"]) {
       const res = await get(`/check?mint=${BONK}&size=${size}`);
       expect(res.status, size).toBe(400);
     }
@@ -60,6 +60,14 @@ describe("GET /check validation", () => {
     expect((await get(`/check?mint=${BONK}&size=10`)).status).toBe(200);
     expect((await get(`/check?mint=${BONK}&size=100000`)).status).toBe(200);
     expect(calls.map((c) => c.size)).toEqual([500, 10, 100000]);
+  });
+
+  it("rounds sizes to whole dollars so equivalent spellings share one cache entry", async () => {
+    const { get, calls } = setup();
+    expect((await get(`/check?mint=${BONK}&size=100.0000001`)).status).toBe(200);
+    const again = await get(`/check?mint=${BONK}&size=1e2`);
+    expect(again.headers.get("x-checkify-cache")).toBe("hit");
+    expect(calls.map((c) => c.size)).toEqual([100]);
   });
 });
 

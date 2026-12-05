@@ -20,6 +20,7 @@ export const DEEP_MARKET_RESERVE_USD = 250_000;
 export const DEEP_MARKET_LOSS_PCT = 1;
 export const WASH_NET_TOLERANCE = 0.2;
 export const MIN_POOL_VOLUME_SHARE = 0.01;
+export const DIVERGENCE_FAIL_MIN_SHARE = 0.1;
 export const BUNDLE_SIZE_TOLERANCE = 0.1;
 export const BUNDLE_MIN_WALLETS = 3;
 export const BUNDLE_LAUNCH_GAP_MINUTES = 5;
@@ -215,15 +216,23 @@ function poolDivergence(s: MarketSnapshot, p: Policy): Signal {
   }
   let worst = pools[0]!;
   let v = -1;
+  const off = (pl: { priceUsd: number }) => (Math.abs(pl.priceUsd - median) * 100) / median;
   for (const pl of pools) {
-    const d = (Math.abs(pl.priceUsd - median) * 100) / median;
+    const d = off(pl);
     if (d > v) {
       v = d;
       worst = pl;
     }
   }
-  return make("pool_divergence", band(v, b), round1(v), threshold,
-    `Pool ${short(worst.address)} on ${worst.dex} is priced ${pct(v)} away from the reserve-weighted median across ${pools.length} pools (limit ${b.pass}%).`,
+  const raw = band(v, b);
+  const diverging = pools.filter((pl) => off(pl) > b.fail);
+  const reserveShare = diverging.reduce((sum, pl) => sum + pl.reserveUsd, 0) / (half * 2);
+  const volumeTotal = pools.reduce((sum, pl) => sum + pl.volume24hUsd, 0);
+  const volumeShare = volumeTotal > 0 ? diverging.reduce((sum, pl) => sum + pl.volume24hUsd, 0) / volumeTotal : 0;
+  const share = Math.max(reserveShare, volumeShare);
+  const capped = raw === "fail" && share < DIVERGENCE_FAIL_MIN_SHARE;
+  return make("pool_divergence", capped ? "caution" : raw, round1(v), threshold,
+    `Pool ${short(worst.address)} on ${worst.dex} is priced ${pct(v)} away from the reserve-weighted median across ${pools.length} pools (limit ${b.pass}%).${capped ? ` Pools this far off hold ${pct(share * 100)} of compared reserves and volume, under ${DIVERGENCE_FAIL_MIN_SHARE * 100}%, so this reads as a small stale pool and is capped at Caution.` : ""}`,
     "coingecko", ENDPOINTS.pools);
 }
 
@@ -239,13 +248,24 @@ function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
     capped
       ? ` CoinGecko lists this token as a tokenized ${rwa}; issuer and custodian omnibus accounts commonly hold large shares of regulated tokenized assets, so concentration is capped at Caution.`
       : "";
+  const unread = s.topHolders?.some((h) => h.isPool === null) ?? false;
   const holders = (s.topHolders ?? [])
-    .filter((h) => !h.isPool)
+    .filter((h) => h.isPool !== true)
     .sort((x, y) => y.pct - x.pct || (x.address < y.address ? -1 : x.address > y.address ? 1 : 0));
   if (holders.length > 0) {
     const top = holders.slice(0, 10);
     const v = top.reduce((sum, h) => sum + h.pct, 0);
     const raw = band(v, b);
+    if (unread && raw !== "pass") {
+      return make("holder_concentration", "insufficient", round1(v), threshold,
+        `Holder account owners could not be read, so pool accounts could not be separated from holders. Counting every unidentified account as a holder gives ${pct(v)} for the top 10, which may include pool vaults (limit ${b.pass}%).${devNote}`,
+        "coingecko", ENDPOINTS.topHolders);
+    }
+    if (unread) {
+      return make("holder_concentration", "pass", round1(v), threshold,
+        `Top ${top.length} holders own ${pct(v)} of supply even when every account whose owner could not be read is counted as a holder (limit ${b.pass}%).${devNote}`,
+        "coingecko", ENDPOINTS.topHolders);
+    }
     const capped = rwa !== null && raw === "fail";
     return make("holder_concentration", capped ? "caution" : raw, round1(v), threshold,
       `Top ${top.length} non-pool holders own ${pct(v)} of supply (limit ${b.pass}%).${rwaNote(capped)}${devNote}`,
@@ -322,6 +342,7 @@ function authorities(s: MarketSnapshot): Signal {
   if (t.mintAuthority === "unknown") issues.push("mint authority could not be read");
   else if (typeof t.mintAuthority === "string") issues.push(`mint authority ${short(t.mintAuthority)} is active`);
   if (t.freezeAuthority === "unknown") issues.push("freeze authority could not be read");
+  if (t.mintAuthority === "unknown" && t.freezeAuthority === "unknown") issues.push("Token-2022 extensions could not be read");
   for (const e of exts) {
     if (e in CAUTION_EXTENSIONS) issues.push(CAUTION_EXTENSIONS[e]!);
     else if (!HARMLESS_EXTENSIONS.has(e)) issues.push(`unrecognised Token-2022 extension "${e}" is set`);
