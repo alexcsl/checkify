@@ -4,6 +4,7 @@ import { shortReason } from "./board.ts";
 import { ATTRIBUTION, DEFAULT_SIZE_USD, MAX_SIZE_USD, MIN_SIZE_USD, MINT_PATTERN, parseSize, performCheck } from "./check.ts";
 import type { CheckContext, CheckResponse } from "./check.ts";
 import type { WatchRow } from "./repo.ts";
+import { parseQuery, performResolve } from "./resolve.ts";
 
 export const BOT_USERNAME = "Checkify_SOL_Bot";
 export const WEB_URL = "https://usecheckify.vercel.app";
@@ -127,20 +128,21 @@ export const HELP_TEXT = [
   "Checkify shows what it costs to get out of a Solana token: put in $500, see how many dollars come back. " +
     "It gives a market verdict (holds, caution, fails) and can alert you when the exit cost rises.",
   "",
-  "/check &lt;mint&gt; [size] - exit cost and verdict, size in USD (default 500)",
+  "/check &lt;token&gt; [size] - exit cost and verdict, size in USD (default 500)",
   "/watch &lt;mint&gt; [size] - alert me when the exit cost rises",
   "/unwatch &lt;mint&gt; - stop alerts for a token",
   "/list - your watches",
-  "You can also paste a mint address.",
+  "A token can be a mint address, a pump.fun, DexScreener or Birdeye link, or a ticker. You can also just paste a mint or link.",
   "",
   "Data: CoinGecko. Quotes: Jupiter. Not financial advice.",
 ].join("\n");
 
-const SHORT_HELP = "Send a Solana mint address or /check &lt;mint&gt;. /help lists the commands.";
+const SHORT_HELP = "Send a Solana mint address or token link, or /check &lt;token&gt;. /help lists the commands.";
 
 export type Command =
   | { kind: "help" }
   | { kind: "check" | "watch"; mint: string; size: number }
+  | { kind: "lookup"; query: string; size: number }
   | { kind: "unwatch"; mint: string }
   | { kind: "list" }
   | { kind: "usage"; text: string }
@@ -164,6 +166,10 @@ export function parseCommand(raw: string, botUsername = BOT_USERNAME): Command {
       const r = mintAndSize(parts, SHORT_HELP);
       return "kind" in r ? r : { kind: "check", ...r };
     }
+    if (parts.length <= 2 && /^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,}\/)/i.test(head) && parseQuery(head).kind !== "invalid") {
+      const size = parseSize(parts[1]?.replace(/[$,]/g, ""));
+      if (size !== null) return { kind: "lookup", query: head, size };
+    }
     return { kind: "unknown" };
   }
   const [cmd = "", target] = head.slice(1).split("@");
@@ -174,7 +180,16 @@ export function parseCommand(raw: string, botUsername = BOT_USERNAME): Command {
     case "help":
       return { kind: "help" };
     case "check": {
-      const r = mintAndSize(args, "Usage: /check &lt;mint&gt; [size in USD]");
+      const usage = "Usage: /check &lt;mint, link or ticker&gt; [size in USD]";
+      if (args[0] && !MINT_PATTERN.test(args[0])) {
+        const last = args.at(-1)!.replace(/[$,]/g, "");
+        const sized = args.length > 1 && /^\d+(\.\d+)?$/.test(last);
+        const query = (sized ? args.slice(0, -1) : args).join(" ");
+        const size = parseSize(sized ? last : undefined);
+        if (size === null) return { kind: "usage", text: `Size must be a number of USD from ${usd(MIN_SIZE_USD)} to ${usd(MAX_SIZE_USD)}.` };
+        return parseQuery(query).kind === "invalid" ? { kind: "usage", text: usage } : { kind: "lookup", query, size };
+      }
+      const r = mintAndSize(args, usage);
       return "kind" in r ? r : { kind: "check", ...r };
     }
     case "watch": {
@@ -248,6 +263,28 @@ export async function doCheck(b: BotContext, chatId: number, mint: string, size:
   const outcome = await runCheck(b, chatId, mint, size);
   if (outcome.status === "ok") await sendMessage(b, chatId, formatCheck(outcome.body));
   else await sendMessage(b, chatId, failureMessage(outcome.status, outcome.status === "rate_limited" ? outcome.retryAfterSec : 0));
+}
+
+export async function doLookup(b: BotContext, chatId: number, query: string, size: number): Promise<void> {
+  const ctx = { env: b.check.env, repo: b.check.repo, now: b.check.now, fetch: b.check.fetch };
+  const outcome = await performResolve(ctx, query, clientKey(chatId));
+  if (outcome.status === "ok") {
+    const body = outcome.body;
+    if ("mint" in body) return doCheck(b, chatId, body.mint, size);
+    const matches = body.matches.slice(0, 4);
+    await sendMessage(b, chatId, {
+      text: `Several Solana tokens match. Pick one to check at ${usd(size)}:`,
+      buttons: matches.map((m) => [
+        { text: `${m.symbol || m.name} (${m.mint.slice(0, 4)}...${m.mint.slice(-4)}), pool ${usd(m.reserveUsd)}`, callback_data: `c:${m.mint}:${size}` },
+      ]),
+    });
+    return;
+  }
+  if (outcome.status === "not_found" || outcome.status === "invalid") {
+    await sendMessage(b, chatId, { text: "No Solana token matched that. Paste the mint address or a pump.fun or DexScreener link." });
+    return;
+  }
+  await sendMessage(b, chatId, failureMessage(outcome.status, outcome.status === "rate_limited" ? outcome.retryAfterSec : 0));
 }
 
 export const unwatchButton = (mint: string): InlineButton => ({ text: "Unwatch", callback_data: `u:${mint}` });
@@ -325,6 +362,10 @@ export async function handleUpdate(b: BotContext, update: TgUpdate): Promise<Upd
       const size = parseSize(rawSize) ?? DEFAULT_SIZE_USD;
       return { ...answer("Setting up the watch"), work: safely(doWatch(b, chatId, mint, size)) };
     }
+    if (kind === "c") {
+      const size = parseSize(rawSize) ?? DEFAULT_SIZE_USD;
+      return { ...answer("Checking"), work: safely(doCheck(b, chatId, mint, size)) };
+    }
     if (kind === "u") {
       const removed = await b.check.repo.deleteWatch(String(chatId), mint);
       return answer(removed ? "Stopped watching" : "Not watching this token");
@@ -342,6 +383,8 @@ export async function handleUpdate(b: BotContext, update: TgUpdate): Promise<Upd
       return { reply: respond(chatId, { text: HELP_TEXT }) };
     case "check":
       return { work: safely(doCheck(b, chatId, cmd.mint, cmd.size)) };
+    case "lookup":
+      return { work: safely(doLookup(b, chatId, cmd.query, cmd.size)) };
     case "watch":
       return { work: safely(doWatch(b, chatId, cmd.mint, cmd.size)) };
     case "unwatch": {

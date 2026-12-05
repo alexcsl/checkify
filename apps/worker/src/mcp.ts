@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ATTRIBUTION, DEFAULT_SIZE_USD, MAX_SIZE_USD, MIN_SIZE_USD, MINT_PATTERN, performCheck } from "./check.ts";
 import type { CheckContext, CheckResponse } from "./check.ts";
+import { performResolve } from "./resolve.ts";
 
 export function toToolOutput(r: CheckResponse) {
   return {
@@ -59,6 +60,26 @@ export function buildMcpServer(ctx: CheckContext, ip: string): McpServer {
       if (outcome.status === "rate_limited") return text(`Rate limited. Retry in ${outcome.retryAfterSec} seconds.`, true);
       if (outcome.status === "error") return text("The check could not be completed. Try again shortly.", true);
       const output = toToolOutput(outcome.body);
+      return { content: [{ type: "text" as const, text: JSON.stringify(output) }], structuredContent: output };
+    },
+  );
+  server.registerTool(
+    "resolve_token",
+    {
+      title: "Find a Solana token mint",
+      description:
+        "Turns a pump.fun, DexScreener, Birdeye, GeckoTerminal, Solscan or Jupiter link, a pool address, or a ticker or name " +
+        "into a Solana token mint for check_token. Returns either one mint or up to six candidates ranked by pool liquidity.",
+      inputSchema: z.object({
+        query: z.string().min(1).max(300).describe("A link, pool address, mint, ticker or token name"),
+      }),
+    },
+    async ({ query }) => {
+      const outcome = await performResolve({ env: ctx.env, repo: ctx.repo, now: ctx.now, fetch: ctx.fetch }, query, ip);
+      if (outcome.status === "invalid" || outcome.status === "not_found") return text("No Solana token matched that query.", true);
+      if (outcome.status === "rate_limited") return text(`Rate limited. Retry in ${outcome.retryAfterSec} seconds.`, true);
+      if (outcome.status === "error") return text("The lookup could not be completed. Try again shortly.", true);
+      const output = { ...outcome.body, attribution: `${ATTRIBUTION.text} (${ATTRIBUTION.url})` };
       return { content: [{ type: "text" as const, text: JSON.stringify(output) }], structuredContent: output };
     },
   );

@@ -3,7 +3,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { registerActions } from "./actions.ts";
-import { buildBenchmark } from "./benchmark.ts";
+import { loadBenchmark } from "./benchmark.ts";
 import { performBoard, performStats } from "./board.ts";
 import { performHistory } from "./history.ts";
 import { MINT_PATTERN, parseSize, performCheck, performQuote } from "./check.ts";
@@ -13,6 +13,7 @@ import { buildSwap } from "./swap.ts";
 import { buildMcpServer } from "./mcp.ts";
 import { performPortfolio } from "./portfolio.ts";
 import { d1Repo } from "./repo.ts";
+import { performResolve } from "./resolve.ts";
 import type { Repo } from "./repo.ts";
 import { handleUpdate, safeEqual } from "./telegram.ts";
 import type { TgUpdate } from "./telegram.ts";
@@ -49,6 +50,7 @@ export function createApp(options: AppOptions = {}) {
   app.use("/board", publicCors);
   app.use("/history", publicCors);
   app.use("/stats", publicCors);
+  app.use("/resolve", publicCors);
   app.use("/swap/build", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], allowHeaders: ["content-type"] }));
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -84,6 +86,24 @@ export function createApp(options: AppOptions = {}) {
       case "ok":
         c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
         return c.json(outcome.body);
+      case "rate_limited":
+        c.header("retry-after", String(outcome.retryAfterSec));
+        return c.json({ error: "rate_limited" }, 429);
+      default:
+        return c.json({ error: "upstream_error" }, 502);
+    }
+  });
+
+  app.get("/resolve", async (c) => {
+    const outcome = await performResolve({ env: c.env, repo: repoFor(c.env), now, fetch: options.fetch }, c.req.query("q") ?? "", ipOf(c.req.raw));
+    switch (outcome.status) {
+      case "ok":
+        c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
+        return c.json(outcome.body);
+      case "invalid":
+        return c.json({ error: "invalid_query" }, 400);
+      case "not_found":
+        return c.json({ error: "not_found" }, 404);
       case "rate_limited":
         c.header("retry-after", String(outcome.retryAfterSec));
         return c.json({ error: "rate_limited" }, 429);
@@ -134,8 +154,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.get("/benchmark", async (c) => {
     const repo = repoFor(c.env);
-    const [rows, stats] = await Promise.all([repo.listFirstLabelPerMint(), repo.checkStats()]);
-    return c.json(buildBenchmark(rows, stats, now()));
+    return c.json(await loadBenchmark(repo, now()));
   });
 
   app.get("/board", async (c) => {

@@ -116,11 +116,16 @@ describe("parseCommand", () => {
     expect(parseCommand(`${BONK} 250`)).toEqual({ kind: "check", mint: BONK, size: 250 });
     expect(parseCommand(`${BONK} is this safe to buy`)).toEqual({ kind: "unknown" });
     expect(parseCommand("hello")).toEqual({ kind: "unknown" });
+    expect(parseCommand(`https://pump.fun/coin/${BONK}`)).toEqual({ kind: "lookup", query: `https://pump.fun/coin/${BONK}`, size: 500 });
+    expect(parseCommand(`dexscreener.com/solana/${BONK} 250`)).toEqual({ kind: "lookup", query: `dexscreener.com/solana/${BONK}`, size: 250 });
+    expect(parseCommand("/check bonk")).toEqual({ kind: "lookup", query: "bonk", size: 500 });
+    expect(parseCommand("/check dog wif hat $1,000")).toEqual({ kind: "lookup", query: "dog wif hat", size: 1000 });
   });
 
   it("returns usage for a missing mint or a bad size", () => {
     expect(parseCommand("/check").kind).toBe("usage");
-    expect(parseCommand("/check not-a-mint").kind).toBe("usage");
+    expect(parseCommand("/check <b>").kind).toBe("usage");
+    expect(parseCommand("/check bonk 5").kind).toBe("usage");
     expect(parseCommand(`/check ${BONK} 5`).kind).toBe("usage");
     expect(parseCommand(`/watch ${BONK} abc`).kind).toBe("usage");
     expect(parseCommand("/unwatch").kind).toBe("usage");

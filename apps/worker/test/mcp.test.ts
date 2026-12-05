@@ -20,7 +20,7 @@ describe("POST /mcp", () => {
   it("lists the check_token tool", async () => {
     const { status, json } = await rpc(appWith(), { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
     expect(status).toBe(200);
-    expect(json.result.tools.map((t: { name: string }) => t.name)).toEqual(["check_token"]);
+    expect(json.result.tools.map((t: { name: string }) => t.name)).toEqual(["check_token", "resolve_token"]);
     expect(json.result.tools[0].inputSchema.required).toEqual(["mint"]);
   });
 
@@ -58,5 +58,15 @@ describe("POST /mcp", () => {
       params: { name: "check_token", arguments: { mint: "nope" } },
     });
     expect(json.error ?? json.result.isError).toBeTruthy();
+  });
+
+  it("resolves a pump.fun link to a mint", async () => {
+    const { json } = await rpc(appWith(), {
+      jsonrpc: "2.0",
+      id: 9,
+      method: "tools/call",
+      params: { name: "resolve_token", arguments: { query: `https://pump.fun/coin/${BONK}` } },
+    });
+    expect(json.result.structuredContent).toMatchObject({ mint: BONK, via: "mint" });
   });
 });
