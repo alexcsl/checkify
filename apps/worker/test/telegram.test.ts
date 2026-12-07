@@ -158,7 +158,7 @@ describe("/check", () => {
     expect(body.chat_id).toBe(42);
     expect(body.parse_mode).toBe("HTML");
     expect(body.text).toContain("Bonk");
-    expect(body.text).toContain("Put in $500, get back $499.42 (-0.1%)");
+    expect(body.text).toContain("Put in $500, get back $499.41 (-0.1%)");
     expect(body.text).toContain("At 3x: put in $1,500, get back $1,496.41 (-0.2%)");
     expect(body.text).toContain("Confidence: ");
     expect(body.text).toContain("Powered by CoinGecko");
@@ -240,6 +240,37 @@ describe("/check", () => {
     expect(text).not.toContain("Authorities renounced.");
   });
 
+  it("says there is no single sell route when a size exceeds pool depth", () => {
+    const r = {
+      mint: BONK, sizeUsd: 500, verdict: "fails", confidence: "high", signals: [],
+      roundTrips: [
+        { multiplier: 1, inUsd: 500, outUsd: 480.5, lossPct: 3.9, buyRoute: [], sellRoute: [], quotedAt: "" },
+        { multiplier: 3, inUsd: 1500, outUsd: null, lossPct: null, sellLimit: "exceeds_depth", buyRoute: [], sellRoute: [], quotedAt: "" },
+      ],
+      token: { symbol: "BONK", name: "Bonk" },
+    } as unknown as CheckResponse;
+    const text = formatCheck(r).text;
+    expect(text).toContain("Put in $500, get back $480.50 (-3.9%)");
+    expect(text).toContain("At 3x: put in $1,500: No single sell route at this size right now.");
+    expect(text).not.toContain("NaN");
+    expect(text).not.toContain("$0.00");
+  });
+
+  it("floors dollars back to the cent so $499.996 shows $499.99 instead of $500", () => {
+    const trip = (multiplier: number, inUsd: number, outUsd: number, lossPct: number) => ({
+      multiplier, inUsd, outUsd, lossPct, buyRoute: [], sellRoute: [], quotedAt: "2026-12-04T00:00:00Z",
+    });
+    const r = {
+      mint: BONK, sizeUsd: 500, verdict: "holds", confidence: "high", signals: [],
+      roundTrips: [trip(1, 500, 499.996, 0.0008), trip(3, 1500, 1499.996, 0.0003)],
+      token: { symbol: "BONK", name: "Bonk" },
+    } as unknown as CheckResponse;
+    const text = formatCheck(r).text;
+    expect(text).toContain("Put in $500, get back $499.99");
+    expect(text).toContain("At 3x: put in $1,500, get back $1,499.99");
+    expect(text).not.toContain("get back $500");
+  });
+
   it("states the safe exit size from the round trips", () => {
     const trip = (multiplier: number, inUsd: number, lossPct: number) => ({
       multiplier, inUsd, outUsd: inUsd * (1 - lossPct / 100), lossPct, buyRoute: [], sellRoute: [], quotedAt: "2026-12-04T00:00:00Z",
@@ -264,7 +295,7 @@ describe("/watch, /unwatch, /list", () => {
     expect(repo.watches[0]!.baselineLossPct).toBeCloseTo(0.11632, 4);
     const text: string = sent[0]!.body.text;
     expect(text).toContain("Watching <b>Bonk</b> at $500.");
-    expect(text).toContain("Baseline: put in $500, get back $499.42 (-0.1%)");
+    expect(text).toContain("Baseline: put in $500, get back $499.41 (-0.1%)");
     expect(sent[0]!.body.reply_markup.inline_keyboard[0][0]).toEqual({ text: "Unwatch", callback_data: `u:${BONK}` });
   });
 

@@ -270,11 +270,18 @@ async function fetchWalletPnl(
   return { summary, byMint };
 }
 
+export function unfrozenRaw(h: Holding): bigint {
+  const frozen = (h.accounts ?? []).reduce((sum, a) => (a.frozen ? sum + a.raw : sum), 0n);
+  return frozen >= h.raw ? 0n : h.raw - frozen;
+}
+
 async function quoteExit(ctx: PortfolioContext, h: Holding): Promise<{ status: ExitStatus; returnUsd: number | null; priceImpactPct: number | null }> {
+  const amount = unfrozenRaw(h);
+  if (amount === 0n) return { status: "no_route", returnUsd: 0, priceImpactPct: null };
   const params = new URLSearchParams({
     inputMint: h.mint,
     outputMint: USDC_MINT,
-    amount: h.raw.toString(),
+    amount: amount.toString(),
     slippageBps: "50",
     swapMode: "ExactIn",
   });
@@ -396,6 +403,7 @@ export async function performPortfolio(ctx: PortfolioContext, owner: string, ip:
   let notQuotedValueUsd = 0;
   let notQuotedCount = 0;
   for (const r of rows) {
+    if (BASE_ASSETS.has(r.mint)) continue;
     if (r.exit.returnUsd !== null) {
       quotedValueUsd += r.valueUsd;
       exitUsd += r.exit.returnUsd;

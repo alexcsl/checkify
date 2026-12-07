@@ -177,6 +177,44 @@ describe("established feed", () => {
   });
 });
 
+describe("established lead every run", () => {
+  it("puts one established token at the front of each later run from the cached feed without extra upstream calls", async () => {
+    const slot = NOW + 3 * COHORT_SLOT_MS;
+    const repo = memoryRepo();
+    const old = { pool_created_at: "2026-11-01T00:00:00Z", reserve_in_usd: "400000" };
+    const established = [mint(30), mint(31), mint(32), mint(33), mint(34)].map((m, i) => pool(m, `OLD${i} / SOL`, old));
+    const hot = Array.from({ length: 6 }, (_, i) => pool(mint(40 + i), `HOT${i} / SOL`));
+    const urls: string[] = [];
+    const ctx = makeCtx(repo, async (input) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      urls.push(url);
+      if (url.includes("/pools/megafilter") && url.includes("pool_created_hour_min")) return new Response(JSON.stringify({ data: established }));
+      return new Response(JSON.stringify({ data: hot }));
+    });
+
+    await runCohort({ ...ctx, now: () => slot });
+    expect(repo.checks.map((c) => c.mint)).toEqual([mint(30), mint(31)]);
+
+    const leads: string[] = [];
+    for (let k = 1; k <= 3; k++) {
+      urls.length = 0;
+      const before = repo.checks.length;
+      const run = await runCohort({ ...ctx, now: () => slot + k * COHORT_SLOT_MS });
+      expect(urls).toHaveLength(CANDIDATE_CALLS);
+      expect(urls.some((u) => u.includes("pool_created_hour_min"))).toBe(false);
+      expect(run.subrequests).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
+      leads.push(repo.checks[before]!.mint);
+    }
+    expect(leads).toEqual([mint(32), mint(33), mint(34)]);
+  });
+
+  it("adds no established lead when the established feed has no candidates", async () => {
+    const repo = memoryRepo();
+    await runCohort(makeCtx(repo, listFetch([pool(mint(1), "AAA / SOL"), pool(mint(2), "BBB / SOL")], [])));
+    expect(repo.checks.map((c) => c.mint)).toEqual([mint(1), mint(2)]);
+  });
+});
+
 describe("subrequest budget", () => {
   it("sizes the batch so the planned cost stays within the budget", () => {
     const size = batchSize();

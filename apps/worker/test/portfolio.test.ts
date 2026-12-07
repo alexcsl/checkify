@@ -23,11 +23,11 @@ const mintN = (n: number) => {
   return getAddressDecoder().decode(bytes) as string;
 };
 
-interface Holding { mint: string; raw: string; decimals: number; programId?: string }
+interface Holding { mint: string; raw: string; decimals: number; programId?: string; frozen?: boolean }
 interface Market { holdings: Holding[]; lamports?: string; prices: Record<string, number | null>; outUsd?: Record<string, number | "no_route"> }
 
 function account(h: Holding) {
-  return { account: mintN(9999), amount: h.raw, decimals: h.decimals, programId: h.programId ?? "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isFrozen: false };
+  return { account: mintN(9999), amount: h.raw, decimals: h.decimals, programId: h.programId ?? "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", isFrozen: h.frozen === true };
 }
 
 function fakeFetch(market: Market, calls: string[], fail: { holdings?: number; prices?: number; pnl?: number } = {}): typeof fetch {
@@ -175,7 +175,7 @@ describe("GET /portfolio", () => {
     expect(bonk.exit.lossPct).toBe(1);
     expect(bonk.flag).toBeNull();
 
-    expect(body.totals).toEqual({ quotedValueUsd: 745, exitUsd: 543.8, lossPct: 27, notQuotedValueUsd: 0, notQuotedCount: 0 });
+    expect(body.totals).toEqual({ quotedValueUsd: 720, exitUsd: 518.8, lossPct: 27.9, notQuotedValueUsd: 0, notQuotedCount: 0 });
     expect(body.pnl).toEqual({ realizedUsd: 120.45, unrealizedUsd: -45.2, totalTokens: 4, endpoint: "/onchain/wallets/{wallet_address}/pnl" });
     expect(jup.pnl).toEqual({ realizedUsd: 80.1, unrealizedUsd: 15.5 });
     expect(body.sol).toEqual({ amount: 2.5, priceUsd: 200, valueUsd: 500 });
@@ -195,6 +195,38 @@ describe("GET /portfolio", () => {
     expect(usdt.exit).toMatchObject({ status: "stable", returnUsd: 40 });
     expect(usdt.flag).toBeNull();
     expect(calls.some((u) => u.includes("/swap/v1/quote") && u.includes(`inputMint=${USDT_MINT}`))).toBe(false);
+  });
+
+  it("leaves USDC, USDT and wrapped SOL rows out of the quoted and exit totals", async () => {
+    const holdings = [
+      { mint: JUP, raw: "1000000000", decimals: 6 },
+      { mint: USDC_MINT, raw: "25000000", decimals: 6 },
+      { mint: USDT_MINT, raw: "40000000", decimals: 6 },
+    ];
+    const { get } = setup({ holdings, prices: { [JUP]: 0.5, [USDC_MINT]: 1, [USDT_MINT]: 1, [WSOL_MINT]: 200 }, outUsd: { [JUP]: 499 } });
+    const body = (await (await get()).json()) as PortfolioResponse;
+    expect(body.rows.map((r) => r.mint)).toEqual([JUP, USDT_MINT, USDC_MINT]);
+    expect(body.totals).toEqual({ quotedValueUsd: 500, exitUsd: 499, lossPct: 0.2, notQuotedValueUsd: 0, notQuotedCount: 0 });
+  });
+
+  it("quotes only the unfrozen balance and marks a fully frozen holding cannot_sell without a quote", async () => {
+    const holdings = [
+      { mint: JUP, raw: "600000000", decimals: 6 },
+      { mint: JUP, raw: "400000000", decimals: 6, programId: TOKEN_2022, frozen: true },
+      { mint: BONK, raw: "100000000000", decimals: 5, frozen: true },
+    ];
+    const { get, calls } = setup({ holdings, prices: { [JUP]: 0.5, [BONK]: 0.00002, [WSOL_MINT]: 200 }, outUsd: { [JUP]: 299, [BONK]: 19.8 } });
+    const body = (await (await get()).json()) as PortfolioResponse;
+    const quotes = calls.filter((u) => u.includes("/swap/v1/quote"));
+    expect(quotes).toHaveLength(1);
+    expect(new URL(quotes[0]!).searchParams.get("amount")).toBe("600000000");
+    const jup = body.rows.find((r) => r.mint === JUP)!;
+    expect(jup.exit).toEqual({ status: "quoted", returnUsd: 299, lossPct: 40.2, priceImpactPct: 1 });
+    expect(jup.flag).toBe("loss");
+    const bonk = body.rows.find((r) => r.mint === BONK)!;
+    expect(bonk.exit).toEqual({ status: "no_route", returnUsd: 0, lossPct: 100, priceImpactPct: null });
+    expect(bonk.flag).toBe("cannot_sell");
+    expect(body.totals).toEqual({ quotedValueUsd: 520, exitUsd: 299, lossPct: 42.5, notQuotedValueUsd: 0, notQuotedCount: 0 });
   });
 
   it("flags a quoted loss over 15%", async () => {

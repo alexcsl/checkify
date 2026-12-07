@@ -1,8 +1,9 @@
 import { defaultPolicy, safeExitSize } from "@checkify/core";
-import type { Status, Verdict } from "@checkify/core";
+import type { RoundTrip, Status, Verdict } from "@checkify/core";
 import { shortReason } from "./board.ts";
 import { ATTRIBUTION, DEFAULT_SIZE_USD, MAX_SIZE_USD, MIN_SIZE_USD, MINT_PATTERN, parseSize, performCheck } from "./check.ts";
 import type { CheckContext, CheckResponse } from "./check.ts";
+import { dollarsBack } from "./money.ts";
 import type { WatchRow } from "./repo.ts";
 import { parseQuery, performResolve } from "./resolve.ts";
 
@@ -76,6 +77,13 @@ export function usd(n: number): string {
 
 export const lossText = (lossPct: number): string => `${lossPct >= 0 ? "-" : "+"}${Math.abs(lossPct).toFixed(1)}%`;
 
+export const NO_SELL_ROUTE = "No single sell route at this size right now.";
+
+export function tripText(t: Pick<RoundTrip, "inUsd" | "outUsd" | "lossPct">, lead = "Put in"): string {
+  if (t.outUsd === null || t.lossPct === null) return `${lead} ${usd(t.inUsd)}: ${NO_SELL_ROUTE}`;
+  return `${lead} ${usd(t.inUsd)}, get back ${usd(dollarsBack(t.outUsd, t.inUsd))} (${lossText(t.lossPct)})`;
+}
+
 const VERDICT_WORD: Record<Verdict, string> = { holds: "HOLDS", caution: "CAUTION", fails: "FAILS", insufficient: "INSUFFICIENT DATA" };
 export const verdictWord = (v: string): string => VERDICT_WORD[v as Verdict] ?? v.toUpperCase();
 
@@ -99,9 +107,9 @@ export function formatCheck(r: CheckResponse): OutMessage {
   const lines = [`<b>${verdictWord(r.verdict)}</b>  ${symbol}${name && name !== r.token?.symbol ? ` (${escapeHtml(name)})` : ""}`];
   const one = r.roundTrips?.find((t) => t.multiplier === 1);
   const three = r.roundTrips?.find((t) => t.multiplier === 3);
-  if (one) lines.push(`Put in ${usd(one.inUsd)}, get back ${usd(one.outUsd)} (${lossText(one.lossPct)})`);
+  if (one) lines.push(tripText(one));
   else lines.push(`No Jupiter exit quote at ${usd(r.sizeUsd)}.`);
-  if (three) lines.push(`At 3x: put in ${usd(three.inUsd)}, get back ${usd(three.outUsd)} (${lossText(three.lossPct)})`);
+  if (three) lines.push(tripText(three, "At 3x: put in"));
   const safe = safeExitSize(r.roundTrips, defaultPolicy.exitLossPct1x.pass);
   if (safe) {
     const size = safe.kind === "below" ? `under ${usd(safe.usd)}` : safe.kind === "above" ? `over ${usd(safe.usd)}` : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
@@ -325,7 +333,7 @@ export async function doWatch(b: BotContext, chatId: number, mint: string, size:
   await repo.upsertWatch(row);
   const label = tokenLabel(row.symbol, mint);
   const baseline = one
-    ? `Baseline: put in ${usd(one.inUsd)}, get back ${usd(one.outUsd)} (${lossText(one.lossPct)}). Verdict ${verdictWord(r.verdict)}.`
+    ? `Baseline: ${tripText(one, "put in").replace(/\.$/, "")}. Verdict ${verdictWord(r.verdict)}.`
     : `No Jupiter exit quote right now. Verdict ${verdictWord(r.verdict)}. The baseline is set once a route appears.`;
   await sendMessage(b, chatId, {
     text: [

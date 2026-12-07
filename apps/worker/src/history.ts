@@ -1,5 +1,6 @@
 import type { CheckResult, Verdict } from "@checkify/core";
 import { MINT_PATTERN } from "./check.ts";
+import { nullableDollarsBack, nullablePct } from "./money.ts";
 import type { Repo } from "./repo.ts";
 
 export const HISTORY_WINDOW_DAYS = 7;
@@ -26,8 +27,6 @@ export type HistoryOutcome =
   | { status: "ok"; cached: boolean; body: HistoryResponse }
   | { status: "invalid"; error: string };
 
-const round2 = (n: number): number => Math.round(n * 100) / 100;
-
 export async function performHistory(repo: Repo, nowMs: number, rawMint: string | undefined): Promise<HistoryOutcome> {
   const mint = (rawMint ?? "").trim();
   if (!MINT_PATTERN.test(mint)) return { status: "invalid", error: "mint must be a base58 Solana address" };
@@ -52,17 +51,17 @@ export async function performHistory(repo: Repo, nowMs: number, rawMint: string 
         sizeUsd: row.sizeUsd,
         verdict: row.verdict as Verdict,
         source: "check",
-        exitLossPct: main ? round2(main.lossPct) : null,
-        exitOutUsd: main ? round2(main.outUsd) : null,
+        exitLossPct: main ? nullablePct(main.lossPct) : null,
+        exitOutUsd: main ? nullableDollarsBack(main.outUsd, main.inUsd) : null,
       };
     });
   const quotePoints = quotes.map((q): HistoryPoint => ({
-    checkedAt: q.createdAt, sizeUsd: q.sizeUsd, verdict: null, source: "quote", exitLossPct: round2(q.lossPct), exitOutUsd: round2(q.outUsd),
+    checkedAt: q.createdAt, sizeUsd: q.sizeUsd, verdict: null, source: "quote", exitLossPct: nullablePct(q.lossPct), exitOutUsd: nullableDollarsBack(q.outUsd, q.sizeUsd),
   }));
   const points = [...checkPoints, ...quotePoints]
     .sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))
     .slice(-HISTORY_MAX_POINTS);
   const body: HistoryResponse = { mint, asOf: new Date(nowMs).toISOString(), windowDays: HISTORY_WINDOW_DAYS, points };
-  await repo.putCachedResponse(key, JSON.stringify(body), nowMs + HISTORY_CACHE_TTL_MS);
+  if (points.length) await repo.putCachedResponse(key, JSON.stringify(body), nowMs + HISTORY_CACHE_TTL_MS);
   return { status: "ok", cached: false, body };
 }

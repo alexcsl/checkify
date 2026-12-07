@@ -22,6 +22,8 @@ export const COHORT_SLOT_MS = 30 * 60_000;
 export const ESTABLISHED_MIN_RESERVE_USD = 50_000;
 export const ESTABLISHED_MIN_AGE_HOURS = 24;
 const FEEDS = 4;
+export const ESTABLISHED_CACHE_KEY = "cohort:established:v1";
+export const ESTABLISHED_CACHE_MS = FEEDS * COHORT_SLOT_MS;
 
 export function secondaryFeed(nowMs: number): { url: string; source: string } {
   const slot = ((Math.floor(nowMs / COHORT_SLOT_MS) % FEEDS) + FEEDS) % FEEDS;
@@ -103,10 +105,23 @@ export async function runCohort(ctx: CohortContext): Promise<CohortRun> {
     list(secondary.url, secondary.source),
   ]);
   run.candidates = trending.length + second.length;
-  const established = second.filter(
-    (c) => c.reserveUsd >= ESTABLISHED_MIN_RESERVE_USD && c.ageHours >= ESTABLISHED_MIN_AGE_HOURS,
-  );
-  const lead = secondary.source === "established" ? selectCandidates([established], taken, size) : [];
+  const isEstablished = (c: Candidate) => c.reserveUsd >= ESTABLISHED_MIN_RESERVE_USD && c.ageHours >= ESTABLISHED_MIN_AGE_HOURS;
+  let lead: Candidate[];
+  run.subrequests++;
+  if (secondary.source === "established") {
+    const established = second.filter(isEstablished);
+    lead = selectCandidates([established], taken, size);
+    if (established.length) {
+      await ctx.repo.putCachedResponse(ESTABLISHED_CACHE_KEY, JSON.stringify(established), nowMs + ESTABLISHED_CACHE_MS);
+    }
+  } else {
+    let cached: Candidate[] = [];
+    try {
+      const hit = await ctx.repo.getCachedResponse(ESTABLISHED_CACHE_KEY, nowMs);
+      cached = hit ? (JSON.parse(hit) as Candidate[]).filter(isEstablished) : [];
+    } catch {}
+    lead = selectCandidates([cached], taken, Math.min(1, size));
+  }
   const picked = [
     ...lead,
     ...selectCandidates([trending, second], new Set([...taken, ...lead.map((c) => c.mint)]), size - lead.length),

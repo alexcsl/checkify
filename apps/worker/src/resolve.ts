@@ -4,6 +4,7 @@ import type { Repo } from "./repo.ts";
 
 const CG_ONCHAIN = "https://pro-api.coingecko.com/api/v3/onchain";
 const WSOL = "So11111111111111111111111111111111111111112";
+const SOL_ALIASES = new Set(["sol", "wsol", "solana"]);
 const QUOTE_MINTS = new Set([
   WSOL,
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
@@ -56,7 +57,7 @@ function lastAddress(text: string): string | null {
 export function parseQuery(raw: string): ParsedQuery {
   const q = raw.trim();
   if (!q || q.length > MAX_QUERY) return { kind: "invalid" };
-  if (MINT_PATTERN.test(q)) return { kind: "mint", mint: q };
+  if (MINT_PATTERN.test(q)) return { kind: "address", address: q };
 
   let url: URL | null = null;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(q) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(q)) {
@@ -76,7 +77,7 @@ export function parseQuery(raw: string): ParsedQuery {
     };
     if (/^0x[0-9a-f]+$/i.test(parts.at(-1) ?? "")) return { kind: "invalid" };
     if (host === "pump.fun" || host.endsWith(".pump.fun")) {
-      const m = after("coin");
+      const m = after("coin") ?? (parts[0] && MINT_PATTERN.test(parts[0]) ? parts[0] : null);
       return m ? { kind: "mint", mint: m } : { kind: "invalid" };
     }
     if (host === "birdeye.so" || host === "solscan.io" || host === "solana.fm" || host === "rugcheck.xyz") {
@@ -107,6 +108,7 @@ export function parseQuery(raw: string): ParsedQuery {
   }
 
   const text = q.replace(/^\$/, "");
+  if (SOL_ALIASES.has(text.toLowerCase())) return { kind: "mint", mint: WSOL };
   if (/^[\p{L}\p{N} ._\-]{1,40}$/u.test(text)) return { kind: "search", text };
   const any = lastAddress(q);
   return any ? { kind: "address", address: any } : { kind: "invalid" };
@@ -120,7 +122,7 @@ function sideMint(pool: any): string | null {
   return MINT_PATTERN.test(mint) ? mint : null;
 }
 
-export function parseSearch(json: any): ResolveMatch[] {
+export function parseSearch(json: any, query = ""): ResolveMatch[] {
   const tokens = new Map<string, { symbol: string; name: string; listed: boolean }>();
   for (const t of Array.isArray(json?.included) ? json.included : []) {
     const a = t?.attributes;
@@ -144,7 +146,11 @@ export function parseSearch(json: any): ResolveMatch[] {
       listed: meta?.listed ?? false,
     });
   }
-  return [...best.values()].sort((a, b) => Number(b.listed) - Number(a.listed) || b.reserveUsd - a.reserveUsd).slice(0, MAX_MATCHES);
+  const q = query.toLowerCase();
+  const exact = (m: ResolveMatch) => Number(q !== "" && m.symbol.toLowerCase() === q);
+  return [...best.values()]
+    .sort((a, b) => Number(b.listed) - Number(a.listed) || exact(b) - exact(a) || b.reserveUsd - a.reserveUsd)
+    .slice(0, MAX_MATCHES);
 }
 
 async function cg(ctx: ResolveContext, path: string): Promise<{ status: number; json: any }> {
@@ -169,10 +175,8 @@ async function lookup(ctx: ResolveContext, parsed: ParsedQuery): Promise<Resolve
       `/search/pools?query=${encodeURIComponent(parsed.text)}&network=solana&include=base_token,quote_token&page=1`,
     );
     if (!json) throw new Error(`search ${status}`);
-    const matches = parseSearch(json);
-    if (!matches.length) return null;
-    const exact = matches.filter((m) => m.symbol.toLowerCase() === parsed.text.toLowerCase());
-    return { matches: exact.length ? [...exact, ...matches.filter((m) => !exact.includes(m))].slice(0, MAX_MATCHES) : matches };
+    const matches = parseSearch(json, parsed.text);
+    return matches.length ? { matches } : null;
   }
   return null;
 }

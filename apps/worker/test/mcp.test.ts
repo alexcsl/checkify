@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
+import type { CheckResponse } from "../src/check.ts";
+import { toToolOutput } from "../src/mcp.ts";
 import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
@@ -60,6 +62,37 @@ describe("POST /mcp", () => {
     expect(json.error ?? json.result.isError).toBeTruthy();
   });
 
+  it("rounds float sizeUsd to an integer so check_token reuses the cache", async () => {
+    let fetches = 0;
+    const repo = memoryRepo();
+    const app = createApp({
+      repo: () => repo,
+      now: () => NOW,
+      fetchSnapshot: async () => {
+        fetches++;
+        return recorded(BONK).snapshot;
+      },
+    });
+    const a = await rpc(app, {
+      jsonrpc: "2.0", id: 10, method: "tools/call",
+      params: { name: "check_token", arguments: { mint: BONK, sizeUsd: 500.4 } },
+    });
+    expect(a.json.result.structuredContent.sizeUsd).toBe(500);
+    expect(fetches).toBe(1);
+    const b = await rpc(app, {
+      jsonrpc: "2.0", id: 11, method: "tools/call",
+      params: { name: "check_token", arguments: { mint: BONK, sizeUsd: 500 } },
+    });
+    expect(b.json.result.structuredContent.sizeUsd).toBe(500);
+    expect(fetches).toBe(1);
+    const c = await rpc(app, {
+      jsonrpc: "2.0", id: 12, method: "tools/call",
+      params: { name: "check_token", arguments: { mint: BONK, sizeUsd: 499.6 } },
+    });
+    expect(c.json.result.structuredContent.sizeUsd).toBe(500);
+    expect(fetches).toBe(1);
+  });
+
   it("resolves a pump.fun link to a mint", async () => {
     const { json } = await rpc(appWith(), {
       jsonrpc: "2.0",
@@ -68,5 +101,22 @@ describe("POST /mcp", () => {
       params: { name: "resolve_token", arguments: { query: `https://pump.fun/coin/${BONK}` } },
     });
     expect(json.result.structuredContent).toMatchObject({ mint: BONK, via: "mint" });
+  });
+});
+
+describe("toToolOutput", () => {
+  it("keeps a missing sell route as null instead of a zero loss", () => {
+    const r = {
+      mint: BONK, token: null, sizeUsd: 500, verdict: "fails", confidence: "high", signals: [], sample: null,
+      asOf: "", engineVersion: "e", policyVersion: "p",
+      roundTrips: [
+        { multiplier: 1, inUsd: 500, outUsd: 480.5, lossPct: 3.912, buyRoute: [], sellRoute: [], quotedAt: "" },
+        { multiplier: 3, inUsd: 1500, outUsd: null, lossPct: null, sellLimit: "exceeds_depth", buyRoute: [], sellRoute: [], quotedAt: "" },
+      ],
+    } as unknown as CheckResponse;
+    expect(toToolOutput(r).exitTest).toEqual([
+      { multiplier: 1, inUsd: 500, outUsd: 480.5, lossPct: 3.91 },
+      { multiplier: 3, inUsd: 1500, outUsd: null, lossPct: null, sellLimit: "exceeds_depth" },
+    ]);
   });
 });

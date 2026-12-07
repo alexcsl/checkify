@@ -170,6 +170,120 @@ describe("board helpers", () => {
     expect(shortReason("Short one. Second sentence.")).toBe("Short one.");
   });
 
+  it("picks deciding reason by priority: exit_test, authorities, then signalOrder", () => {
+    const base = {
+      id: 1, mint: mintOf(1), sizeUsd: 500, verdict: "fails", confidence: "high",
+      symbol: "TKN", name: "Token", rwaAssetType: null, createdAt: "2026-12-10T00:00:00.000Z",
+    };
+    const withExit = boardItem({
+      ...base,
+      resultJson: JSON.stringify({
+        signals: [
+          signal("round_trip_wallets", "fail", "Wallets trade in circles."),
+          signal("size_uniformity", "fail", "Trade sizes look scripted."),
+          signal("authorities", "fail", "Freeze authority is active."),
+          signal("liquidity_age", "fail", "Pool is thin."),
+          signal("exit_test", "fail", "Exit loses 100%."),
+        ],
+      }),
+    });
+    expect(withExit.reasonSignal).toBe("exit_test");
+    expect(withExit.reason).toBe("Exit loses 100%.");
+
+    const withAuth = boardItem({
+      ...base,
+      resultJson: JSON.stringify({
+        signals: [
+          signal("size_uniformity", "fail", "Trade sizes look scripted."),
+          signal("liquidity_age", "fail", "Pool is thin."),
+          signal("authorities", "fail", "Freeze authority is active."),
+          signal("exit_test", "pass", "Exit holds."),
+        ],
+      }),
+    });
+    expect(withAuth.reasonSignal).toBe("authorities");
+    expect(withAuth.reason).toBe("Freeze authority is active.");
+
+    const withLiquidity = boardItem({
+      ...base,
+      resultJson: JSON.stringify({
+        signals: [
+          signal("round_trip_wallets", "fail", "Wallets trade in circles."),
+          signal("size_uniformity", "fail", "Trade sizes look scripted."),
+          signal("liquidity_age", "fail", "Pool is thin."),
+          signal("authorities", "pass", "Revoked."),
+          signal("exit_test", "pass", "Exit holds."),
+        ],
+      }),
+    });
+    expect(withLiquidity.reasonSignal).toBe("liquidity_age");
+    expect(withLiquidity.reason).toBe("Pool is thin.");
+  });
+
+  it("floors exitOutUsd and curve outUsd to the cent when outUsd is below inUsd", () => {
+    const item = boardItem({
+      id: 1, mint: mintOf(1), sizeUsd: 500, verdict: "holds", confidence: "high",
+      symbol: "TKN", name: "Token", rwaAssetType: null, createdAt: "2026-12-10T00:00:00.000Z",
+      resultJson: JSON.stringify({
+        roundTrips: [
+          { multiplier: 0.5, inUsd: 250, outUsd: 250.006, lossPct: -0.0024, buyRoute: [], sellRoute: [], quotedAt: "" },
+          { multiplier: 1, inUsd: 500, outUsd: 499.996, lossPct: 0.0008, buyRoute: [], sellRoute: [], quotedAt: "" },
+          { multiplier: 3, inUsd: 1500, outUsd: 1499.996, lossPct: 0.0003, buyRoute: [], sellRoute: [], quotedAt: "" },
+        ],
+      }),
+    });
+    expect(item.exitOutUsd).toBe(499.99);
+    expect(item.curve).toEqual([
+      { inUsd: 250, lossPct: -0, outUsd: 250.01 },
+      { inUsd: 500, lossPct: 0, outUsd: 499.99 },
+      { inUsd: 1500, lossPct: 0, outUsd: 1499.99 },
+    ]);
+  });
+
+  it("places dead tokens losing 95% or more after live tokens with partial losses in default board sort", async () => {
+    const { repo, get } = setup();
+    const holds = mintOf(11);
+    const partialFail = mintOf(12);
+    const dead95 = mintOf(13);
+    const dead100 = mintOf(14);
+    const insuff = mintOf(15);
+    await repo.insertCheck(row({ mint: holds, verdict: "holds", hoursAgo: 5, lossPct: 1 }));
+    await repo.insertCheck(row({ mint: partialFail, verdict: "fails", hoursAgo: 4, lossPct: 40 }));
+    await repo.insertCheck(row({ mint: dead95, verdict: "fails", hoursAgo: 3, lossPct: 95 }));
+    await repo.insertCheck(row({ mint: dead100, verdict: "fails", hoursAgo: 2, lossPct: 100 }));
+    await repo.insertCheck(row({ mint: insuff, verdict: "insufficient", hoursAgo: 1, lossPct: 2 }));
+
+    const body = (await (await get("/board")).json()) as { items: { mint: string }[] };
+    expect(body.items.map((i) => i.mint)).toEqual([partialFail, holds, dead100, dead95, insuff]);
+  });
+
+  it("reports null exit dollars and loss when Jupiter has no single sell route", () => {
+    const item = boardItem({
+      id: 1, mint: mintOf(1), sizeUsd: 500, verdict: "fails", confidence: "high",
+      symbol: "TKN", name: "Token", rwaAssetType: null, createdAt: "2026-12-10T00:00:00.000Z",
+      resultJson: JSON.stringify({
+        roundTrips: [
+          { multiplier: 1, inUsd: 500, outUsd: 480.5, lossPct: 3.9, buyRoute: [], sellRoute: [], quotedAt: "" },
+          { multiplier: 3, inUsd: 1500, outUsd: null, lossPct: null, sellLimit: "exceeds_depth", buyRoute: [], sellRoute: [], quotedAt: "" },
+        ],
+      }),
+    });
+    expect(item.exitOutUsd).toBe(480.5);
+    expect(item.curve).toEqual([
+      { inUsd: 500, lossPct: 3.9, outUsd: 480.5 },
+      { inUsd: 1500, lossPct: null, outUsd: null },
+    ]);
+    const none = boardItem({
+      id: 2, mint: mintOf(2), sizeUsd: 500, verdict: "fails", confidence: "high",
+      symbol: "TKN", name: "Token", rwaAssetType: null, createdAt: "2026-12-10T00:00:00.000Z",
+      resultJson: JSON.stringify({
+        roundTrips: [{ multiplier: 1, inUsd: 500, outUsd: null, lossPct: null, sellLimit: "exceeds_depth", buyRoute: [], sellRoute: [], quotedAt: "" }],
+      }),
+    });
+    expect(none.exitOutUsd).toBeNull();
+    expect(none.exitLossPct).toBeNull();
+  });
+
   it("survives a malformed result", () => {
     const item = boardItem({
       id: 1, mint: mintOf(1), sizeUsd: 500, verdict: "fails", confidence: "low", resultJson: "{",

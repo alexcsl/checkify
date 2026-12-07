@@ -1,6 +1,7 @@
 import { defaultPolicy } from "@checkify/core";
 import type { CheckResult, SignalId, Status, Verdict } from "@checkify/core";
 import { ATTRIBUTION } from "./check.ts";
+import { nullableDollarsBack, nullablePct } from "./money.ts";
 import type { BoardRow, PublicStats, Repo } from "./repo.ts";
 
 export const BOARD_WINDOW_HOURS = 48;
@@ -25,7 +26,7 @@ export interface BoardItem {
   exitLossPct: number | null;
   exitOutUsd: number | null;
   /** Round-trip loss at 0.5x, 1x and 3x the check size, for the trade-size slider. */
-  curve: { inUsd: number; lossPct: number; outUsd: number }[] | null;
+  curve: { inUsd: number; lossPct: number | null; outUsd: number | null }[] | null;
   reason: string | null;
   reasonSignal: SignalId | null;
   checkedAt: string;
@@ -48,6 +49,24 @@ export interface StatsResponse extends PublicStats {
 
 const worstStatus: Record<Verdict, Status> = { holds: "pass", caution: "caution", fails: "fail", insufficient: "insufficient" };
 const RWA_REASON = /tokenized ([^.]+?)\./;
+export const REASON_PRIORITY: SignalId[] = [
+  "exit_test",
+  "authorities",
+  "liquidity_age",
+  "pool_divergence",
+  "turnover",
+  "size_uniformity",
+  "holder_concentration",
+  "sample_sufficiency",
+  "volume_concentration",
+  "round_trip_wallets",
+  "launch_bundle",
+];
+const reasonRank = (id: SignalId): number => {
+  const i = REASON_PRIORITY.indexOf(id);
+  return i < 0 ? REASON_PRIORITY.length : i;
+};
+export const DEAD_LOSS_PCT = 95;
 
 export function shortReason(text: string, max = REASON_MAX_CHARS): string {
   const first = text.split(/(?<=\.)\s/)[0] ?? text;
@@ -65,7 +84,9 @@ export function boardItem(row: BoardRow): BoardItem {
   const verdict = row.verdict as Verdict;
   const signals = result.signals ?? [];
   const deciding = signals.filter((s) => !defaultPolicy.contextOnlySignals.includes(s.id));
-  const top = verdict === "holds" ? undefined : deciding.find((s) => s.status === worstStatus[verdict]);
+  const top = verdict === "holds"
+    ? undefined
+    : deciding.filter((s) => s.status === worstStatus[verdict]).sort((a, b) => reasonRank(a.id) - reasonRank(b.id))[0];
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
   const rwa = row.rwaAssetType ?? signals.find((s) => s.id === "authorities")?.reason.match(RWA_REASON)?.[1] ?? null;
   return {
@@ -75,10 +96,10 @@ export function boardItem(row: BoardRow): BoardItem {
     verdict,
     confidence: row.confidence,
     sizeUsd: row.sizeUsd,
-    exitLossPct: main ? Math.round(main.lossPct * 100) / 100 : null,
-    exitOutUsd: main ? Math.round(main.outUsd * 100) / 100 : null,
+    exitLossPct: main ? nullablePct(main.lossPct) : null,
+    exitOutUsd: main ? nullableDollarsBack(main.outUsd, main.inUsd) : null,
     curve: result.roundTrips?.length
-      ? [...result.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((r) => ({ inUsd: r.inUsd, lossPct: Math.round(r.lossPct * 100) / 100, outUsd: Math.round(r.outUsd * 100) / 100 }))
+      ? [...result.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((r) => ({ inUsd: r.inUsd, lossPct: nullablePct(r.lossPct), outUsd: nullableDollarsBack(r.outUsd, r.inUsd) }))
       : null,
     reason: top ? shortReason(top.reason) : null,
     reasonSignal: top?.id ?? null,
@@ -128,10 +149,15 @@ export async function performBoard(
   }
 
   const isDecidedQuoted = (i: BoardItem) => i.verdict !== "insufficient" && i.exitLossPct !== null;
+  const isDead = (i: BoardItem) => i.exitLossPct !== null && i.exitLossPct >= DEAD_LOSS_PCT;
   const matching = snapshot.items.filter((i) => matchesFilter(i, query.filter));
   const ordered =
     query.filter === "all"
-      ? [...matching.filter(isDecidedQuoted), ...matching.filter((i) => !isDecidedQuoted(i))]
+      ? [
+          ...matching.filter((i) => isDecidedQuoted(i) && !isDead(i)),
+          ...matching.filter((i) => isDecidedQuoted(i) && isDead(i)),
+          ...matching.filter((i) => !isDecidedQuoted(i)),
+        ]
       : matching;
   return {
     status: "ok",

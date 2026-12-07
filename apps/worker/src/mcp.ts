@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ATTRIBUTION, DEFAULT_SIZE_USD, MAX_SIZE_USD, MIN_SIZE_USD, MINT_PATTERN, performCheck } from "./check.ts";
 import type { CheckContext, CheckResponse } from "./check.ts";
+import { nullablePct } from "./money.ts";
 import { performResolve } from "./resolve.ts";
 
 export function toToolOutput(r: CheckResponse) {
@@ -15,7 +16,8 @@ export function toToolOutput(r: CheckResponse) {
       multiplier: t.multiplier,
       inUsd: t.inUsd,
       outUsd: t.outUsd,
-      lossPct: Math.round(t.lossPct * 100) / 100,
+      lossPct: nullablePct(t.lossPct),
+      ...(t.sellLimit ? { sellLimit: t.sellLimit } : {}),
     })),
     signals: r.signals.map((s) => ({
       id: s.id,
@@ -55,7 +57,7 @@ export function buildMcpServer(ctx: CheckContext, ip: string): McpServer {
       }),
     },
     async ({ mint, sizeUsd }) => {
-      const outcome = await performCheck(ctx, mint, sizeUsd ?? DEFAULT_SIZE_USD, ip);
+      const outcome = await performCheck(ctx, mint, Math.round(sizeUsd ?? DEFAULT_SIZE_USD), ip);
       if (outcome.status === "not_found") return text("No pools were found for this mint on Solana.", true);
       if (outcome.status === "rate_limited") return text(`Rate limited. Retry in ${outcome.retryAfterSec} seconds.`, true);
       if (outcome.status === "error") return text("The check could not be completed. Try again shortly.", true);
