@@ -34,7 +34,7 @@ DexScreener, Birdeye and GeckoTerminal show what the last trades paid. Checkify 
 
 ## How it works
 
-1. **Exit test (the headline number).** Checkify asks Jupiter for a buy quote of your size, then a sell-back quote for the tokens that buy would return. It does this at 0.5x, 1x and 3x your size. The result is the dollar loss of a round trip, for example "$500 in, $412 back". Quotes are timestamped and labelled "quote, not a guarantee".
+1. **Exit test (the headline number).** Checkify asks Jupiter for a buy quote of your size, then a sell-back quote for the tokens that buy would return. It does this at 0.5x, 1x and 3x your size. The result is the dollar loss of a round trip, for example "$500 in, $412 back". Quotes are timestamped and labelled "quote, not a guarantee". When Jupiter cannot sell the full bought amount back in one swap but a tiny test sell of 0.01% routes, the pool is too thin for that size; Checkify says so instead of reporting $0 back. Only when even the test sell has no route does it report no exit.
 2. **Detection signals (these decide the verdict).** Checkify reads CoinGecko onchain data and the Solana mint account and scores eleven signals (nine deciding signals plus two context-only signals). Each signal has a status (pass, caution, fail, insufficient), a threshold, a plain-language reason and a source.
 3. **Verdict.** The worst signal status wins. Labels:
    - **Market holds**: every signal passes.
@@ -49,7 +49,7 @@ CoinGecko's GT Score, developer holding %, holder distribution buckets, and laun
 
 ## Signals and thresholds
 
-Thresholds come from `packages/core/src/policy.ts` (policy version `2026-12-03`).
+Thresholds come from `packages/core/src/policy.ts` (policy version `2026-12-07`).
 
 | Signal | Data | Pass | Fail |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Thresholds come from `packages/core/src/policy.ts` (policy version `2026-12-03`)
 
 Calibration rules built into the engine:
 
-- Round-trip wallets only counts wallets that trade a single pool, make at least 4 trades after dropping same-second buy and sell pairs, and end within 20% net of flat. It needs 20 trades, otherwise it reports Insufficient. When sampled pools hold at least $250,000 and a 3x round trip loses 1% or less, a share in the 10% to 30% caution band passes as market making; above 30% it still fails.
+- Round-trip wallets only counts wallets that trade a single pool, make at least 4 trades after dropping same-second buy and sell pairs, and end within 20% net of flat. It needs 20 trades, otherwise it reports Insufficient. When sampled pools hold at least $250,000 and a 3x round trip loses 1% or less, a share in the 10% to 30% caution band passes as market making, and a share above 30% is capped at caution instead of failing.
 - Trade-size uniformity needs 50 trades of at least $1.
 - Pool divergence ignores pump-fun and stonkfun bonding-curve pools, pools under 1% of total reserves or under $1,000, and pools under 1% of 24h volume.
 - Volume concentration and launch bundle are context only. Arbitrage and market-making bots produce high top-5 shares on healthy tokens, and launch bundle stays context only until validated by the benchmark.
