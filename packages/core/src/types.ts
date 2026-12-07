@@ -105,8 +105,9 @@ export interface Holder {
 export interface RoundTrip {
   multiplier: 0.5 | 1 | 3;
   inUsd: number;
-  outUsd: number;
-  lossPct: number;
+  outUsd: number | null;
+  lossPct: number | null;
+  sellLimit?: "exceeds_depth";
   buyRoute: string[];
   sellRoute: string[];
   quotedAt: string;

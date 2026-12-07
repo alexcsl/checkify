@@ -133,6 +133,17 @@ describe("honeypot", () => {
     expect(r.verdict).toBe("fails");
   });
 
+  it("describes a depth-limited 1x sell without a loss figure", () => {
+    const roundTrips = healthyA().roundTrips!.map((rt) =>
+      rt.multiplier === 1 ? { ...rt, outUsd: null, lossPct: null, sellLimit: "exceeds_depth" as const, sellRoute: [] } : rt,
+    );
+    const r = score({ ...healthyA(), token: token({ isHoneypot: true }), roundTrips }, 1000);
+    const exit = r.signals.find((x) => x.id === "exit_test")!;
+    expect(exit.status).toBe("fail");
+    expect(exit.value).toBeNull();
+    expect(exit.reason).toBe(`${HONEYPOT_REASON}. Jupiter could not route the full sell back into the current pool in one swap at 1x, though smaller sells route.`);
+  });
+
   it("fails without any quote instead of being insufficient", () => {
     const r = score({ ...healthyA(), token: token({ isHoneypot: true }), roundTrips: null }, 1000);
     expect(r.signals.find((x) => x.id === "exit_test")!.status).toBe("fail");

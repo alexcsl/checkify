@@ -140,11 +140,22 @@ function roundTripWallets(s: MarketSnapshot, p: Policy): Signal {
     wallets++;
   }
   const v = (wash * 100) / total;
+  const raw = band(v, b);
   const reserve = s.pools.reduce((sum, pl) => sum + pl.reserveUsd, 0);
-  const three = s.roundTrips?.find((r) => r.multiplier === 3);
-  const deep = band(v, b) === "caution" && reserve >= DEEP_MARKET_RESERVE_USD && three !== undefined && three.lossPct <= DEEP_MARKET_LOSS_PCT;
-  return make("round_trip_wallets", deep ? "pass" : band(v, b), round1(v), threshold,
-    `${wallets} single-pool wallet${wallets === 1 ? "" : "s"} trading back and forth with near-zero net position produced ${pct(v)} of sampled volume (limit ${b.pass}%). Cross-pool arbitrage and same-second sandwich trades are excluded.${deep ? ` Pools hold ${usd(reserve)} and a 3x round trip loses ${pct(three!.lossPct)}, deep enough that this level reads as market making, so it passes; above ${b.fail}% it still fails.` : ""}`,
+  const threeLoss = s.roundTrips?.find((r) => r.multiplier === 3)?.lossPct ?? null;
+  let status: Status = raw;
+  let note = "";
+  if (reserve >= DEEP_MARKET_RESERVE_USD && threeLoss !== null && threeLoss <= DEEP_MARKET_LOSS_PCT) {
+    if (raw === "caution") {
+      status = "pass";
+      note = ` Pools hold ${usd(reserve)} and a 3x round trip loses ${pct(threeLoss)}, deep enough that this level reads as market making, so it passes.`;
+    } else if (raw === "fail") {
+      status = "caution";
+      note = ` Pools hold ${usd(reserve)} and a 3x round trip loses ${pct(threeLoss)}, deep enough that this may be market making rather than wash trading, so it is capped at Caution.`;
+    }
+  }
+  return make("round_trip_wallets", status, round1(v), threshold,
+    `${wallets} single-pool wallet${wallets === 1 ? "" : "s"} trading back and forth with near-zero net position produced ${pct(v)} of sampled volume (limit ${b.pass}%). Cross-pool arbitrage and same-second sandwich trades are excluded.${note}`,
     "coingecko", ENDPOINTS.trades);
 }
 
@@ -158,16 +169,15 @@ function sizeUniformity(s: MarketSnapshot, p: Policy): Signal {
   }
   let best = 0;
   let bestAnchor = sizes[0] ?? 0;
-  let i = 0;
-  while (i < sizes.length) {
-    const anchor = sizes[i] ?? 0;
-    let j = i;
-    while (j < sizes.length && (sizes[j] ?? 0) <= anchor * (1 + SIZE_BUCKET_TOLERANCE)) j++;
+  let j = 0;
+  for (let i = 0; i < sizes.length; i++) {
+    const anchor = sizes[i]!;
+    const limit = anchor * (1 + SIZE_BUCKET_TOLERANCE);
+    while (j < sizes.length && sizes[j]! <= limit) j++;
     if (j - i > best) {
       best = j - i;
       bestAnchor = anchor;
     }
-    i = j;
   }
   const v = (best * 100) / sizes.length;
   return make("size_uniformity", band(v, b), round1(v), threshold,
@@ -255,12 +265,12 @@ function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
     capped
       ? ` CoinGecko lists this token as a tokenized ${rwa}; issuer and custodian omnibus accounts commonly hold large shares of regulated tokenized assets, so concentration is capped at Caution.`
       : "";
-  const unread = s.topHolders?.some((h) => h.isPool === null) ?? false;
   const holders = (s.topHolders ?? [])
     .filter((h) => h.isPool !== true)
     .sort((x, y) => y.pct - x.pct || (x.address < y.address ? -1 : x.address > y.address ? 1 : 0));
   if (holders.length > 0) {
     const top = holders.slice(0, 10);
+    const unread = top.some((h) => h.isPool === null);
     const v = top.reduce((sum, h) => sum + h.pct, 0);
     const raw = band(v, b);
     if (unread && raw !== "pass") {
@@ -281,9 +291,13 @@ function holderConcentration(s: MarketSnapshot, p: Policy): Signal {
   const fallback = s.token?.top10HolderPct;
   if (fallback != null) {
     const raw = band(fallback, b);
-    const capped = rwa !== null && raw === "fail";
-    return make("holder_concentration", raw === "pass" || capped ? "caution" : raw, round1(fallback), threshold,
-      `Top 10 holders own ${pct(fallback)} of supply per token info, which may include pool accounts, so this cannot fully pass (limit ${b.pass}%).${rwaNote(capped)}${devNote}`,
+    if (raw === "pass") {
+      return make("holder_concentration", "caution", round1(fallback), threshold,
+        `Top 10 holders own ${pct(fallback)} of supply per token info, which may include pool accounts, so this cannot fully pass (limit ${b.pass}%).${devNote}`,
+        "coingecko", ENDPOINTS.tokenInfo);
+    }
+    return make("holder_concentration", "insufficient", round1(fallback), threshold,
+      `Top holder details were unavailable, so pool accounts could not be separated from holders. Token info reports ${pct(fallback)} for the top 10, which may include pool vaults (limit ${b.pass}%).${devNote}`,
       "coingecko", ENDPOINTS.tokenInfo);
   }
   return make("holder_concentration", "insufficient", null, threshold,
@@ -317,21 +331,33 @@ function authorities(s: MarketSnapshot): Signal {
     return make("authorities", "insufficient", null, threshold,
       "Mint account data were unavailable, so authorities and extensions could not be checked.", "solana_rpc", ENDPOINTS.rpcAccount);
   }
+  const exts = t.extensions.map(normalizeExt);
   if (t.rwaAssetType) {
+    if (exts.includes("nontransferable")) {
+      return make("authorities", "fail", 1, threshold,
+        `Token-2022 extension risk: ${FAIL_EXTENSIONS.nontransferable}.`, "solana_rpc", ENDPOINTS.rpcAccount);
+    }
     const controls: string[] = [];
     if (typeof t.freezeAuthority === "string" && t.freezeAuthority !== "unknown") controls.push("freeze accounts");
-    const exts = t.extensions.map(normalizeExt);
     if (exts.includes("permanentdelegate")) controls.push("move or burn holder tokens");
     if (exts.includes("pausable") || exts.includes("pausableconfig")) controls.push("pause transfers");
     if (exts.includes("defaultaccountstate")) controls.push("start new accounts frozen");
+    const extraIssues: string[] = [];
+    for (const e of exts) {
+      if (e in CAUTION_EXTENSIONS) extraIssues.push(CAUTION_EXTENSIONS[e]!);
+      else if (!HARMLESS_EXTENSIONS.has(e) && !(e in FAIL_EXTENSIONS)) {
+        extraIssues.push(`unrecognised Token-2022 extension "${e}" is set`);
+      }
+    }
+    const extraText = extraIssues.length > 0 ? ` Additional extension warnings: ${extraIssues.join("; ")}.` : "";
     if (controls.length > 0) {
-      return make("authorities", "caution", controls.length, threshold,
-        `CoinGecko lists this token as a tokenized ${t.rwaAssetType}. Its issuer can ${controls.join(", ")}, which is standard for regulated tokenized assets but means the issuer, not the market, has final control.`,
+      return make("authorities", "caution", controls.length + extraIssues.length, threshold,
+        `CoinGecko lists this token as a tokenized ${t.rwaAssetType}. Its issuer can ${controls.join(", ")}, which is standard for regulated tokenized assets but means the issuer, not the market, has final control.${extraText}`,
         "coingecko", "/rwas/list");
     }
     if (t.mintAuthority === "unknown" || t.freezeAuthority === "unknown") {
-      return make("authorities", "caution", 1, threshold,
-        `CoinGecko lists this token as a tokenized ${t.rwaAssetType}. Its on-chain mint authorities could not be read right now, so issuer controls could not be verified.`,
+      return make("authorities", "caution", 1 + extraIssues.length, threshold,
+        `CoinGecko lists this token as a tokenized ${t.rwaAssetType}. Its on-chain mint authorities could not be read right now, so issuer controls could not be verified.${extraText}`,
         "coingecko", "/rwas/list");
     }
   }
@@ -339,7 +365,6 @@ function authorities(s: MarketSnapshot): Signal {
     return make("authorities", "fail", 1, threshold,
       `Freeze authority ${short(t.freezeAuthority)} is active, so holder accounts can be frozen.`, "solana_rpc", ENDPOINTS.rpcAccount);
   }
-  const exts = t.extensions.map(normalizeExt);
   const failing = exts.filter((e) => e in FAIL_EXTENSIONS).map((e) => FAIL_EXTENSIONS[e]);
   if (failing.length > 0) {
     return make("authorities", "fail", failing.length, threshold,
@@ -431,21 +456,35 @@ function exitTest(s: MarketSnapshot, p: Policy): Signal {
   const one = s.roundTrips?.find((r) => r.multiplier === 1);
   if (s.token?.isHoneypot === true) {
     const quote = one
-      ? ` Jupiter quoted a round trip losing ${pct(one.lossPct)} at 1x, but a quote does not prove a sell will go through.`
+      ? one.sellLimit === "exceeds_depth"
+        ? " Jupiter could not route the full sell back into the current pool in one swap at 1x, though smaller sells route."
+        : one.lossPct !== null
+          ? ` Jupiter quoted a round trip losing ${pct(one.lossPct)} at 1x, but a quote does not prove a sell will go through.`
+          : " Jupiter returned no round-trip quote at 1x either."
       : " Jupiter returned no round-trip quote at 1x either.";
-    return make("exit_test", "fail", one ? round1(one.lossPct) : null, threshold,
+    return make("exit_test", "fail", one?.lossPct != null ? round1(one.lossPct) : null, threshold,
       `${HONEYPOT_REASON}.${quote}`, "coingecko", ENDPOINTS.tokenInfo);
   }
   if (!one) {
     return make("exit_test", "insufficient", null, threshold,
       "No round-trip quote at 1x trade size was available.", "jupiter", ENDPOINTS.jupiterQuote);
   }
+  if (one.sellLimit === "exceeds_depth" || one.lossPct === null) {
+    return make("exit_test", "fail", null, threshold,
+      "Jupiter cannot sell this size back into the current pool in one swap; smaller sells route.",
+      "jupiter", ENDPOINTS.jupiterQuote);
+  }
   const three = s.roundTrips?.find((r) => r.multiplier === 3);
+  const threeLoss = three?.lossPct ?? null;
   let status: Status;
   if (one.lossPct > b.fail) status = "fail";
-  else if (one.lossPct <= b.pass && three !== undefined && three.lossPct <= p.exitLossPct3x) status = "pass";
+  else if (one.lossPct <= b.pass && threeLoss !== null && threeLoss <= p.exitLossPct3x) status = "pass";
   else status = "caution";
-  const threeText = three ? `${pct(three.lossPct)} at 3x` : "no quote at 3x";
+  const threeText = !three
+    ? "no quote at 3x"
+    : three.sellLimit === "exceeds_depth" || threeLoss === null
+      ? "exceeds pool depth at 3x"
+      : `${pct(threeLoss)} at 3x`;
   return make("exit_test", status, round1(one.lossPct), threshold,
     `Buying then selling ${usd(one.inUsd)} loses ${pct(one.lossPct)} at 1x and ${threeText} (limits ${b.pass}% and ${p.exitLossPct3x}%).`,
     "jupiter", ENDPOINTS.jupiterQuote);

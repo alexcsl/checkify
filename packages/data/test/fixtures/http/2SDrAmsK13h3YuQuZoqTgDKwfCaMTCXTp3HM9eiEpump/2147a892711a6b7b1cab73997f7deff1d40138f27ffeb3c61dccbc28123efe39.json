@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "url": "https://lite-api.jup.ag/swap/v1/quote?inputMint=2SDrAmsK13h3YuQuZoqTgDKwfCaMTCXTp3HM9eiEpump&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=500000000&slippageBps=50&swapMode=ExactIn",
+  "body": "",
+  "status": 200,
+  "contentType": "application/json",
+  "responseBody": "{\"outAmount\":\"4850000\",\"routePlan\":[{\"swapInfo\":{\"label\":\"Pump.fun\",\"ammKey\":\"PumpCurve1111111111111111111111111111111111\"}}]}"
+}

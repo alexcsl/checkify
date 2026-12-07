@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "url": "https://lite-api.jup.ag/swap/v1/quote?inputMint=2SDrAmsK13h3YuQuZoqTgDKwfCaMTCXTp3HM9eiEpump&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=1000000000&slippageBps=50&swapMode=ExactIn",
+  "body": "",
+  "status": 400,
+  "contentType": "application/json",
+  "responseBody": "{\"errorCode\":\"NO_ROUTES_FOUND\",\"error\":\"Could not find any route\"}"
+}

@@ -241,7 +241,15 @@ function parseTrades(json: Json | null, pool: string): Trade[] | null {
   for (const t of json.data) {
     const a = t?.attributes;
     const vol = num(a?.volume_in_usd);
-    if (!a || vol === null || !a.tx_from_address || (a.kind !== "buy" && a.kind !== "sell")) continue;
+    if (
+      !a ||
+      vol === null ||
+      typeof a.tx_from_address !== "string" ||
+      !a.tx_from_address ||
+      (a.kind !== "buy" && a.kind !== "sell") ||
+      typeof a.block_timestamp !== "string" ||
+      !a.block_timestamp
+    ) continue;
     trades.push({
       pool,
       wallet: a.tx_from_address,
@@ -295,7 +303,7 @@ async function classifyHolders(
   return raw.map((h) => {
     const known = poolAddrs.has(h.address) || AMM_AUTHORITIES.has(h.address) || (h.label !== null && POOL_LABEL.test(h.label));
     if (known) return { address: h.address, pct: h.pct, isPool: true };
-    if (!owners) return { address: h.address, pct: h.pct, isPool: null };
+    if (!owners || !owners.has(h.address)) return { address: h.address, pct: h.pct, isPool: null };
     const owner = owners.get(h.address) ?? null;
     if (owner === null || owner === SYSTEM_PROGRAM || LOCKER_PROGRAMS.has(owner)) return { address: h.address, pct: h.pct, isPool: false };
     return { address: h.address, pct: h.pct, isPool: true };
@@ -366,6 +374,15 @@ export async function quoteExit(
   return { status: "ok", inUsd: sizeUsd, outUsd, lossPct: ((sizeUsd - outUsd) / sizeUsd) * 100, quotedAt };
 }
 
+function probeSellAmount(buyOut: unknown): string | null {
+  try {
+    const probe = BigInt(String(buyOut)) / 10_000n;
+    return probe > 0n ? probe.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function roundTrip(
   f: typeof fetch, jupKey: string | undefined, mint: string, mult: 0.5 | 1 | 3, sizeUsd: number, ammKeys: Set<string>,
 ): Promise<RoundTrip | null> {
@@ -376,17 +393,49 @@ async function roundTrip(
   }));
   const buyOut = buy?.outAmount;
   if (!buyOut || buyOut === "0") return null;
-  const sellRes = await jupQuoteResult(f, jupKey, new URLSearchParams({
-    inputMint: mint, outputMint: USDC, amount: String(buyOut), slippageBps: "50", swapMode: "ExactIn",
-  }));
-  const sell = sellRes.json;
-  const sellOut = sellRes.rejected ? 0 : num(sell?.outAmount);
-  if (sellOut === null) return null;
   const routeOf = (q: Json | null): string[] =>
     (q?.routePlan ?? []).map((r: Json) => {
       if (r?.swapInfo?.ammKey) ammKeys.add(r.swapInfo.ammKey);
       return r?.swapInfo?.label ?? "unknown";
     });
+  const sellRes = await jupQuoteResult(f, jupKey, new URLSearchParams({
+    inputMint: mint, outputMint: USDC, amount: String(buyOut), slippageBps: "50", swapMode: "ExactIn",
+  }));
+  if (sellRes.rejected) {
+    const probeAmt = probeSellAmount(buyOut);
+    if (probeAmt !== null) {
+      const probeRes = await jupQuoteResult(f, jupKey, new URLSearchParams({
+        inputMint: mint, outputMint: USDC, amount: probeAmt, slippageBps: "50", swapMode: "ExactIn",
+      }));
+      if (!probeRes.json && !probeRes.rejected) return null;
+      const probeOut = num(probeRes.json?.outAmount);
+      if (probeOut !== null && probeOut > 0) {
+        routeOf(probeRes.json);
+        return {
+          multiplier: mult,
+          inUsd,
+          outUsd: null,
+          lossPct: null,
+          sellLimit: "exceeds_depth",
+          buyRoute: routeOf(buy),
+          sellRoute: [],
+          quotedAt,
+        };
+      }
+    }
+    return {
+      multiplier: mult,
+      inUsd,
+      outUsd: 0,
+      lossPct: 100,
+      buyRoute: routeOf(buy),
+      sellRoute: [],
+      quotedAt,
+    };
+  }
+  const sell = sellRes.json;
+  const sellOut = num(sell?.outAmount);
+  if (sellOut === null) return null;
   const outUsd = sellOut / 1e6;
   return {
     multiplier: mult, inUsd, outUsd, lossPct: ((inUsd - outUsd) / inUsd) * 100,

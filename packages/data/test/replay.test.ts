@@ -3,13 +3,14 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fetchSnapshot as fetchReplay, fsStore } from "../src/node/fixtures.ts";
 import {
-  fetchSnapshot, isBackedXStock, parseInsider, resetRwaCache, XSTOCKS_FREEZE_AUTHORITY, XSTOCKS_MINT_AUTHORITY,
+  fetchRoundTrips, fetchSnapshot, isBackedXStock, OWNER_LOOKUP_MAX, parseInsider, resetRwaCache, XSTOCKS_FREEZE_AUTHORITY, XSTOCKS_MINT_AUTHORITY,
 } from "../src/snapshot.ts";
 import { fixtureFetch, ReplayMissError } from "../src/http.ts";
-import type { DataDeps } from "@checkify/core";
+import type { DataDeps, Holder } from "@checkify/core";
 
 const root = resolve(import.meta.dirname, "../../..");
 const fixtureDir = join(root, "fixtures");
+const localFixtureDir = join(import.meta.dirname, "fixtures");
 const mints = readdirSync(join(fixtureDir, "snapshots")).map((f) => f.replace(/\.json$/, ""));
 const RPC = "https://rpc.invalid";
 const base = (over: Partial<DataDeps> = {}): DataDeps => ({
@@ -27,8 +28,14 @@ describe("replay normalization", () => {
       const { sizeUsd, snapshot } = recorded(mint);
       resetRwaCache();
       const s = await fetchReplay(mint, sizeUsd, base());
+      const expectedHolders = snapshot.topHolders?.map((h: Holder, i: number) =>
+        i >= OWNER_LOOKUP_MAX && h.isPool === false ? { ...h, isPool: null } : h,
+      );
       expect({ ...s, fetchedAt: "", roundTrips: s.roundTrips?.map((r) => ({ ...r, quotedAt: "" })) }).toEqual({
-        ...snapshot, fetchedAt: "", roundTrips: snapshot.roundTrips?.map((r: object) => ({ ...r, quotedAt: "" })),
+        ...snapshot,
+        fetchedAt: "",
+        topHolders: expectedHolders,
+        roundTrips: snapshot.roundTrips?.map((r: object) => ({ ...r, quotedAt: "" })),
       });
       expect(s.token?.mint).toBe(mint);
       expect(s.pools.length).toBeGreaterThan(0);
@@ -39,7 +46,8 @@ describe("replay normalization", () => {
       expect(s.token?.mintAuthority).not.toBe("unknown");
       expect(s.roundTrips?.map((r) => r.multiplier)).toEqual([0.5, 1, 3]);
       for (const r of s.roundTrips ?? []) {
-        expect(r.lossPct).toBeCloseTo(((r.inUsd - r.outUsd) / r.inUsd) * 100, 9);
+        expect(r.outUsd).not.toBeNull();
+        expect(r.lossPct).toBeCloseTo(((r.inUsd - r.outUsd!) / r.inUsd) * 100, 9);
         expect(r.buyRoute.length).toBeGreaterThan(0);
       }
     });
@@ -49,10 +57,62 @@ describe("replay normalization", () => {
     await expect(fetchReplay(mints[0]!, 12345, base())).rejects.toBeInstanceOf(ReplayMissError);
   });
 
-  it("flags pool-owned holders on Bonk", async () => {
+  it("flags looked-up holders on Bonk and marks unlooked-up holders past OWNER_LOOKUP_MAX as isPool null", async () => {
     const mint = mints.find((m) => m.startsWith("DezXAZ"))!;
     const s = await fetchReplay(mint, recorded(mint).sizeUsd, base());
-    expect(s.topHolders!.every((h) => typeof h.isPool === "boolean")).toBe(true);
+    expect(s.topHolders!.length).toBe(40);
+    expect(s.topHolders!.slice(0, OWNER_LOOKUP_MAX).every((h) => typeof h.isPool === "boolean")).toBe(true);
+    expect(s.topHolders!.slice(OWNER_LOOKUP_MAX).every((h) => h.isPool === null)).toBe(true);
+  });
+});
+
+describe("bonding curve sell probe", () => {
+  it("marks depth-limited sells as exceeds_depth when a 10% probe routes", async () => {
+    const mint = "2SDrAmsK13h3YuQuZoqTgDKwfCaMTCXTp3HM9eiEpump";
+    const f = fixtureFetch("replay", mint, fsStore(localFixtureDir), RPC, fetch);
+    const { roundTrips } = await fetchRoundTrips(mint, 10, { ...base({ mode: "live" }), fetch: f });
+    expect(roundTrips).toHaveLength(3);
+    const [half, one, three] = roundTrips!;
+    expect(half).toMatchObject({
+      multiplier: 0.5,
+      inUsd: 5,
+      outUsd: 4.85,
+      buyRoute: ["Pump.fun"],
+      sellRoute: ["Pump.fun"],
+    });
+    expect(half!.lossPct).toBeCloseTo(3, 9);
+    expect(half!.sellLimit).toBeUndefined();
+    expect(one).toMatchObject({
+      multiplier: 1,
+      inUsd: 10,
+      outUsd: null,
+      lossPct: null,
+      sellLimit: "exceeds_depth",
+      buyRoute: ["Pump.fun"],
+      sellRoute: [],
+    });
+    expect(three).toMatchObject({
+      multiplier: 3,
+      inUsd: 30,
+      outUsd: null,
+      lossPct: null,
+      sellLimit: "exceeds_depth",
+      buyRoute: ["Pump.fun"],
+      sellRoute: [],
+    });
+  });
+
+  it("keeps 100% loss when both full sell and 10% probe have no route", async () => {
+    const mint = "NoExit1111111111111111111111111111111111111";
+    const f = fixtureFetch("replay", mint, fsStore(localFixtureDir), RPC, fetch);
+    const { roundTrips } = await fetchRoundTrips(mint, 10, { ...base({ mode: "live" }), fetch: f });
+    expect(roundTrips).toHaveLength(3);
+    for (const r of roundTrips!) {
+      expect(r.outUsd).toBe(0);
+      expect(r.lossPct).toBe(100);
+      expect(r.sellRoute).toEqual([]);
+      expect(r.sellLimit).toBeUndefined();
+    }
   });
 });
 
@@ -342,6 +402,32 @@ describe("missing sources", () => {
     await fetchSnapshot(mint, sizeUsd(), { ...base({ mode: "live" }), fetch: f });
     expect(signals.length).toBeGreaterThan(5);
     expect(signals.every((sg) => sg instanceof AbortSignal)).toBe(true);
+  });
+
+  it("drops trades with missing or non-string block_timestamp instead of throwing", async () => {
+    const replay = fixtureFetch("replay", mint, fsStore(fixtureDir), RPC, fetch);
+    const f: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (/pools\/[^/]+\/trades/.test(url)) {
+        return new Response(JSON.stringify({
+          data: [
+            { attributes: { tx_from_address: "w1", kind: "buy", volume_in_usd: "100", block_timestamp: "2026-12-03T10:00:00Z" } },
+            { attributes: { tx_from_address: "w2", kind: "sell", volume_in_usd: "50", block_timestamp: null } },
+            { attributes: { tx_from_address: "w3", kind: "buy", volume_in_usd: "75" } },
+            { attributes: { tx_from_address: "w4", kind: "sell", volume_in_usd: "60", block_timestamp: 1700000000 } },
+            { attributes: { tx_from_address: "w5", kind: "buy", volume_in_usd: "80", block_timestamp: "" } },
+            { attributes: { tx_from_address: "w6", kind: "sell", volume_in_usd: "200", block_timestamp: "2026-12-03T11:00:00Z" } },
+          ],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return replay(input, init);
+    };
+    const s = await fetchSnapshot(mint, sizeUsd(), { ...base({ mode: "live" }), fetch: f });
+    expect(s.trades).not.toBeNull();
+    const wallets = new Set(s.trades!.map((t) => t.wallet));
+    expect([...wallets].sort()).toEqual(["w1", "w6"]);
+    expect(s.trades![0]!.blockTime).toBe("2026-12-03T11:00:00Z");
+    expect(s.trades![s.trades!.length - 1]!.blockTime).toBe("2026-12-03T10:00:00Z");
   });
 
   it("network exceptions are swallowed", async () => {

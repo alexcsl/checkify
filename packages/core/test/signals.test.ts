@@ -93,9 +93,16 @@ describe("round_trip_wallets", () => {
     const costly = roundTrips(0.5, 1, 2);
     expectStatus(snap({ trades: trades(200, 800), pools: deepPools, roundTrips: costly }), "round_trip_wallets", "caution");
   });
-  it("still fails above 30% when pools are deep", () => {
-    const deepPools = healthyA().pools.map((p) => ({ ...p, reserveUsd: 300_000 }));
-    expectStatus(snap({ trades: trades(300, 699), pools: deepPools, roundTrips: roundTrips(0.1, 0.1, 0.3) }), "round_trip_wallets", "fail");
+  it("caps above 30% at caution when pools are deep and 3x exit loss is at most 1%", () => {
+    const deepPools = [pool("PoolA", { reserveUsd: 250_000 })];
+    const s = sig(snap({ trades: trades(400, 600), pools: deepPools, roundTrips: roundTrips(0.2, 0.4, 0.56) }), "round_trip_wallets");
+    expect(s.status).toBe("caution");
+    expect(s.value).toBe(40);
+    expect(s.reason).toContain("capped at Caution");
+
+    expectStatus(snap({ trades: trades(300, 699), pools: deepPools, roundTrips: roundTrips(0.1, 0.1, 1) }), "round_trip_wallets", "caution");
+    expectStatus(snap({ trades: trades(400, 600), pools: [pool("PoolA", { reserveUsd: 249_999 })], roundTrips: roundTrips(0.2, 0.4, 0.56) }), "round_trip_wallets", "fail");
+    expectStatus(snap({ trades: trades(400, 600), pools: deepPools, roundTrips: roundTrips(0.2, 0.4, 1.01) }), "round_trip_wallets", "fail");
   });
   it("excludes arbitrage wallets trading two pools", () => {
     const t = tradesFrom([...washer("arb", [150, 150, 150, 150], ["PoolA", "PoolB"]), ...filler(400)]);
@@ -152,6 +159,12 @@ describe("size_uniformity", () => {
     const far = tradesFrom([...at(13, 100, "a"), ...at(13, 101.5, "b"), ...spread(24)]);
     expect(sig(snap({ trades: near }), "size_uniformity").value).toBe(52);
     expect(sig(snap({ trades: far }), "size_uniformity").value).toBe(26);
+  });
+  it("uses a sliding window so a leading trade does not split a cluster", () => {
+    const t = tradesFrom([...at(1, 99.5, "lead"), ...at(20, 100.4, "a"), ...at(20, 101.0, "b"), ...spread(9)]);
+    const s = sig(snap({ trades: t }), "size_uniformity");
+    expect(s.value).toBe(80);
+    expect(s.status).toBe("fail");
   });
   it("ignores trades under $1", () => {
     const t = tradesFrom([...at(100, 0.5, "dust"), ...at(25, 100, "c"), ...spread(25)]);
@@ -287,16 +300,40 @@ describe("holder_concentration", () => {
     expect(s.status).toBe("caution");
     expect(s.endpoint).toContain("/info");
   });
-  it("still fails on token info fallback above 80%", () =>
-    expectStatus(snap({ topHolders: null, token: token({ top10HolderPct: 85 }) }), "holder_concentration", "fail"));
+  it("caps token info fallback above pass at insufficient instead of failing", () => {
+    const high = sig(snap({ topHolders: null, token: token({ top10HolderPct: 85 }) }), "holder_concentration");
+    expect(high.status).toBe("insufficient");
+    expect(high.value).toBe(85);
+    expect(high.endpoint).toContain("/info");
+    const mid = sig(snap({ topHolders: null, token: token({ top10HolderPct: 65 }) }), "holder_concentration");
+    expect(mid.status).toBe("insufficient");
+    expect(mid.value).toBe(65);
+  });
   it("caps concentration above 80% at caution for verified CoinGecko RWAs", () => {
     const s = sig(snap({ topHolders: holders(9.5), token: token({ rwaAssetType: "stock" }) }), "holder_concentration");
     expect(s.status).toBe("caution");
     expect(s.value).toBe(95);
     expect(s.reason).toContain("tokenized stock");
     const fb = sig(snap({ topHolders: null, token: token({ top10HolderPct: 92, rwaAssetType: "stock" }) }), "holder_concentration");
-    expect(fb.status).toBe("caution");
-    expect(fb.reason).toContain("tokenized stock");
+    expect(fb.status).toBe("insufficient");
+  });
+  it("treats unlooked-up holders in top 10 as unread and ignores unlooked-up tail past top 10", () => {
+    const unreadInTop10: Holder[] = [
+      ...Array.from({ length: 12 }, (_, i) => ({ address: `pool${i}`, pct: 2, isPool: true })),
+      ...Array.from({ length: 8 }, (_, i) => ({ address: `h${i}`, pct: 5, isPool: false })),
+      { address: "u21", pct: 10, isPool: null },
+      { address: "u22", pct: 10, isPool: null },
+    ];
+    expectStatus(snap({ topHolders: unreadInTop10 }), "holder_concentration", "insufficient");
+
+    const unreadOnlyInTail: Holder[] = [
+      ...Array.from({ length: 10 }, (_, i) => ({ address: `h${i}`, pct: 8.5, isPool: false })),
+      ...Array.from({ length: 10 }, (_, i) => ({ address: `mid${i}`, pct: 0.5, isPool: false })),
+      ...Array.from({ length: 20 }, (_, i) => ({ address: `u${i}`, pct: 0.1, isPool: null })),
+    ];
+    const tailSig = sig(snap({ topHolders: unreadOnlyInTail }), "holder_concentration");
+    expect(tailSig.status).toBe("fail");
+    expect(tailSig.value).toBe(85);
   });
   it("is insufficient when unread owners would push concentration over the pass line", () => {
     const unread = holders(8, 8.1).map((h) => (h.isPool ? h : { ...h, isPool: null }));
@@ -391,6 +428,24 @@ describe("authorities", () => {
       expect(s.reason).toContain("tokenized stock");
       expect(s.reason).toContain("could not be read");
     });
+    it("always fails when an RWA has nonTransferable extension", () => {
+      const s = sig(snap({ token: xStock("stock", { extensions: ["permanentDelegate", "nonTransferable"] }) }), "authorities");
+      expect(s.status).toBe("fail");
+      expect(s.source).toBe("solana_rpc");
+      expect(s.reason).toContain("non-transferable");
+    });
+    it("includes transferFeeConfig, transferHook and unknown extensions in RWA caution reason", () => {
+      const s = sig(snap({
+        token: xStock("stock", { extensions: ["permanentDelegate", "transferFeeConfig", "transferHook", "someFutureExt"] }),
+      }), "authorities");
+      expect(s.status).toBe("caution");
+      expect(s.source).toBe("coingecko");
+      expect(s.endpoint).toBe("/rwas/list");
+      expect(s.reason).toContain("tokenized stock");
+      expect(s.reason).toContain("transfer fee");
+      expect(s.reason).toContain("transfer hook");
+      expect(s.reason).toContain("somefutureext");
+    });
     it("falls through to the normal checks for an RWA with no controls", () => {
       const clean = sig(snap({ token: xStock("stock", { freezeAuthority: null, extensions: ["metadataPointer"] }) }), "authorities");
       expect(clean.status).toBe("pass");
@@ -476,12 +531,39 @@ describe("exit_test", () => {
     const rts = roundTrips(1, 2, 3).filter((r) => r.multiplier !== 3);
     expectStatus(snap({ roundTrips: rts }), "exit_test", "caution");
   });
+  it("fails with depth-limited reason when 1x sell exceeds pool depth", () => {
+    const base = roundTrips(2, 0, 0, 10);
+    const depthLimited = [
+      base[0]!,
+      { ...base[1]!, outUsd: null, lossPct: null, sellLimit: "exceeds_depth" as const, sellRoute: [] },
+      { ...base[2]!, outUsd: null, lossPct: null, sellLimit: "exceeds_depth" as const, sellRoute: [] },
+    ];
+    const x = sig(snap({ roundTrips: depthLimited }), "exit_test", 10);
+    expect(x.status).toBe("fail");
+    expect(x.value).toBeNull();
+    expect(x.source).toBe("jupiter");
+    expect(x.reason).toBe("Jupiter cannot sell this size back into the current pool in one swap; smaller sells route.");
+    expect(x.reason.toLowerCase()).not.toContain("honeypot");
+  });
+  it("cautions when 1x passes but 3x sell exceeds pool depth", () => {
+    const base = roundTrips(1, 2, 0, 10);
+    const rts = [
+      base[0]!,
+      base[1]!,
+      { ...base[2]!, outUsd: null, lossPct: null, sellLimit: "exceeds_depth" as const, sellRoute: [] },
+    ];
+    const x = sig(snap({ roundTrips: rts }), "exit_test", 10);
+    expect(x.status).toBe("caution");
+    expect(x.value).toBe(2);
+    expect(x.reason).toContain("exceeds pool depth at 3x");
+    expect(x.reason).not.toContain("NaN");
+  });
   it("is insufficient with no quotes", () => expectStatus(snap({ roundTrips: null }), "exit_test", "insufficient"));
 });
 
 describe("policy", () => {
   it("uses the plan thresholds", () => {
-    expect(defaultPolicy.version).toBe("2026-12-05");
+    expect(defaultPolicy.version).toBe("2026-12-07");
     expect(defaultPolicy.volumeConcentrationTop5Pct).toEqual({ pass: 40, fail: 70 });
     expect(defaultPolicy.exitLossPct1x).toEqual({ pass: 5, fail: 15 });
   });

@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "url": "https://lite-api.jup.ag/swap/v1/quote?inputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&outputMint=NoExit1111111111111111111111111111111111111&amount=10000000&slippageBps=50&swapMode=ExactIn",
+  "body": "",
+  "status": 200,
+  "contentType": "application/json",
+  "responseBody": "{\"outAmount\":\"1000000000\",\"routePlan\":[{\"swapInfo\":{\"label\":\"Raydium\",\"ammKey\":\"RayPool111111111111111111111111111111111111\"}}]}"
+}
