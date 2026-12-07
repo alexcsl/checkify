@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { cors } from "hono/cors";
-import { CACHE_TTL_MS, countPaidCheck, logCheck, MINT_PATTERN, parseSize, sha256Hex } from "./check.ts";
+import { baseAssetMessage, countPaidCheck, logCheck, MINT_PATTERN, parseSize, sha256Hex } from "./check.ts";
 import type { CheckContext, CheckOutcome, CheckResponse } from "./check.ts";
 import type { Env } from "./env.ts";
 import { USDC_MINT } from "./swap.ts";
@@ -216,8 +216,10 @@ export async function paidQuota(ctx: CheckContext, payer: string | undefined): P
   return null;
 }
 
-/** Runs a paid check without caching its response; the caller caches it only after settlement succeeds. */
+/** Runs a paid check without persisting checks or cache entries; the caller persists them only after settlement succeeds. */
 export async function performPaidCheck(ctx: CheckContext, mint: string, sizeUsd: number): Promise<CheckOutcome> {
+  const baseMsg = baseAssetMessage(mint);
+  if (baseMsg) return { status: "error", code: "base_asset", message: baseMsg };
   const cached = await ctx.repo.getCachedResponse(`${mint}:${sizeUsd}`, ctx.now());
   if (cached) return { status: "ok", body: JSON.parse(cached) as CheckResponse, cached: true };
   const ceiling = await countPaidCheck(ctx.repo, ctx.now());
@@ -246,6 +248,8 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
     if (!MINT_PATTERN.test(mint)) return c.json({ error: "invalid_mint" }, 400);
     const size = parseSize(c.req.query("size"));
     if (size === null) return c.json({ error: "invalid_size" }, 400);
+    const baseMsg = baseAssetMessage(mint);
+    if (baseMsg) return c.json({ error: "base_asset", message: baseMsg }, 422);
     const payTo = c.env.FEE_WALLET;
     if (!payTo) return c.json({ error: "payments_unavailable" }, 503);
 
@@ -291,6 +295,9 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
       c.header("retry-after", String(outcome.retryAfterSec));
       return c.json({ error: "rate_limited" }, 429);
     }
+    if (outcome.status === "error" && outcome.code === "base_asset") {
+      return c.json({ error: "base_asset", message: outcome.message }, 422);
+    }
     if (outcome.status !== "ok") return c.json({ error: "upstream_error" }, 502);
 
     let settled: SettleResponse;
@@ -303,9 +310,7 @@ export function registerX402(app: Hono<{ Bindings: Env }>, deps: X402Deps): void
     c.header("payment-response", settlementHeader);
     c.header("x-payment-response", settlementHeader);
     if (!settled.success) return paymentRequired(settled.errorReason ?? "settlement_failed");
-    if (outcome.cacheable) {
-      await ctx.repo.putCachedResponse(`${mint}:${size}`, JSON.stringify(outcome.body), ctx.now() + CACHE_TTL_MS);
-    }
+    if (outcome.persist) await outcome.persist();
 
     c.header("x-checkify-cache", outcome.cached ? "hit" : "miss");
     return c.json(outcome.body);

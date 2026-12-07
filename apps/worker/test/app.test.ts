@@ -34,6 +34,23 @@ describe("GET /health", () => {
     expect(await res.json()).toEqual({ ok: true });
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
   });
+
+  it("returns 500 JSON { error: internal } with CORS headers and no leaked message on uncaught errors", async () => {
+    const repo = memoryRepo();
+    repo.getCachedResponse = async () => {
+      throw new Error("secret d1 failure details");
+    };
+    repo.listBenchmarkRows = async () => {
+      throw new Error("secret d1 failure details");
+    };
+    const app = createApp({ repo: () => repo, now: () => NOW });
+    const res = await app.request("/benchmark", {}, testEnv);
+    expect(res.status).toBe(500);
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    const text = await res.text();
+    expect(text).not.toContain("secret");
+    expect(JSON.parse(text)).toEqual({ error: "internal" });
+  });
 });
 
 describe("GET /check validation", () => {
@@ -77,6 +94,50 @@ describe("GET /check", () => {
     const res = await get(`/check?mint=${BONK}`);
     expect(res.status).toBe(404);
     expect(repo.checks).toHaveLength(0);
+  });
+
+  it("rejects USDC and USDT on GET /check and GET /quote with 422 before upstream calls or DB writes, while allowing wrapped SOL", async () => {
+    const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+    const WSOL = "So11111111111111111111111111111111111111112";
+    const repo = memoryRepo();
+    let snapshotCalls = 0;
+    let tripCalls = 0;
+    const app = createApp({
+      repo: () => repo,
+      now: () => NOW,
+      fetchSnapshot: async () => {
+        snapshotCalls++;
+        return recorded(BONK).snapshot;
+      },
+      fetchRoundTrips: async () => {
+        tripCalls++;
+        return { roundTrips: recorded(BONK).snapshot.roundTrips, ammKeys: [] };
+      },
+    });
+    const get = (path: string) => app.request(path, { headers: { "cf-connecting-ip": "1.1.1.1" } }, testEnv);
+
+    for (const [mint, symbol] of [[USDC, "USDC"], [USDT, "USDT"]] as const) {
+      const expected = {
+        error: "base_asset",
+        message: `${symbol} is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.`,
+      };
+      const checkRes = await get(`/check?mint=${mint}&size=500`);
+      expect(checkRes.status, `/check ${symbol}`).toBe(422);
+      expect(await checkRes.json()).toEqual(expected);
+      const quoteRes = await get(`/quote?mint=${mint}&size=500`);
+      expect(quoteRes.status, `/quote ${symbol}`).toBe(422);
+      expect(await quoteRes.json()).toEqual(expected);
+    }
+    expect(snapshotCalls).toBe(0);
+    expect(tripCalls).toBe(0);
+    expect(repo.checks).toHaveLength(0);
+    expect(repo.cache.size).toBe(0);
+    expect(repo.hits.size).toBe(0);
+
+    const solRes = await get(`/check?mint=${WSOL}&size=500`);
+    expect(solRes.status).toBe(200);
+    expect(snapshotCalls).toBe(1);
   });
 
   it("returns 502 when the data layer throws", async () => {

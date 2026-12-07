@@ -11,6 +11,8 @@ export const MIN_AGE_MS = 24 * HOUR_MS;
 export const MAX_AGE_MS = 48 * HOUR_MS;
 export const MAX_LABELS_PER_RUN = 10;
 export const LABEL_RETRY_MS = 4 * HOUR_MS;
+export const LABEL_FETCH_BUDGET = 40;
+export const LABEL_FETCH_TIMEOUT_MS = 8000;
 
 export interface LabelContext {
   env: Pick<Env, "COINGECKO_API_KEY" | "JUPITER_API_KEY">;
@@ -34,7 +36,7 @@ interface Fetched {
 
 async function fetchJson(f: typeof fetch, url: string, init?: RequestInit): Promise<Fetched> {
   try {
-    const res = await f(url, init);
+    const res = await f(url, { ...init, signal: AbortSignal.timeout(LABEL_FETCH_TIMEOUT_MS) });
     return { status: res.status, json: res.ok ? await res.json() : null };
   } catch {
     return { status: 0, json: null };
@@ -101,12 +103,24 @@ export async function runLabelling(ctx: LabelContext): Promise<LabelRun> {
     new Date(nowMs - LABEL_RETRY_MS).toISOString(),
     ctx.limit ?? MAX_LABELS_PER_RUN,
   );
-  const run: LabelRun = { considered: pending.length, good: 0, bad: 0, pending: 0 };
+  const run: LabelRun = { considered: 0, good: 0, bad: 0, pending: 0 };
+  let fetches = 0;
+  const worstPerCheck = ctx.env.JUPITER_API_KEY ? 6 : 4;
+  const upstream = ctx.fetch;
+  const counted: LabelContext = {
+    ...ctx,
+    fetch: (input, init) => {
+      fetches++;
+      return upstream(input, init);
+    },
+  };
   for (const c of pending) {
+    if (fetches + worstPerCheck > LABEL_FETCH_BUDGET) break;
+    run.considered++;
     const [drawdown, trip, pool] = await Promise.all([
-      drawdownOf(ctx, c),
-      roundTrip(ctx, c.mint, c.sizeUsd),
-      liquidityOf(ctx, c),
+      drawdownOf(counted, c),
+      roundTrip(counted, c.mint, c.sizeUsd),
+      liquidityOf(counted, c),
     ]);
     const loss = trip.lossPct;
     const liq = pool.pct;

@@ -9,7 +9,7 @@ import { performHistory } from "./history.ts";
 import { MINT_PATTERN, parseSize, performCheck, performQuote } from "./check.ts";
 import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
-import { buildSwap } from "./swap.ts";
+import { buildSwap, NOT_BUYABLE_MESSAGE } from "./swap.ts";
 import { buildMcpServer } from "./mcp.ts";
 import { performPortfolio } from "./portfolio.ts";
 import { d1Repo } from "./repo.ts";
@@ -18,6 +18,9 @@ import type { Repo } from "./repo.ts";
 import { handleUpdate, safeEqual } from "./telegram.ts";
 import type { TgUpdate } from "./telegram.ts";
 import { registerX402 } from "./x402.ts";
+
+export const BENCHMARK_CACHE_KEY = "benchmark:v1";
+export const BENCHMARK_CACHE_MS = 5 * 60_000;
 
 export interface AppOptions {
   repo?: (env: Env) => Repo;
@@ -29,6 +32,10 @@ export interface AppOptions {
 
 export function createApp(options: AppOptions = {}) {
   const app = new Hono<{ Bindings: Env }>();
+  app.onError((err, c) => {
+    console.error("request failed", err instanceof Error ? err.message : String(err));
+    return c.json({ error: "internal" }, 500, { "access-control-allow-origin": "*" });
+  });
   const now = options.now ?? Date.now;
   const repoFor = options.repo ?? ((env: Env) => d1Repo(env.DB));
   const ctxFor = (env: Env): CheckContext => ({
@@ -72,6 +79,7 @@ export function createApp(options: AppOptions = {}) {
         c.header("retry-after", String(outcome.retryAfterSec));
         return c.json({ error: "rate_limited" }, 429);
       default:
+        if (outcome.code === "base_asset") return c.json({ error: "base_asset", message: outcome.message }, 422);
         return c.json({ error: "upstream_error" }, 502);
     }
   });
@@ -90,6 +98,7 @@ export function createApp(options: AppOptions = {}) {
         c.header("retry-after", String(outcome.retryAfterSec));
         return c.json({ error: "rate_limited" }, 429);
       default:
+        if (outcome.code === "base_asset") return c.json({ error: "base_asset", message: outcome.message }, 422);
         return c.json({ error: "upstream_error" }, 502);
     }
   });
@@ -136,12 +145,18 @@ export function createApp(options: AppOptions = {}) {
     } catch {
       return c.json({ error: "invalid_body" }, 400);
     }
-    const outcome = await buildSwap({ env: c.env, repo: repoFor(c.env), now, fetch: options.fetch }, body, ipOf(c.req.raw));
+    const outcome = await buildSwap(
+      { env: c.env, repo: repoFor(c.env), now, fetch: options.fetch, check: ctxFor(c.env) },
+      body,
+      ipOf(c.req.raw),
+    );
     switch (outcome.status) {
       case "ok":
         return c.json(outcome.body);
       case "invalid":
         return c.json({ error: outcome.error }, 400);
+      case "not_buyable":
+        return c.json({ error: "not_buyable", message: NOT_BUYABLE_MESSAGE }, 403);
       case "rate_limited":
         c.header("retry-after", String(outcome.retryAfterSec));
         return c.json({ error: "rate_limited" }, 429);
@@ -154,7 +169,17 @@ export function createApp(options: AppOptions = {}) {
 
   app.get("/benchmark", async (c) => {
     const repo = repoFor(c.env);
-    return c.json(await loadBenchmark(repo, now()));
+    const nowMs = now();
+    c.header("cache-control", "public, max-age=300");
+    const hit = await repo.getCachedResponse(BENCHMARK_CACHE_KEY, nowMs);
+    if (hit) {
+      c.header("x-checkify-cache", "hit");
+      return c.body(hit, 200, { "content-type": "application/json" });
+    }
+    const body = JSON.stringify(await loadBenchmark(repo, nowMs));
+    await repo.putCachedResponse(BENCHMARK_CACHE_KEY, body, nowMs + BENCHMARK_CACHE_MS);
+    c.header("x-checkify-cache", "miss");
+    return c.body(body, 200, { "content-type": "application/json" });
   });
 
   app.get("/board", async (c) => {

@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { MarketSnapshot } from "@checkify/core";
 import { createApp } from "../src/app.ts";
 import { USDC_MINT, WSOL_MINT, SWAP_LIMIT_PER_MINUTE, deriveAta } from "../src/swap.ts";
-import { BONK, memoryRepo, testEnv } from "./helpers.ts";
+import { BONK, memoryRepo, recorded, testEnv } from "./helpers.ts";
 import type { Env } from "../src/env.ts";
 
 const TAKER = "GsbwXfJraMomNxBcjYLcG3mxkBUiyWXAB32fGbSMQRdW";
@@ -23,12 +24,18 @@ interface Opts {
   jupiterStatus?: number;
   buildStatus?: number;
   mintMissing?: boolean;
+  buildOverride?: Record<string, unknown>;
+  snapshot?: MarketSnapshot;
+  seedRecentVerdict?: boolean;
 }
+
+const MEASURED_PASS = JSON.stringify({ signals: [{ id: "exit_test", status: "pass" }] });
 
 function setup(opts: Opts = {}) {
   const jupiterCalls: URL[] = [];
   const headers: Headers[] = [];
   const signals: (AbortSignal | null | undefined)[] = [];
+  let snapshotCalls = 0;
   const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     signals.push(init?.signal);
@@ -38,7 +45,16 @@ function setup(opts: Opts = {}) {
       if (url.pathname.endsWith("/order")) {
         return opts.jupiterStatus ? new Response("{}", { status: opts.jupiterStatus }) : Response.json({ outAmount: "1500000000" });
       }
-      return new Response(opts.buildStatus ? "{}" : buildFixture, { status: opts.buildStatus ?? 200 });
+      if (opts.buildStatus) return new Response("{}", { status: opts.buildStatus });
+      const parsed = JSON.parse(buildFixture) as Record<string, unknown>;
+      const reqIn = url.searchParams.get("inputMint");
+      const reqOut = url.searchParams.get("outputMint");
+      if (reqIn && reqOut && (reqIn !== parsed.inputMint || reqOut !== parsed.outputMint)) {
+        parsed.inputMint = reqIn;
+        parsed.outputMint = reqOut;
+      }
+      if (opts.buildOverride) Object.assign(parsed, opts.buildOverride);
+      return Response.json(parsed, { status: 200 });
     }
     const rpc = JSON.parse(String(init?.body)) as { params: [string, { encoding: string }] };
     if (rpc.params[1].encoding === "jsonParsed") {
@@ -48,7 +64,32 @@ function setup(opts: Opts = {}) {
     return Response.json({ result: { value: opts.feeAccountExists ? { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: ["", "base64"] } : null } });
   }) as typeof fetch;
   const repo = memoryRepo();
-  const app = createApp({ repo: () => repo, now: () => NOW, fetch: fakeFetch });
+  if (opts.seedRecentVerdict !== false) {
+    repo.checks.push({
+      id: 1,
+      mint: BONK,
+      sizeUsd: 500,
+      verdict: "holds",
+      confidence: "high",
+      engineVersion: "e",
+      policyVersion: "p",
+      snapshotHash: "h",
+      resultJson: MEASURED_PASS,
+      priceUsd: 1,
+      topPoolAddress: "p",
+      topPoolReserveUsd: 100_000,
+      createdAt: new Date(NOW - 10_000).toISOString(),
+    });
+  }
+  const app = createApp({
+    repo: () => repo,
+    now: () => NOW,
+    fetch: fakeFetch,
+    fetchSnapshot: async () => {
+      snapshotCalls++;
+      return opts.snapshot ?? recorded(BONK).snapshot;
+    },
+  });
   const post = (body: unknown, env: Partial<Env> = {}, ip = "1.1.1.1") =>
     app.request(
       "/swap/build",
@@ -56,7 +97,7 @@ function setup(opts: Opts = {}) {
       { ...testEnv, ...env },
     );
   const valid = { mint: BONK, sizeUsd: 500, userPublicKey: TAKER };
-  return { post, valid, jupiterCalls, headers, repo, signals };
+  return { post, valid, jupiterCalls, headers, repo, signals, snapshotCalls: () => snapshotCalls };
 }
 
 describe("POST /swap/build validation", () => {
@@ -169,6 +210,44 @@ describe("POST /swap/build", () => {
     expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
     expect((await post(valid, {}, "2.2.2.2")).status).toBe(200);
   });
+
+  it("converts Jupiter decimal priceImpactPct fraction to a percent and guards non-finite values", async () => {
+    const nonzero = setup({ buildOverride: { priceImpactPct: "0.0274" } });
+    const res1 = await nonzero.post(nonzero.valid);
+    expect(res1.status).toBe(200);
+    expect(((await res1.json()) as { quote: { priceImpactPct: number } }).quote.priceImpactPct).toBe(2.74);
+
+    const negative = setup({ buildOverride: { priceImpactPct: "-0.015" } });
+    const res2 = await negative.post(negative.valid);
+    expect(res2.status).toBe(200);
+    expect(((await res2.json()) as { quote: { priceImpactPct: number } }).quote.priceImpactPct).toBe(1.5);
+
+    const bad = setup({ buildOverride: { priceImpactPct: "NaN" } });
+    const res3 = await bad.post(bad.valid);
+    expect(res3.status).toBe(200);
+    expect(((await res3.json()) as { quote: { priceImpactPct: number } }).quote.priceImpactPct).toBe(0);
+
+    const inf = setup({ buildOverride: { priceImpactPct: "Infinity" } });
+    const res4 = await inf.post(inf.valid);
+    expect(res4.status).toBe(200);
+    expect(((await res4.json()) as { quote: { priceImpactPct: number } }).quote.priceImpactPct).toBe(0);
+  });
+
+  it("rejects a Jupiter build whose mints or otherAmountThreshold fail invariants", async () => {
+    const cases: Record<string, unknown>[] = [
+      { inputMint: BONK },
+      { outputMint: WSOL_MINT },
+      { otherAmountThreshold: "0" },
+      { otherAmountThreshold: "-5" },
+      { otherAmountThreshold: "not-a-number" },
+    ];
+    for (const buildOverride of cases) {
+      const s = setup({ buildOverride });
+      const res = await s.post(s.valid);
+      expect(res.status, JSON.stringify(buildOverride)).toBe(502);
+      expect(await res.json()).toEqual({ error: "upstream_error" });
+    }
+  });
 });
 
 describe("POST /swap/build sell side", () => {
@@ -200,5 +279,89 @@ describe("POST /swap/build sell side", () => {
   it("maps a missing route to 422", async () => {
     const { post } = setup({ buildStatus: 400 });
     expect((await post(sell)).status).toBe(422);
+  });
+
+  it("leaves side sell ungated even when the token fails its check", async () => {
+    const bonk = recorded(BONK).snapshot;
+    const failing: MarketSnapshot = {
+      ...bonk,
+      token: { ...bonk.token!, freezeAuthority: "ActiveAuth1111111111111111111111111111111111" },
+    };
+    const { post, snapshotCalls } = setup({ seedRecentVerdict: false, snapshot: failing });
+    const res = await post(sell);
+    expect(res.status).toBe(200);
+    expect(snapshotCalls()).toBe(0);
+  });
+});
+
+describe("POST /swap/build buy gate", () => {
+  const NOT_BUYABLE_BODY = {
+    error: "not_buyable",
+    message: "Checkify only builds buys when the exit was measured and the market holds or is caution.",
+  };
+
+  it("gates buys on a buyable verdict, rejecting fails and unmeasured exit_test with 403", async () => {
+    const bonk = recorded(BONK).snapshot;
+    const failing: MarketSnapshot = {
+      ...bonk,
+      token: { ...bonk.token!, freezeAuthority: "ActiveAuth1111111111111111111111111111111111" },
+    };
+    const failSetup = setup({ seedRecentVerdict: false, snapshot: failing });
+    const failRes = await failSetup.post(failSetup.valid);
+    expect(failRes.status).toBe(403);
+    expect(await failRes.json()).toEqual(NOT_BUYABLE_BODY);
+    expect(failSetup.jupiterCalls).toHaveLength(0);
+
+    const unmeasured: MarketSnapshot = {
+      ...bonk,
+      roundTrips: null,
+      token: { ...bonk.token!, mintAuthority: "MintAuth111111111111111111111111111111111111" },
+    };
+    const unmeasuredSetup = setup({ seedRecentVerdict: false, snapshot: unmeasured });
+    const unmeasuredRes = await unmeasuredSetup.post(unmeasuredSetup.valid);
+    expect(unmeasuredRes.status).toBe(403);
+    expect(await unmeasuredRes.json()).toEqual(NOT_BUYABLE_BODY);
+    expect(unmeasuredSetup.jupiterCalls).toHaveLength(0);
+
+    const okSetup = setup({ seedRecentVerdict: false, snapshot: bonk });
+    const okRes = await okSetup.post(okSetup.valid);
+    expect(okRes.status).toBe(200);
+    expect(okSetup.snapshotCalls()).toBe(1);
+  });
+
+  it("reuses a recent buyable verdict at >= size within 60s and re-checks when stale or smaller", async () => {
+    const bonk = recorded(BONK).snapshot;
+    const failing: MarketSnapshot = {
+      ...bonk,
+      token: { ...bonk.token!, freezeAuthority: "ActiveAuth1111111111111111111111111111111111" },
+    };
+
+    const fresh = setup({ seedRecentVerdict: true, snapshot: failing });
+    expect((await fresh.post(fresh.valid)).status).toBe(200);
+    expect(fresh.snapshotCalls()).toBe(0);
+
+    const stale = setup({ seedRecentVerdict: false, snapshot: failing });
+    stale.repo.checks.push({
+      id: 1, mint: BONK, sizeUsd: 500, verdict: "holds", confidence: "high",
+      engineVersion: "e", policyVersion: "p", snapshotHash: "h", resultJson: MEASURED_PASS,
+      priceUsd: 1, topPoolAddress: "p", topPoolReserveUsd: 100_000,
+      createdAt: new Date(NOW - 61_000).toISOString(),
+    });
+    const staleRes = await stale.post(stale.valid);
+    expect(staleRes.status).toBe(403);
+    expect(await staleRes.json()).toEqual(NOT_BUYABLE_BODY);
+    expect(stale.snapshotCalls()).toBe(1);
+
+    const smaller = setup({ seedRecentVerdict: false, snapshot: failing });
+    smaller.repo.checks.push({
+      id: 1, mint: BONK, sizeUsd: 200, verdict: "holds", confidence: "high",
+      engineVersion: "e", policyVersion: "p", snapshotHash: "h", resultJson: MEASURED_PASS,
+      priceUsd: 1, topPoolAddress: "p", topPoolReserveUsd: 100_000,
+      createdAt: new Date(NOW - 10_000).toISOString(),
+    });
+    const smallerRes = await smaller.post(smaller.valid);
+    expect(smallerRes.status).toBe(403);
+    expect(await smallerRes.json()).toEqual(NOT_BUYABLE_BODY);
+    expect(smaller.snapshotCalls()).toBe(1);
   });
 });

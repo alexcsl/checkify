@@ -4,6 +4,15 @@ import type { Env } from "./env.ts";
 import type { CheckSource, Repo } from "./repo.ts";
 
 export const MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+export const BASE_CHECK_ASSETS: Readonly<Record<string, string>> = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC",
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT",
+};
+
+export function baseAssetMessage(mint: string): string | null {
+  const symbol = BASE_CHECK_ASSETS[mint];
+  return symbol ? `${symbol} is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.` : null;
+}
 export const DEFAULT_SIZE_USD = 500;
 export const MIN_SIZE_USD = 10;
 export const MAX_SIZE_USD = 100_000;
@@ -54,10 +63,11 @@ export interface CheckContext {
 }
 
 export type CheckOutcome =
-  | { status: "ok"; body: CheckResponse; cached: boolean; cacheable?: boolean }
+  | { status: "ok"; body: CheckResponse; cached: boolean; cacheable?: boolean; persist?: () => Promise<void> }
   | { status: "not_found" }
   | { status: "rate_limited"; retryAfterSec: number }
-  | { status: "error" };
+  | { status: "error"; code: "base_asset"; message: string }
+  | { status: "error"; code?: undefined };
 
 export interface QuoteResponse {
   mint: string;
@@ -66,7 +76,11 @@ export interface QuoteResponse {
   quotedAt: string;
 }
 
-export type QuoteOutcome = { status: "ok"; body: QuoteResponse; cached: boolean } | { status: "rate_limited"; retryAfterSec: number } | { status: "error" };
+export type QuoteOutcome =
+  | { status: "ok"; body: QuoteResponse; cached: boolean }
+  | { status: "rate_limited"; retryAfterSec: number }
+  | { status: "error"; code: "base_asset"; message: string }
+  | { status: "error"; code?: undefined };
 
 function dataDeps(ctx: CheckContext): DataDeps {
   return {
@@ -86,17 +100,32 @@ function hasMintAuthorities(snapshot: MarketSnapshot): boolean {
 const tripsKey = (mint: string, sizeUsd: number) => `trips:${mint}:${sizeUsd}`;
 const marketKey = (mint: string) => `market:${mint}`;
 
-async function cachedTrips(ctx: CheckContext, fetchTrips: FetchRoundTripsFn, mint: string, sizeUsd: number): Promise<{ trips: RoundTripSet; cached: boolean }> {
+interface PendingCacheWrite {
+  key: string;
+  body: string;
+}
+
+async function cachedTrips(
+  ctx: CheckContext,
+  fetchTrips: FetchRoundTripsFn,
+  mint: string,
+  sizeUsd: number,
+  pending?: PendingCacheWrite[],
+): Promise<{ trips: RoundTripSet; cached: boolean }> {
   const nowMs = ctx.now();
   const hit = await ctx.repo.getCachedResponse(tripsKey(mint, sizeUsd), nowMs);
   if (hit) return { trips: JSON.parse(hit) as RoundTripSet, cached: true };
   const trips = await fetchTrips(mint, sizeUsd, dataDeps(ctx));
-  await ctx.repo.putCachedResponse(tripsKey(mint, sizeUsd), JSON.stringify(trips), nowMs + CACHE_TTL_MS);
+  const serialized = JSON.stringify(trips);
+  if (pending) pending.push({ key: tripsKey(mint, sizeUsd), body: serialized });
+  else await ctx.repo.putCachedResponse(tripsKey(mint, sizeUsd), serialized, nowMs + CACHE_TTL_MS);
   return { trips, cached: false };
 }
 
 /** Round trips only: the receipt, in about half a second. Shares its cache with the full check. */
 export async function performQuote(ctx: CheckContext, mint: string, sizeUsd: number, ip: string): Promise<QuoteOutcome> {
+  const baseMsg = baseAssetMessage(mint);
+  if (baseMsg) return { status: "error", code: "base_asset", message: baseMsg };
   if (!ctx.fetchRoundTrips) return { status: "error" };
   const nowMs = ctx.now();
   const window = Math.floor(nowMs / 1000 / RATE_WINDOW_SEC);
@@ -116,19 +145,26 @@ export async function performQuote(ctx: CheckContext, mint: string, sizeUsd: num
   }
 }
 
-async function snapshotFor(ctx: CheckContext, mint: string, sizeUsd: number, useCache: boolean): Promise<MarketSnapshot> {
+async function snapshotFor(
+  ctx: CheckContext,
+  mint: string,
+  sizeUsd: number,
+  useCache: boolean,
+  pending?: PendingCacheWrite[],
+): Promise<MarketSnapshot> {
   const deps = dataDeps(ctx);
   if (!useCache || !ctx.fetchRoundTrips) return ctx.fetchSnapshot(mint, sizeUsd, deps);
   const nowMs = ctx.now();
   const [{ trips }, market] = await Promise.all([
-    cachedTrips(ctx, ctx.fetchRoundTrips, mint, sizeUsd),
+    cachedTrips(ctx, ctx.fetchRoundTrips, mint, sizeUsd, pending),
     ctx.repo.getCachedResponse(marketKey(mint), nowMs),
   ]);
   if (market) return { ...(JSON.parse(market) as MarketSnapshot), roundTrips: trips.roundTrips, fetchedAt: new Date(nowMs).toISOString() };
   const snapshot = await ctx.fetchSnapshot(mint, sizeUsd, deps, { trips });
   const text = JSON.stringify({ ...snapshot, roundTrips: null });
   if (snapshot.pools.length && hasMintAuthorities(snapshot) && text.length <= MAX_MARKET_CACHE_CHARS) {
-    await ctx.repo.putCachedResponse(marketKey(mint), text, nowMs + CACHE_TTL_MS);
+    if (pending) pending.push({ key: marketKey(mint), body: text });
+    else await ctx.repo.putCachedResponse(marketKey(mint), text, nowMs + CACHE_TTL_MS);
   }
   return snapshot;
 }
@@ -144,6 +180,18 @@ export async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+export interface Gateable {
+  verdict: string;
+  signals?: { id: string; status: string }[];
+  exitStatus?: string | null;
+}
+
+/** A buy needs a holds/caution verdict and an exit test that was actually measured, not insufficient. */
+export function buyable(r: Gateable): boolean {
+  const exit = r.signals ? r.signals.find((s) => s.id === "exit_test")?.status : r.exitStatus;
+  return (r.verdict === "holds" || r.verdict === "caution") && (exit === "pass" || exit === "caution");
+}
+
 export interface ClientLimit {
   /** Identity limited alongside the IP, such as a wallet account; it is hashed before storage. */
   client?: string;
@@ -156,6 +204,8 @@ export const BLINK_IP_SCALE = 10;
 export async function performCheck(
   ctx: CheckContext, mint: string, sizeUsd: number, ip: string, limit: ClientLimit = {},
 ): Promise<CheckOutcome> {
+  const baseMsg = baseAssetMessage(mint);
+  if (baseMsg) return { status: "error", code: "base_asset", message: baseMsg };
   const { repo } = ctx;
   const nowMs = ctx.now();
   const key = `${mint}:${sizeUsd}`;
@@ -198,14 +248,17 @@ export async function dailyCapReached(repo: Repo, nowMs: number): Promise<boolea
 }
 
 export async function logCheck(
-  ctx: CheckContext, mint: string, sizeUsd: number, source: CheckSource, useCache: boolean, deferCache = false,
+  ctx: CheckContext, mint: string, sizeUsd: number, source: CheckSource, useCache: boolean, deferPersist = false,
 ): Promise<CheckOutcome> {
+  const baseMsg = baseAssetMessage(mint);
+  if (baseMsg) return { status: "error", code: "base_asset", message: baseMsg };
   const { repo } = ctx;
   const nowMs = ctx.now();
   const key = `${mint}:${sizeUsd}`;
+  const pending: PendingCacheWrite[] | undefined = deferPersist ? [] : undefined;
   let snapshot;
   try {
-    snapshot = await snapshotFor(ctx, mint, sizeUsd, useCache);
+    snapshot = await snapshotFor(ctx, mint, sizeUsd, useCache, pending);
   } catch {
     return { status: "error" };
   }
@@ -224,7 +277,7 @@ export async function logCheck(
   };
 
   const top = snapshot.pools[0];
-  await repo.insertCheck({
+  const checkRow = {
     mint,
     sizeUsd,
     verdict: result.verdict,
@@ -241,8 +294,17 @@ export async function logCheck(
     symbol: snapshot.token?.symbol ?? null,
     name: snapshot.token?.name ?? null,
     rwaAssetType: snapshot.token?.rwaAssetType ?? null,
-  });
+  };
   const cacheable = useCache && hasMintAuthorities(snapshot);
-  if (cacheable && !deferCache) await repo.putCachedResponse(key, JSON.stringify(body), nowMs + CACHE_TTL_MS);
+  const persist = async () => {
+    const expiresAtMs = ctx.now() + CACHE_TTL_MS;
+    await repo.insertCheck(checkRow);
+    for (const entry of pending ?? []) {
+      await repo.putCachedResponse(entry.key, entry.body, expiresAtMs);
+    }
+    if (cacheable) await repo.putCachedResponse(key, JSON.stringify(body), expiresAtMs);
+  };
+  if (deferPersist) return { status: "ok", body, cached: false, cacheable, persist };
+  await persist();
   return { status: "ok", body, cached: false, cacheable };
 }

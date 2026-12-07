@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getAddressDecoder } from "@solana/addresses";
+import type { MarketSnapshot } from "@checkify/core";
 import { createApp } from "../src/app.ts";
-import { ACTION_ICON, buyable, describeCheck } from "../src/actions.ts";
+import { ACTION_ICON, buyable, describeCheck, RECENT_VERDICT_MS } from "../src/actions.ts";
 import type { CheckResponse } from "../src/check.ts";
 import { GLOBAL_LIMIT_PER_MINUTE, RATE_LIMIT_PER_MINUTE } from "../src/check.ts";
 import { SWAP_LIMIT_PER_MINUTE } from "../src/swap.ts";
@@ -65,6 +66,26 @@ describe("Blink helpers", () => {
     expect(d.description).toContain("Failed: Top wallets made most of the volume.");
     expect(d.description).toContain("does not offer a buy");
     expect(d.description).toContain("Powered by CoinGecko");
+  });
+
+  it("floors dollars back without float drift so 499.14 stays $499.14", () => {
+    const r = { ...base("holds"), roundTrips: [{ multiplier: 1, inUsd: 500, outUsd: 499.13999999999993, lossPct: 0.172 } as never] };
+    expect(describeCheck(r).description).toContain("returns $499.14 (-0.17%)");
+  });
+
+  it("says there is no single sell route when the bought amount exceeds pool depth", () => {
+    const trip = { multiplier: 1, inUsd: 500, outUsd: null, lossPct: null, sellLimit: "exceeds_depth" };
+    const r = {
+      ...base("caution"),
+      roundTrips: [trip as never],
+      signals: [{ id: "exit_test", status: "insufficient", reason: "Exit not measured." } as never],
+    };
+    const d = describeCheck(r);
+    expect(d.description).toContain("Selling this size straight back has no single route at current pool depth.");
+    expect(d.description).not.toContain("NaN");
+    expect(d.description).not.toContain("$0");
+    expect(d.description).toContain("Checkify does not offer a buy on this verdict.");
+    expect(buyable(r)).toBe(false);
   });
 });
 
@@ -222,5 +243,99 @@ describe("Solana Actions endpoints", () => {
     expect(res.status).toBeGreaterThanOrEqual(500);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(typeof ((await res.json()) as { message: string }).message).toBe("string");
+  });
+
+  it("re-runs the check when a prior buyable verdict is older than 60 seconds", async () => {
+    expect(RECENT_VERDICT_MS).toBe(60_000);
+    const repo = memoryRepo();
+    repo.checks.push({
+      id: 1, mint: BONK, verdict: "holds", sizeUsd: 500,
+      createdAt: new Date(NOW - 61_000).toISOString(), resultJson: measured,
+    } as never);
+    const bonk = recorded(BONK).snapshot;
+    const failing: MarketSnapshot = {
+      ...bonk,
+      token: { ...bonk.token!, freezeAuthority: "ActiveAuth1111111111111111111111111111111111" },
+    };
+    let snapshots = 0;
+    const app = createApp({
+      repo: () => repo,
+      now: () => NOW,
+      fetch: fakeFetch,
+      fetchSnapshot: async () => {
+        snapshots++;
+        return failing;
+      },
+    });
+    const res = await post(app, TAKER, 100);
+    expect(res.status).toBe(403);
+    expect(snapshots).toBe(1);
+    expect(await res.json()).toEqual({
+      message: "This token's check is Market fails at $100. Checkify does not build buys on it.",
+    });
+  });
+
+  it("rejects POST /actions/check with 403 when the token fails or exit_test is insufficient", async () => {
+    const bonk = recorded(BONK).snapshot;
+    const failing: MarketSnapshot = {
+      ...bonk,
+      token: { ...bonk.token!, freezeAuthority: "ActiveAuth1111111111111111111111111111111111" },
+    };
+    const failApp = createApp({ repo: () => memoryRepo(), now: () => NOW, fetch: fakeFetch, fetchSnapshot: async () => failing });
+    const failRes = await post(failApp, TAKER, 100);
+    expect(failRes.status).toBe(403);
+    expect(failRes.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await failRes.json()).toEqual({
+      message: "This token's check is Market fails at $100. Checkify does not build buys on it.",
+    });
+
+    const unmeasured: MarketSnapshot = {
+      ...bonk,
+      roundTrips: null,
+      token: { ...bonk.token!, mintAuthority: "MintAuth111111111111111111111111111111111111" },
+    };
+    const unmeasuredApp = createApp({ repo: () => memoryRepo(), now: () => NOW, fetch: fakeFetch, fetchSnapshot: async () => unmeasured });
+    const unmeasuredRes = await post(unmeasuredApp, TAKER, 100);
+    expect(unmeasuredRes.status).toBe(403);
+    expect(unmeasuredRes.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await unmeasuredRes.json()).toEqual({
+      message: "This token's check is Caution at $100. Checkify does not build buys on it.",
+    });
+  });
+
+  it("returns 422 base_asset for USDC and USDT on GET and POST /actions/check before upstream calls", async () => {
+    const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+    const repo = memoryRepo();
+    let snapshots = 0;
+    const app = createApp({
+      repo: () => repo,
+      now: () => NOW,
+      fetch: fakeFetch,
+      fetchSnapshot: async () => {
+        snapshots++;
+        return recorded(BONK).snapshot;
+      },
+    });
+    const getUsdc = await app.request(`/actions/check?mint=${USDC}&size=100`, {}, testEnv);
+    expect(getUsdc.status).toBe(422);
+    expect(getUsdc.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await getUsdc.json()).toEqual({
+      error: "base_asset",
+      message: "USDC is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.",
+    });
+    const postUsdt = await app.request(
+      `/actions/check?mint=${USDT}&size=100`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: TAKER }) },
+      testEnv,
+    );
+    expect(postUsdt.status).toBe(422);
+    expect(postUsdt.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await postUsdt.json()).toEqual({
+      error: "base_asset",
+      message: "USDT is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.",
+    });
+    expect(snapshots).toBe(0);
+    expect(repo.checks).toHaveLength(0);
   });
 });

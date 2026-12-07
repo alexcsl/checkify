@@ -18,6 +18,7 @@ interface FakeOptions {
   verify?: VerifyResponse | "throw";
   settle?: SettleResponse | "throw";
   supportedStatus?: number;
+  withRoundTrips?: boolean;
 }
 
 function setup(opts: FakeOptions = {}) {
@@ -53,6 +54,11 @@ function setup(opts: FakeOptions = {}) {
       snapshotCalls++;
       return recorded(BONK).snapshot;
     },
+    ...(opts.withRoundTrips
+      ? {
+          fetchRoundTrips: async () => ({ roundTrips: recorded(BONK).snapshot.roundTrips, ammKeys: [] }),
+        }
+      : {}),
   });
   const get = (path: string, headers: Record<string, string> = {}, e: Env = env) =>
     app.request(path, { headers: { "cf-connecting-ip": "1.1.1.1", ...headers } }, e);
@@ -128,6 +134,22 @@ describe("GET /x402/check without payment", () => {
     expect((await get(`/x402/check?mint=${BONK}&size=1`)).status).toBe(400);
   });
 
+  it("returns 422 base_asset for USDC and USDT before asking for payment or calling upstream", async () => {
+    const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+    const { get, calls, snapshotCalls, repo } = setup();
+    for (const [mint, symbol] of [[USDC_MINT, "USDC"], [USDT, "USDT"]] as const) {
+      const res = await get(`/x402/check?mint=${mint}&size=500`);
+      expect(res.status, symbol).toBe(422);
+      expect(await res.json()).toEqual({
+        error: "base_asset",
+        message: `${symbol} is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.`,
+      });
+    }
+    expect(calls).toHaveLength(0);
+    expect(snapshotCalls()).toBe(0);
+    expect(repo.checks).toHaveLength(0);
+  });
+
   it("returns 503 when no fee wallet is configured", async () => {
     const { get, env } = setup();
     const res = await get(path, {}, { ...env, FEE_WALLET: undefined } as Env);
@@ -195,13 +217,26 @@ describe("GET /x402/check with payment", () => {
     expect((await get(path, { "payment-signature": header })).status).toBe(200);
   });
 
-  it("caches the paid result only after settlement succeeds", async () => {
-    const failed = setup({ settle: { success: false, transaction: "", network: SOLANA_MAINNET, errorReason: "transaction_failed" } });
+  it("persists checks row and all cache entries only after settlement succeeds", async () => {
+    const failed = setup({
+      withRoundTrips: true,
+      settle: { success: false, transaction: "", network: SOLANA_MAINNET, errorReason: "transaction_failed" },
+    });
     expect((await failed.get(path, { "payment-signature": encodeHeader(paymentFor()) })).status).toBe(402);
-    expect([...failed.repo.cache.keys()].some((k) => k.startsWith(`${BONK}:`))).toBe(false);
-    const ok = setup();
+    expect(failed.repo.checks).toHaveLength(0);
+    expect(failed.repo.cache.size).toBe(0);
+
+    const thrown = setup({ withRoundTrips: true, settle: "throw" });
+    expect((await thrown.get(path, { "payment-signature": encodeHeader(paymentFor()) })).status).toBe(402);
+    expect(thrown.repo.checks).toHaveLength(0);
+    expect(thrown.repo.cache.size).toBe(0);
+
+    const ok = setup({ withRoundTrips: true });
     expect((await ok.get(path, { "payment-signature": encodeHeader(paymentFor()) })).status).toBe(200);
-    expect([...ok.repo.cache.keys()].some((k) => k.startsWith(`${BONK}:`))).toBe(true);
+    expect(ok.repo.checks).toHaveLength(1);
+    expect(ok.repo.cache.has(`trips:${BONK}:500`)).toBe(true);
+    expect(ok.repo.cache.has(`market:${BONK}`)).toBe(true);
+    expect(ok.repo.cache.has(`${BONK}:500`)).toBe(true);
   });
 
   it("counts paid checks against the global daily budget and blocks only at the hard ceiling", async () => {

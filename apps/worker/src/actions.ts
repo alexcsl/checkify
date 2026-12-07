@@ -1,17 +1,20 @@
 import { isAddress } from "@solana/addresses";
 import type { Context, Hono } from "hono";
-import { ATTRIBUTION, BLINK_IP_SCALE, MINT_PATTERN, parseSize, performCheck } from "./check.ts";
-import type { CheckContext, CheckResponse } from "./check.ts";
+import { ATTRIBUTION, baseAssetMessage, BLINK_IP_SCALE, buyable, MINT_PATTERN, parseSize, performCheck } from "./check.ts";
+import type { CheckContext, CheckResponse, Gateable } from "./check.ts";
 import type { Env } from "./env.ts";
 import type { Repo } from "./repo.ts";
-import { buildSwap } from "./swap.ts";
+import { buildSwap, NOT_BUYABLE_MESSAGE } from "./swap.ts";
+
+export { buyable };
+export type { Gateable };
 
 export const WEB_URL = "https://usecheckify.vercel.app";
 export const ACTION_ICON = `${WEB_URL}/og.png`;
 export const ACTION_VERSION = "2.4";
 export const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 export const BUY_SIZES_USD = [25, 100, 500] as const;
-export const RECENT_VERDICT_MS = 10 * 60 * 1000;
+export const RECENT_VERDICT_MS = 60_000;
 
 const VERDICT_TEXT = {
   holds: "Market holds",
@@ -38,7 +41,7 @@ interface ActionsDeps {
 }
 
 function backCents(n: number): string {
-  return `$${(Math.floor(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `$${(Math.floor(n * 100 + 1e-6) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function money(n: number): string {
@@ -49,24 +52,14 @@ export function receiptUrl(mint: string, sizeUsd: number): string {
   return `${WEB_URL}/#/?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
 }
 
-export interface Gateable {
-  verdict: string;
-  signals?: { id: string; status: string }[];
-  exitStatus?: string | null;
-}
-
-/** A buy needs a holds/caution verdict and an exit test that was actually measured, not insufficient. */
-export function buyable(r: Gateable): boolean {
-  const exit = r.signals ? r.signals.find((s) => s.id === "exit_test")?.status : r.exitStatus;
-  return (r.verdict === "holds" || r.verdict === "caution") && (exit === "pass" || exit === "caution");
-}
-
 export function describeCheck(r: CheckResponse): { title: string; description: string } {
   const name = r.token?.symbol ? r.token.symbol.replace(/^\$/, "") : `${r.mint.slice(0, 4)}...${r.mint.slice(-4)}`;
   const main = (r.roundTrips ?? []).find((t) => t.multiplier === 1) ?? r.roundTrips?.[0] ?? null;
-  const exit = main
-    ? `Buying ${money(main.inUsd)} and selling straight back returns ${backCents(main.outUsd)} (${main.lossPct > 0 ? "-" : ""}${Math.abs(main.lossPct).toFixed(Math.abs(main.lossPct) < 1 ? 2 : 1)}%).`
-    : "No live exit quote was available for this size.";
+  const exit = !main
+    ? "No live exit quote was available for this size."
+    : main.outUsd === null || main.lossPct === null
+      ? "Selling this size straight back has no single route at current pool depth."
+      : `Buying ${money(main.inUsd)} and selling straight back returns ${backCents(main.outUsd)} (${main.lossPct > 0 ? "-" : ""}${Math.abs(main.lossPct).toFixed(Math.abs(main.lossPct) < 1 ? 2 : 1)}%).`;
   const failing = r.signals.filter((s) => s.status === "fail").map((s) => s.reason);
   const why = failing.length > 0 ? ` Failed: ${failing.slice(0, 2).join(" ")}` : "";
   const gate = buyable(r) ? "" : " Checkify does not offer a buy on this verdict.";
@@ -109,6 +102,9 @@ export function registerActions(app: Hono<{ Bindings: Env }>, deps: ActionsDeps)
     const outcome = await performCheck(deps.ctxFor(c.env), mint, size, ipOf(c.req.raw), { ipScale: BLINK_IP_SCALE });
     if (outcome.status === "rate_limited") return actionError(c, "Too many checks right now. Try again in a minute.", 429);
     if (outcome.status === "not_found") return actionError(c, "No Solana market was found for this token.", 422);
+    if (outcome.status === "error" && outcome.code === "base_asset") {
+      return c.json({ error: "base_asset", message: outcome.message }, 422, ACTION_HEADERS);
+    }
     if (outcome.status !== "ok") return actionError(c, "The check could not run right now. Try again in a minute.", 502);
     const r = outcome.body;
     const { title, description } = describeCheck(r);
@@ -156,6 +152,8 @@ export function registerActions(app: Hono<{ Bindings: Env }>, deps: ActionsDeps)
       return actionError(c, "The wallet did not send an account.", 400);
     }
     if (typeof account !== "string" || !isAddress(account)) return actionError(c, "The wallet did not send a valid account.", 400);
+    const baseMsg = baseAssetMessage(mint);
+    if (baseMsg) return c.json({ error: "base_asset", message: baseMsg }, 422, ACTION_HEADERS);
 
     const ip = ipOf(c.req.raw);
     const client = `blink-account:${account}`;
@@ -165,6 +163,9 @@ export function registerActions(app: Hono<{ Bindings: Env }>, deps: ActionsDeps)
       const check = await performCheck(deps.ctxFor(c.env), mint, size, ip, { client, ipScale: BLINK_IP_SCALE });
       if (check.status === "rate_limited") return actionError(c, "Too many checks right now. Try again in a minute.", 429);
       if (check.status === "not_found") return actionError(c, "No Solana market was found for this token.", 422);
+      if (check.status === "error" && check.code === "base_asset") {
+        return c.json({ error: "base_asset", message: check.message }, 422, ACTION_HEADERS);
+      }
       if (check.status !== "ok") return actionError(c, "The check could not run right now. Try again in a minute.", 502);
       if (!buyable(check.body)) {
         return actionError(c, `This token's check is ${VERDICT_TEXT[check.body.verdict]} at ${money(size)}. Checkify does not build buys on it.`, 403);
@@ -172,7 +173,7 @@ export function registerActions(app: Hono<{ Bindings: Env }>, deps: ActionsDeps)
     }
 
     const swap = await buildSwap(
-      { env: c.env, repo: deps.repoFor(c.env), now: deps.now, fetch: deps.fetch },
+      { env: c.env, repo: deps.repoFor(c.env), now: deps.now, fetch: deps.fetch, check: deps.ctxFor(c.env) },
       { side: "buy", mint, sizeUsd: size, userPublicKey: account },
       ip,
       client,
@@ -193,6 +194,8 @@ export function registerActions(app: Hono<{ Bindings: Env }>, deps: ActionsDeps)
       }
       case "invalid":
         return actionError(c, "This token or size cannot be bought through Checkify.", 400);
+      case "not_buyable":
+        return actionError(c, NOT_BUYABLE_MESSAGE, 403);
       case "rate_limited":
         return actionError(c, "Too many swaps right now. Try again in a minute.", 429);
       case "no_route":

@@ -203,4 +203,37 @@ describe("GET /benchmark", () => {
     expect(body.allVersions.badRules.roundTrip).toEqual({ fired: 1, only: 1 });
     expect(body.heldOut.falseHolds).toBeNull();
   });
+
+  it("caches GET /benchmark in response_cache for 5 minutes and sends Cache-Control public, max-age=300", async () => {
+    const repo = memoryRepo();
+    let listCalls = 0;
+    const origList = repo.listBenchmarkRows.bind(repo);
+    repo.listBenchmarkRows = async () => {
+      listCalls++;
+      return origList();
+    };
+    let clock = NOW;
+    const app = createApp({ repo: () => repo, now: () => clock });
+
+    const first = await app.request("/benchmark", {}, testEnv);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBe("public, max-age=300");
+    expect(first.headers.get("x-checkify-cache")).toBe("miss");
+    expect(listCalls).toBe(1);
+    const firstBody = await first.json();
+
+    clock += 4 * 60_000 + 59_000;
+    const second = await app.request("/benchmark", {}, testEnv);
+    expect(second.status).toBe(200);
+    expect(second.headers.get("cache-control")).toBe("public, max-age=300");
+    expect(second.headers.get("x-checkify-cache")).toBe("hit");
+    expect(listCalls).toBe(1);
+    expect(await second.json()).toEqual(firstBody);
+
+    clock += 2_000;
+    const third = await app.request("/benchmark", {}, testEnv);
+    expect(third.status).toBe(200);
+    expect(third.headers.get("x-checkify-cache")).toBe("miss");
+    expect(listCalls).toBe(2);
+  });
 });

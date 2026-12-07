@@ -10,7 +10,8 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/transaction-messages";
 import { compileTransaction, getBase64EncodedWireTransaction } from "@solana/transactions";
-import { MAX_SIZE_USD, MIN_SIZE_USD, rateLimitKey, sha256Hex } from "./check.ts";
+import { buyable, MAX_SIZE_USD, MIN_SIZE_USD, performCheck, rateLimitKey, sha256Hex } from "./check.ts";
+import type { CheckContext } from "./check.ts";
 import type { Env } from "./env.ts";
 import type { Repo } from "./repo.ts";
 
@@ -28,6 +29,8 @@ export const SWAP_LIMIT_PER_MINUTE = 5;
 export const SWAP_LIMIT_PER_DAY = 40;
 export const SWAP_GLOBAL_PER_MINUTE = 20;
 export const FETCH_TIMEOUT_MS = 8_000;
+export const BUY_VERDICT_WINDOW_MS = 60_000;
+export const NOT_BUYABLE_MESSAGE = "Checkify only builds buys when the exit was measured and the market holds or is caution.";
 const RATE_WINDOW_SEC = 60;
 const WINDOWS_PER_DAY = 1440;
 
@@ -45,6 +48,7 @@ export interface SwapContext {
   repo: Repo;
   now: () => number;
   fetch?: typeof fetch;
+  check?: CheckContext;
 }
 
 export type SwapSide = "buy" | "sell";
@@ -76,6 +80,7 @@ export interface SwapBuild {
 export type SwapOutcome =
   | { status: "ok"; body: SwapBuild }
   | { status: "invalid"; error: SwapInputError }
+  | { status: "not_buyable" }
   | { status: "rate_limited"; retryAfterSec: number }
   | { status: "no_route" }
   | { status: "error"; busy: boolean };
@@ -87,6 +92,8 @@ interface ApiInstruction {
 }
 
 interface BuildResponse {
+  inputMint?: string;
+  outputMint?: string;
   inAmount: string;
   outAmount: string;
   otherAmountThreshold: string;
@@ -255,6 +262,28 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string, cli
   const limited = await rateLimit(ctx, ip, clientId, ipScale);
   if (limited !== null) return { status: "rate_limited", retryAfterSec: limited };
 
+  if (input.side === "buy") {
+    const since = new Date(ctx.now() - BUY_VERDICT_WINDOW_MS).toISOString();
+    const recent = (await ctx.repo.latestVerdicts([input.mint], since))[0];
+    if (!(recent && recent.sizeUsd >= input.sizeUsd && buyable(recent))) {
+      if (!ctx.check) return { status: "not_buyable" };
+      const check = await performCheck(
+        ctx.check,
+        input.mint,
+        input.sizeUsd,
+        ip,
+        clientId || ipScale !== 1 ? { client: clientId, ipScale } : {},
+      );
+      if (check.status === "rate_limited") return { status: "rate_limited", retryAfterSec: check.retryAfterSec };
+      if (check.status === "not_found") return { status: "no_route" };
+      if (check.status === "error") {
+        if (check.code === "base_asset") return { status: "not_buyable" };
+        return { status: "error", busy: false };
+      }
+      if (!buyable(check.body)) return { status: "not_buyable" };
+    }
+  }
+
   try {
     let params: Record<string, string>;
     let inDecimals: number;
@@ -292,10 +321,21 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string, cli
       params.feeAccount = fee.feeAccount;
     }
     const built = await jupiter<BuildResponse>(ctx, "/build", params);
+    if (built.inputMint != null && built.inputMint !== params.inputMint) return { status: "error", busy: false };
+    if (built.outputMint != null && built.outputMint !== params.outputMint) return { status: "error", busy: false };
+    if (
+      typeof built.otherAmountThreshold !== "string" ||
+      !/^\d+$/.test(built.otherAmountThreshold) ||
+      BigInt(built.otherAmountThreshold) <= 0n
+    ) {
+      return { status: "error", busy: false };
+    }
     const transaction = buildTransactionBase64(built, input.user);
     const nowMs = ctx.now();
     await ctx.repo.bumpCounter("swaps_built").catch(() => {});
     const sizeUsd = input.side === "buy" ? input.sizeUsd : Math.round(Number(built.outAmount) / 10_000) / 100;
+    const rawImpact = Math.abs(Number(built.priceImpactPct ?? 0));
+    const priceImpactPct = Number.isFinite(rawImpact) ? rawImpact * 100 : 0;
     return {
       status: "ok",
       body: {
@@ -312,7 +352,7 @@ export async function buildSwap(ctx: SwapContext, body: unknown, ip: string, cli
           inDecimals,
           outDecimals,
           sizeUsd,
-          priceImpactPct: Math.abs(Number(built.priceImpactPct ?? 0)),
+          priceImpactPct,
           routeLabels: [...new Set(built.routePlan.map((r) => r.swapInfo.label).filter((l): l is string => !!l))],
           slippageBps: built.slippageBps ?? SLIPPAGE_BPS,
           feeBps: fee.feeAccount ? PLATFORM_FEE_BPS : 0,

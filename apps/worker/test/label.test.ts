@@ -182,4 +182,47 @@ describe("runLabelling", () => {
     expect(run.considered).toBe(MAX_LABELS_PER_RUN);
     expect(repo.labels).toHaveLength(MAX_LABELS_PER_RUN);
   });
+
+  it("passes an AbortSignal timeout on every upstream fetch", async () => {
+    const repo = memoryRepo();
+    await repo.insertCheck(check("sig", 30));
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const base = fakeFetch({ sig: { lowPrice: 0.9, reserve: 95_000, roundTripOut: 490 } });
+    const spy: typeof fetch = (input, init) => {
+      signals.push(init?.signal);
+      return base(input, init);
+    };
+    const run = await runLabelling({ env, repo, now: () => NOW, fetch: spy });
+    expect(run).toEqual({ considered: 1, good: 1, bad: 0, pending: 0 });
+    expect(signals).toHaveLength(4);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+  });
+
+  it("stops labelling further checks once the 40-fetch per-run budget is reached so remaining checks retry next run", async () => {
+    const repo = memoryRepo();
+    const scenarios: Record<string, Scenario> = {};
+    for (let i = 0; i < 10; i++) {
+      const m = `b${String(i).padStart(2, "0")}`;
+      scenarios[m] = { lowPrice: 0.9, reserve: 95_000, roundTripOut: 490 };
+      await repo.insertCheck(check(m, 47 - i * 0.5));
+    }
+    const base = fakeFetch(scenarios);
+    let fetches = 0;
+    const fallbackFetch: typeof fetch = (input, init) => {
+      fetches++;
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.includes("lite-api.jup.ag")) return Promise.resolve(new Response("{}", { status: 500 }));
+      return base(input, init);
+    };
+    const keyedEnv = { COINGECKO_API_KEY: "test-key", JUPITER_API_KEY: "jup-key" };
+    const first = await runLabelling({ env: keyedEnv, repo, now: () => NOW, fetch: fallbackFetch, limit: 10 });
+    expect(fetches).toBe(36);
+    expect(first).toEqual({ considered: 6, good: 6, bad: 0, pending: 0 });
+    expect(repo.labels).toHaveLength(6);
+    expect(repo.labelAttempts.size).toBe(0);
+
+    const second = await runLabelling({ env: keyedEnv, repo, now: () => NOW, fetch: fallbackFetch, limit: 10 });
+    expect(second).toEqual({ considered: 4, good: 4, bad: 0, pending: 0 });
+    expect(repo.labels).toHaveLength(10);
+  });
 });
