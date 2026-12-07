@@ -1,5 +1,6 @@
 import { defaultPolicy, type CheckResult, type RoundTrip, type Verdict } from "@checkify/core";
 import mockIndex from "./mocks/index.json";
+import { isQuoted } from "./format.ts";
 
 export interface SampleTrade {
   wallet: string;
@@ -112,6 +113,14 @@ export type SwapRequest =
   | { side: "buy"; mint: string; sizeUsd: number }
   | { side: "sell"; mint: string; amount: string };
 
+async function readErrorBody(res: Response): Promise<{ error?: string; message?: string } | null> {
+  try {
+    return (await res.json()) as { error?: string; message?: string };
+  } catch {
+    return null;
+  }
+}
+
 export async function buildSwap(req: SwapRequest, userPublicKey: string): Promise<SwapBuild> {
   if (!API_URL) throw new CheckError("server", "Swaps need the live API.");
   let res: Response;
@@ -123,6 +132,10 @@ export async function buildSwap(req: SwapRequest, userPublicKey: string): Promis
     });
   } catch {
     throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
+  }
+  if (res.status === 403) {
+    const body = await readErrorBody(res);
+    throw new CheckError("invalid", body?.message || "This token cannot be bought through Checkify.");
   }
   if (res.status === 422) throw new CheckError("not_found", "Jupiter found no route for this token at this size.");
   if (res.status === 429) {
@@ -226,6 +239,10 @@ export async function checkToken(mint: string, sizeUsd: number): Promise<CheckRe
   if (res.status === 404) {
     throw new CheckError("not_found", "No pools were found for this mint on Solana.");
   }
+  if (res.status === 422) {
+    const body = await readErrorBody(res);
+    throw new CheckError("invalid", body?.message || "This token is a base asset and does not need an exit check.");
+  }
   if (res.status === 429) {
     const wait = Number(res.headers.get("retry-after"));
     const when = Number.isFinite(wait) && wait > 0 && wait < 120 ? `in ${wait} seconds` : "later";
@@ -256,7 +273,8 @@ export interface PortfolioRow {
   priceUsd: number;
   valueUsd: number;
   exit: { status: ExitStatus; returnUsd: number | null; lossPct: number | null; priceImpactPct: number | null };
-  flag: "loss" | "cannot_sell" | null;
+  flag: "loss" | "cannot_sell" | "frozen" | null;
+  frozen?: boolean;
   lastCheck: { verdict: Verdict; sizeUsd: number; checkedAt: string } | null;
   pnl?: { realizedUsd: number | null; unrealizedUsd: number | null } | null;
   baseAsset?: "SOL" | "USDC" | "USDT";
@@ -318,6 +336,7 @@ export interface BoardItem {
   sizeUsd: number;
   exitLossPct: number | null;
   exitOutUsd: number | null;
+  exitSellLimit?: "exceeds_depth";
   curve?: { inUsd: number; lossPct: number; outUsd?: number }[] | null;
   reason: string | null;
   reasonSignal: string | null;
@@ -351,7 +370,13 @@ function mockBoardItem(ex: ExampleToken, r: CheckResponse): BoardItem {
     sizeUsd: r.sizeUsd,
     exitLossPct: main?.lossPct ?? null,
     exitOutUsd: main?.outUsd ?? null,
-    curve: r.roundTrips ? [...r.roundTrips].sort((a, b) => a.inUsd - b.inUsd).map((t) => ({ inUsd: t.inUsd, lossPct: t.lossPct, outUsd: t.outUsd })) : null,
+    exitSellLimit: main?.sellLimit,
+    curve: r.roundTrips
+      ? r.roundTrips
+          .filter(isQuoted)
+          .sort((a, b) => a.inUsd - b.inUsd)
+          .map((t) => ({ inUsd: t.inUsd, lossPct: t.lossPct, outUsd: t.outUsd }))
+      : null,
     reason: top ? (top.reason.split(/(?<=\.)\s/)[0] ?? top.reason) : null,
     reasonSignal: top?.id ?? null,
     checkedAt: r.asOf,
@@ -499,11 +524,24 @@ export interface QuoteResponse {
 /** The round trips alone, ready in about a second, so the receipt can show before the full check. Null on any failure. */
 export async function getQuote(mint: string, sizeUsd: number): Promise<QuoteResponse | null> {
   if (!API_URL || !isMint(mint)) return null;
+  let res: Response;
   try {
-    const res = await fetch(`${API_URL}/quote?mint=${encodeURIComponent(mint)}&size=${encodeURIComponent(String(sizeUsd))}`, {
+    res = await fetch(`${API_URL}/quote?mint=${encodeURIComponent(mint)}&size=${encodeURIComponent(String(sizeUsd))}`, {
       headers: { accept: "application/json" },
     });
-    return res.ok ? ((await res.json()) as QuoteResponse) : null;
+  } catch {
+    return null;
+  }
+  if (res.status === 422) {
+    const body = await readErrorBody(res);
+    if (body?.error === "base_asset" || body?.message) {
+      throw new CheckError("invalid", body.message || "This token is a base asset and does not need an exit check.");
+    }
+    return null;
+  }
+  if (!res.ok) return null;
+  try {
+    return (await res.json()) as QuoteResponse;
   } catch {
     return null;
   }

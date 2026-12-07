@@ -32,7 +32,6 @@ const FAILURE_TEXT = {
 } as const;
 
 export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Verdict; sizeUsd: number }) {
-  const [acknowledged, setAcknowledged] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [account, setAccount] = useState<WalletAccount | null>(null);
@@ -43,7 +42,6 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
 
   useEffect(() => {
     run.current++;
-    setAcknowledged(false);
     setStep(account ? { kind: "connected" } : { kind: "idle" });
     setError(null);
   }, [mint, sizeUsd]);
@@ -59,7 +57,7 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
   }, [quoted]);
 
   const href = `https://jup.ag/swap/USDC-${mint}`;
-  const gated = verdict === "fails" && !acknowledged;
+  const buyable = verdict === "holds" || verdict === "caution";
 
   async function connect(w: Wallet) {
     setError(null);
@@ -113,19 +111,7 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
     setStep({ kind: "idle" });
   }
 
-  if (gated) {
-    return (
-      <section id="buy" tabIndex={-1} className="buy buy-fails" aria-label="Buy">
-        <p>
-          This market failed the check. If you still want to trade it, confirm that you have read the reasons and accept the
-          exit cost shown above.
-        </p>
-        <button type="button" className="secondary" onClick={() => setAcknowledged(true)}>
-          I understand, show the buy link
-        </button>
-      </section>
-    );
-  }
+  if (!buyable) return null;
 
   const fallback = (
     <a className="secondary buy-link" href={href} target="_blank" rel="noreferrer">
@@ -135,7 +121,7 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
   );
 
   return (
-    <section id="buy" tabIndex={-1} className={`buy ${verdict === "fails" ? "buy-fails" : ""}`} aria-label="Buy">
+    <section id="buy" tabIndex={-1} className="buy" aria-label="Buy">
       {step.kind === "sent" ? (
         <div className="buy-panel" role="status">
           <p>Sent. The transaction was submitted by your wallet.</p>

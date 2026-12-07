@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Verdict } from "@checkify/core";
-import { backUsd, usd, verdictLabel } from "../format.ts";
+import { backUsd, noSellRoute, usd, verdictLabel } from "../format.ts";
 
 interface Props {
   target: RefObject<HTMLElement | null>;
@@ -9,13 +9,14 @@ interface Props {
   verdict: Verdict;
   inUsd: number | null;
   outUsd: number | null;
+  noRoute?: boolean;
   safeText: string | null;
   buyLabel?: string | null;
   onBuy?: () => void;
 }
 
 /** A thin bar that keeps the verdict and the exit in view once the result header scrolls away. */
-export function StickySummary({ target, symbol, verdict, inUsd, outUsd, safeText, buyLabel, onBuy }: Props) {
+export function StickySummary({ target, symbol, verdict, inUsd, outUsd, noRoute = false, safeText, buyLabel, onBuy }: Props) {
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -34,6 +35,11 @@ export function StickySummary({ target, symbol, verdict, inUsd, outUsd, safeText
         {inUsd !== null && outUsd !== null && (
           <span className="sticky-exit">
             {usd(inUsd)} <span aria-hidden="true">→</span> <strong>{backUsd(outUsd, inUsd)}</strong>
+          </span>
+        )}
+        {inUsd !== null && outUsd === null && noRoute && (
+          <span className="sticky-exit">
+            {usd(inUsd)} <span aria-hidden="true">→</span> <strong>{noSellRoute}</strong>
           </span>
         )}
         {safeText && <span className="sticky-safe">Safe size {safeText}</span>}

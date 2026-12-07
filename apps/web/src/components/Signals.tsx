@@ -1,11 +1,17 @@
-import { defaultPolicy, type Signal } from "@checkify/core";
+import { defaultPolicy, type Signal, type Source, type Status } from "@checkify/core";
 import { humanizeReason, signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
 import { StatusGlyph } from "./StatusGlyph.tsx";
 
 const contextOnly = new Set(defaultPolicy.contextOnlySignals);
+const statusRank: Record<Status, number> = { fail: 0, caution: 1, insufficient: 2, pass: 3 };
+const sourceUrl: Partial<Record<Source, string>> = {
+  coingecko: "https://www.coingecko.com/en/api",
+  jupiter: "https://jup.ag",
+};
 
-function SignalRow({ s }: { s: Signal }) {
+function SignalRow({ s, flagged = false }: { s: Signal; flagged?: boolean }) {
   const src = sourceText(s.source, s.endpoint);
+  const href = sourceUrl[s.source];
   return (
     <li className={`signal status-${s.status}`}>
       <div className="signal-status">
@@ -13,7 +19,14 @@ function SignalRow({ s }: { s: Signal }) {
         <span>{statusLabel[s.status]}</span>
       </div>
       <div className="signal-body">
-        <p className="signal-name">{signalLabel[s.id]}</p>
+        <p className="signal-name">
+          <span>{signalLabel[s.id]}</span>
+          {flagged && href && (
+            <a className="signal-source" href={href} target="_blank" rel="noreferrer" title={src.detail}>
+              {src.name}
+            </a>
+          )}
+        </p>
         <p className="signal-reason">{humanizeReason(s.reason)}</p>
         <dl className="signal-meta">
           <div>
@@ -34,7 +47,9 @@ export function Signals({ signals }: { signals: Signal[] }) {
   const sorted = [...signals].sort((a, b) => signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
   const deciding = sorted.filter((s) => !contextOnly.has(s.id));
   const context = sorted.filter((s) => contextOnly.has(s.id));
-  const flagged = deciding.filter((s) => s.status !== "pass");
+  const flagged = deciding
+    .filter((s) => s.status !== "pass")
+    .sort((a, b) => statusRank[a.status] - statusRank[b.status] || signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
   const passed = deciding.filter((s) => s.status === "pass");
 
   return (
@@ -43,7 +58,7 @@ export function Signals({ signals }: { signals: Signal[] }) {
       <p className="section-note">The verdict is the worst status among these signals. Missing data never produces Market holds.</p>
       {flagged.length > 0 && (
         <ul className="signal-list">
-          {flagged.map((s) => <SignalRow key={s.id} s={s} />)}
+          {flagged.map((s) => <SignalRow key={s.id} s={s} flagged />)}
         </ul>
       )}
       {passed.length > 0 && (

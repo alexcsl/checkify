@@ -49,7 +49,7 @@ function useWidth<T extends HTMLElement>(active: boolean) {
 
 export function WalletChart({ trades }: { trades: SampleTrade[] | null }) {
   const data = useMemo(() => (trades && trades.length > 0 ? aggregate(trades) : null), [trades]);
-  const [ref, width] = useWidth<HTMLDivElement>(data !== null);
+  const [ref, width] = useWidth<HTMLDivElement>(data !== null && data.sampleTotal > 0);
 
   if (!data) {
     return (
@@ -59,6 +59,7 @@ export function WalletChart({ trades }: { trades: SampleTrade[] | null }) {
       </section>
     );
   }
+  if (data.sampleTotal <= 0) return null;
 
   const { top, sampleTotal } = data;
   const max = Math.max(...top.map((w) => w.total));

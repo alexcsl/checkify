@@ -1,17 +1,44 @@
 import type { Verdict } from "@checkify/core";
-import { backUsd, lossUsd, signedPct, usd, verdictLabel } from "../format.ts";
+import { backUsd, lossUsd, noSellRoute, noSellRouteDetail, signedPct, usd, verdictLabel } from "../format.ts";
 
 export function ExitReceipt({
   inUsd, outUsd, shownOutUsd, verdict, title, caption, size = "large",
 }: {
   inUsd: number;
-  outUsd: number;
+  outUsd: number | null;
   shownOutUsd?: number;
   verdict: Verdict;
   title?: string;
   caption?: string;
   size?: "large" | "small";
 }) {
+  if (outUsd === null) {
+    return (
+      <figure className={`receipt receipt-${size} receipt-no-route verdict-${verdict}`}>
+        {title && (
+          <figcaption className="receipt-head">
+            <span className="receipt-title">{title}</span>
+            <span className="receipt-pill">{verdictLabel[verdict]}</span>
+          </figcaption>
+        )}
+        <div className="receipt-amounts">
+          <div>
+            <span className="receipt-label">You put in</span>
+            <span className="receipt-value">{usd(inUsd)}</span>
+          </div>
+          <svg className="receipt-arrow" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M4 12h15m-5-6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <div>
+            <span className="receipt-label">You get back</span>
+            <span className="receipt-value receipt-out receipt-no-route-text">{noSellRoute}</span>
+          </div>
+        </div>
+        <p className="receipt-caption">{noSellRouteDetail}</p>
+        {caption && <p className="receipt-caption">{caption}</p>}
+      </figure>
+    );
+  }
   const shown = shownOutUsd ?? outUsd;
   const lost = Math.max(inUsd - shown, 0);
   const keptPct = inUsd > 0 ? Math.min(Math.max((shown / inUsd) * 100, 0), 100) : 0;

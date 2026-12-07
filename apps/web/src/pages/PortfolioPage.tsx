@@ -56,7 +56,7 @@ export function PortfolioPage() {
       const result = await getPortfolio(next);
       if (id !== requestId.current) return;
       setState({ kind: "done", result });
-      requestAnimationFrame(() => resultRef.current?.focus());
+      requestAnimationFrame(() => resultRef.current?.focus({ preventScroll: true }));
     } catch (err) {
       if (id !== requestId.current) return;
       setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while reading this wallet." });
@@ -188,9 +188,9 @@ function Headline({ result }: { result: PortfolioResponse }) {
   if (t.quotedValueUsd <= 0) {
     return <p className="exit-headline exit-empty">No holding could be quoted right now. Try again in a minute.</p>;
   }
-  const loss = t.lossPct ?? 0;
-  const zone = loss > 15 ? "fail" : loss > 5 ? "caution" : "pass";
-  const change = signedPct((t.exitUsd / t.quotedValueUsd - 1) * 100);
+  const lossPct = t.lossPct ?? Math.round((1 - t.exitUsd / t.quotedValueUsd) * 1000) / 10;
+  const zone = lossPct > 15 ? "fail" : lossPct > 5 ? "caution" : "pass";
+  const change = signedPct(-lossPct);
   return (
     <p className={`exit-headline zone-${zone}`}>
       Your tokens are worth <strong>{usd(t.quotedValueUsd)}</strong> at market price. Selling everything now returns{" "}
@@ -260,7 +260,11 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
             </li>
           )}
           {result.unpriced.count > 0 && (
-            <li>{plural(result.unpriced.count, "token has", "tokens have")} no CoinGecko price and are not counted.</li>
+            <li>
+              {result.unpriced.count === 1
+                ? "1 token has no CoinGecko price and is not counted."
+                : `${result.unpriced.count.toLocaleString("en-US")} tokens have no CoinGecko price and are not counted.`}
+            </li>
           )}
           {result.dustCount > 0 && <li>{plural(result.dustCount, "token is", "tokens are")} worth less than one cent.</li>}
         </ul>
@@ -318,6 +322,7 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
 
 function exitCell(r: PortfolioRow): { value: string; loss: string } {
   if (isBaseAsset(r)) return { value: money(r.exit.returnUsd ?? r.valueUsd), loss: "Base asset, no exit risk" };
+  if (isFrozen(r)) return { value: "$0", loss: "Frozen, cannot sell" };
   switch (r.exit.status) {
     case "quoted":
       return {
@@ -333,6 +338,10 @@ function exitCell(r: PortfolioRow): { value: string; loss: string } {
     default:
       return { value: "Not quoted", loss: "-" };
   }
+}
+
+function isFrozen(r: PortfolioRow): boolean {
+  return r.frozen === true || r.flag === "frozen";
 }
 
 function sellButtonId(mint: string): string {
@@ -357,7 +366,9 @@ function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boole
       </td>
       <td data-label="Change" className={row.flag ? "zone-text-fail pf-strong" : undefined}>{cell.loss}</td>
       <td data-label="Last check">
-        {row.lastCheck ? (
+        {isBaseAsset(row) ? (
+          <span className="pf-muted">-</span>
+        ) : row.lastCheck ? (
           <a href={checkHref} className={`pf-verdict verdict-text-${row.lastCheck.verdict}`}>
             {verdictLabel[row.lastCheck.verdict]}
           </a>
@@ -371,7 +382,7 @@ function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boole
             <span className="pf-muted" id={sellButtonId(row.mint)} tabIndex={-1}>
               Sale sent
             </span>
-          ) : row.exit.status === "quoted" && /^[1-9]\d*$/.test(row.sellRaw) ? (
+          ) : row.exit.status === "quoted" && !isFrozen(row) && /^[1-9]\d*$/.test(row.sellRaw) ? (
             <button
               type="button"
               id={sellButtonId(row.mint)}

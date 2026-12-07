@@ -119,6 +119,7 @@ export function App() {
   useEffect(() => {
     const titles: Record<Route, string> = { check: "Checkify: see what you get back before you buy", compare: "Compare - Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Track record - Checkify", safety: "Safety and fees - Checkify" };
     document.title = titles[route];
+    window.scrollTo(0, 0);
   }, [route]);
 
   return (

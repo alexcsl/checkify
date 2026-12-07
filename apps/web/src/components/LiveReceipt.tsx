@@ -10,18 +10,27 @@ type Quoted = BoardItem & { exitOutUsd: number; exitLossPct: number };
 
 const FRESH_MS = 2 * 60 * 60 * 1000;
 
-/** Confident, quoted board items, limited to the last two hours when there are any that fresh. */
+function isShowcaseEligible(i: BoardItem): boolean {
+  if (i.confidence !== "low") return true;
+  return i.verdict === "fails" && i.exitLossPct !== null && i.exitLossPct >= 10 && i.exitLossPct <= 90;
+}
+
+/** Confident, quoted board items (plus real failing traps with 10-90% exit loss), preferring the last two hours. */
 export function showcaseItems(items: BoardItem[], nowMs = Date.now()): BoardItem[] {
-  const confident = items.filter((i) => i.confidence !== "low");
-  const fresh = confident.filter((i) => nowMs - Date.parse(i.checkedAt) <= FRESH_MS);
-  return fresh.length ? fresh : confident;
+  const eligible = items.filter(isShowcaseEligible);
+  const fresh = eligible.filter((i) => nowMs - Date.parse(i.checkedAt) <= FRESH_MS);
+  return fresh.length ? fresh : eligible;
 }
 
 /** Up to three real checks that tell the story by contrast: the worst exit, a clean one, and one in between. */
 export function pickShowcase(items: BoardItem[]): Quoted[] {
+  const allQuoted = items.filter(isShowcaseEligible).filter((i): i is Quoted => i.exitLossPct !== null && i.exitOutUsd !== null);
   const quoted = showcaseItems(items).filter((i): i is Quoted => i.exitLossPct !== null && i.exitOutUsd !== null);
-  const fails = quoted.filter((i) => i.verdict === "fails").sort((a, b) => b.exitLossPct - a.exitLossPct);
-  const worst = fails.find((i) => i.exitLossPct < 90) ?? fails[0];
+  const pickFail = (list: Quoted[]) => {
+    const fails = list.filter((i) => i.verdict === "fails").sort((a, b) => b.exitLossPct - a.exitLossPct);
+    return fails.find((i) => i.exitLossPct >= 10 && i.exitLossPct <= 90) ?? fails.find((i) => i.exitLossPct < 90) ?? fails[0];
+  };
+  const worst = pickFail(quoted) ?? pickFail(allQuoted);
   const clean = [...quoted].filter((i) => i.verdict === "holds").sort((a, b) => a.exitLossPct - b.exitLossPct)[0];
   const middle = quoted.find((i) => i.verdict === "caution");
   const picks = [worst, clean, middle].filter((p): p is Quoted => Boolean(p));

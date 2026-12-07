@@ -4,7 +4,7 @@ import { LiveReceipt, pickShowcase, showcaseItems } from "../components/LiveRece
 import { SizeSlider, pickSliderToken } from "../components/SizeSlider.tsx";
 import { StickySummary } from "../components/StickySummary.tsx";
 import { BoardList } from "../components/BoardList.tsx";
-import { ShareCard } from "../components/ShareCard.tsx";
+import { SharePanel, ShareTriggers, useShareCard } from "../components/ShareCard.tsx";
 import { ExitTest } from "../components/ExitTest.tsx";
 import { InsiderPanel } from "../components/InsiderPanel.tsx";
 import { Signals } from "../components/Signals.tsx";
@@ -13,7 +13,7 @@ import { BuyLink } from "../components/BuyLink.tsx";
 import { ExitReceipt } from "../components/ExitReceipt.tsx";
 import { ExitHistory } from "../components/ExitHistory.tsx";
 import { defaultPolicy, safeExitSize, type Status } from "@checkify/core";
-import { FEE_BPS, backUsd, duration, feeUsd, plainReason, shortAddress, signalOrder, timeAgo, tokenSymbol, tokenTitle, usd, usdCompact, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
+import { FEE_BPS, backUsd, duration, feeUsd, noSafeSize, plainReason, shortAddress, signalOrder, timeAgo, tokenSymbol, tokenTitle, usd, usdCompact, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
 
 const DEFAULT_SIZE = 500;
 
@@ -58,6 +58,7 @@ export function CheckPage() {
     const id = ++requestId.current;
     setEditing(false);
     setState({ kind: "loading", mint: nextMint, quote: null, startedAt: Date.now() });
+    window.scrollTo(0, 0);
     window.history.replaceState(null, "", `#/?mint=${encodeURIComponent(nextMint)}&size=${nextSize}`);
     try {
       const quote = await Promise.race([getQuote(nextMint, nextSize), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
@@ -66,7 +67,7 @@ export function CheckPage() {
       const result = await checkToken(nextMint, nextSize);
       if (id !== requestId.current) return;
       setState({ kind: "done", result, requestedSize: nextSize });
-      requestAnimationFrame(() => resultRef.current?.focus());
+      requestAnimationFrame(() => resultRef.current?.focus({ preventScroll: true }));
     } catch (err) {
       if (id !== requestId.current) return;
       setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while checking this token." });
@@ -92,6 +93,7 @@ export function CheckPage() {
     const id = ++requestId.current;
     setEditing(false);
     setState({ kind: "resolving", query });
+    window.scrollTo(0, 0);
     try {
       const found = await resolveToken(query);
       if (id !== requestId.current) return;
@@ -100,7 +102,7 @@ export function CheckPage() {
         return run(found.mint, nextSize);
       }
       setState({ kind: "pick", query, matches: found.matches, size: nextSize });
-      requestAnimationFrame(() => pickRef.current?.focus());
+      requestAnimationFrame(() => pickRef.current?.focus({ preventScroll: true }));
     } catch (err) {
       if (id !== requestId.current) return;
       setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while looking up this token." });
@@ -128,7 +130,7 @@ export function CheckPage() {
 
   return (
     <>
-      <div className={`hero${state.kind === "idle" ? "" : " is-compact"}`}>
+      <div className={`hero${state.kind === "idle" ? "" : " is-compact"}${state.kind === "done" ? " is-done" : ""}`}>
       <div className="hero-main">
       {state.kind === "idle" && (
         <section className="intro" aria-labelledby="intro-title">
@@ -164,7 +166,7 @@ export function CheckPage() {
               setMint(pasted);
               void submit(pasted, Number(size) || DEFAULT_SIZE);
             }}
-            placeholder="Paste a mint, pump.fun or DexScreener link, or a ticker"
+            placeholder="Mint, pump.fun or DexScreener link, $TICKER"
             autoComplete="off"
             spellCheck={false}
             required
@@ -212,10 +214,15 @@ export function CheckPage() {
       </div>
 
       <ul className="trust-line" aria-label="What Checkify does with your wallet">
-        <li>Free, no wallet or sign-up needed</li>
+        <li>Free, no wallet needed</li>
         <li>Never holds your funds</li>
         <li><a href="#/safety">How Checkify stays safe</a></li>
       </ul>
+      {state.kind === "idle" && (
+        <p className="hero-powered">
+          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
+        </p>
+      )}
       </div>
       {state.kind === "idle" && <HeroExample items={board} />}
       </div>
@@ -297,12 +304,12 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
   const safeText = !safe
     ? null
     : safe.kind === "below"
-      ? `None. Even ${usd(safe.usd)} loses more than ${safe.maxLossPct}%.`
+      ? noSafeSize(safe, result.roundTrips)
       : safe.kind === "above"
         ? `over ${usd(safe.usd)}`
         : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
   const heroRef = useRef<HTMLElement>(null);
-  const share = <ShareCard result={result} requestedSize={requestedSize} reason={decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null} />;
+  const share = useShareCard({ result, requestedSize, reason: decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null });
   return (
     <>
       <StickySummary
@@ -311,6 +318,7 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
         verdict={result.verdict}
         inUsd={main?.inUsd ?? null}
         outUsd={main?.outUsd ?? null}
+        noRoute={main?.sellLimit === "exceeds_depth"}
         safeText={safe?.kind === "below" ? "none" : safeText}
         buyLabel={buyLabel}
         onBuy={goToBuy}
@@ -379,12 +387,17 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
                 </button>
               </>
             )}
-            {share}
+            <ShareTriggers share={share} />
           </div>
         )}
       </section>
 
-      {!main && share}
+      {!main && (
+        <div className="share share-bar">
+          <ShareTriggers share={share} />
+        </div>
+      )}
+      <SharePanel share={share} />
 
       <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} hideHeadline={Boolean(main)} />
 
@@ -405,7 +418,19 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
 
       <WalletChart trades={result.trades ?? null} />
 
-      <BuyLink mint={result.mint} verdict={result.verdict} sizeUsd={requestedSize} />
+      {canBuy ? (
+        <BuyLink mint={result.mint} verdict={result.verdict} sizeUsd={requestedSize} />
+      ) : (
+        <section className={`buy${result.verdict === "fails" ? " buy-fails" : ""}`} aria-label="Buy">
+          <p>
+            {result.verdict === "fails"
+              ? "No in-app buy: this market failed the check."
+              : result.verdict === "insufficient"
+                ? "No in-app buy: this market could not be verified."
+                : "No in-app buy: the exit at this size did not pass."}
+          </p>
+        </section>
+      )}
     </>
   );
 }

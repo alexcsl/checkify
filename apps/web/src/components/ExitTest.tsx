@@ -1,5 +1,5 @@
 import { defaultPolicy, type RoundTrip } from "@checkify/core";
-import { backUsd, signedPct, thresholdSentence, usd, utcStamp } from "../format.ts";
+import { backUsd, isQuoted, noSellRoute, noSellRouteDetail, signedPct, thresholdSentence, usd, utcStamp, type QuotedTrip } from "../format.ts";
 
 const band = defaultPolicy.exitLossPct1x;
 
@@ -24,19 +24,21 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
     );
   }
 
-  const maxLoss = Math.max(...rows.map((r) => r.lossPct), 0);
+  const quoted = rows.filter(isQuoted);
+  const mainQuoted = isQuoted(main) ? main : null;
+  const maxLoss = Math.max(...quoted.map((r) => r.lossPct), 0);
   const step = maxLoss > 40 ? 25 : 5;
   const scaleMax = Math.min(100, Math.max(band.fail + 5, Math.ceil(maxLoss / step) * step));
   const at = (pct: number) => `${(Math.min(Math.max(pct, 0), scaleMax) / scaleMax) * 100}%`;
   const labels = new Map<number, string>();
-  let cluster: RoundTrip[] = [];
+  let cluster: QuotedTrip[] = [];
   const flush = () => {
     if (cluster.length === 0) return;
     const lead = cluster.find((r) => r.multiplier === 1) ?? cluster[0]!;
     labels.set(lead.multiplier, cluster.map((r) => usd(r.inUsd)).join(", "));
     cluster = [];
   };
-  for (const r of rows) {
+  for (const r of quoted) {
     const last = cluster[cluster.length - 1];
     if (last && ((Math.min(r.lossPct, scaleMax) - Math.min(last.lossPct, scaleMax)) / scaleMax) * 100 > 8) flush();
     cluster.push(r);
@@ -47,19 +49,24 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
   return (
     <section className="exit" aria-labelledby="exit-title">
       <h2 id="exit-title" className="section-title">Exit cost by trade size</h2>
-      {!hideHeadline && (
-        <p className={`exit-headline zone-${zone(main.lossPct)}`}>
-          Put in <strong>{usd(main.inUsd)}</strong>, get back <strong>{backUsd(main.outUsd, main.inUsd)}</strong> right now{" "}
-          <span className="exit-change">({signedPct(-main.lossPct)})</span>
-        </p>
-      )}
+      {!hideHeadline &&
+        (mainQuoted ? (
+          <p className={`exit-headline zone-${zone(mainQuoted.lossPct)}`}>
+            Put in <strong>{usd(mainQuoted.inUsd)}</strong>, get back <strong>{backUsd(mainQuoted.outUsd, mainQuoted.inUsd)}</strong> right now{" "}
+            <span className="exit-change">({signedPct(-mainQuoted.lossPct)})</span>
+          </p>
+        ) : (
+          <p className="exit-headline zone-fail">
+            Put in <strong>{usd(main.inUsd)}</strong>: {noSellRoute.toLowerCase()}. {noSellRouteDetail}
+          </p>
+        ))}
 
-      <div className="ruler" role="img" aria-label={`Round-trip loss: ${rows.map((r) => `${usd(r.inUsd)} ${signedPct(-r.lossPct)}`).join(", ")}. ${thresholdSentence}`}>
+      <div className="ruler" role="img" aria-label={`Round-trip loss: ${rows.map((r) => `${usd(r.inUsd)} ${isQuoted(r) ? signedPct(-r.lossPct) : noSellRoute.toLowerCase()}`).join(", ")}. ${thresholdSentence}`}>
         <div className="ruler-track">
           <span className="ruler-zone zone-pass" style={{ left: 0, width: at(band.pass) }} />
           <span className="ruler-zone zone-caution" style={{ left: at(band.pass), width: `calc(${at(band.fail)} - ${at(band.pass)})` }} />
           <span className="ruler-zone zone-fail" style={{ left: at(band.fail), right: 0 }} />
-          {rows.map((r) => (
+          {quoted.map((r) => (
             <span
               key={r.multiplier}
               className={`ruler-pin pin-${String(r.multiplier).replace(".", "")}`}
@@ -92,9 +99,15 @@ export function ExitTest({ roundTrips, sizeUsd, hideHeadline = false }: { roundT
               <th scope="row">
                 {usd(r.inUsd)} <span className="exit-mult">{r.multiplier}x</span>
               </th>
-              <td>{backUsd(r.outUsd, r.inUsd)}</td>
-              <td className={`zone-text-${zone(r.lossPct)}`}>{signedPct(-r.lossPct)}</td>
-              <td className="route-col">{r.buyRoute.join(", ")}; {r.sellRoute.join(", ")}</td>
+              {isQuoted(r) ? (
+                <>
+                  <td>{backUsd(r.outUsd, r.inUsd)}</td>
+                  <td className={`zone-text-${zone(r.lossPct)}`}>{signedPct(-r.lossPct)}</td>
+                </>
+              ) : (
+                <td colSpan={2} className="zone-text-fail" title={noSellRouteDetail}>{noSellRoute}</td>
+              )}
+              <td className="route-col">{[...new Set(r.buyRoute)].join(", ")}; {[...new Set(r.sellRoute)].join(", ") || "no sell route"}</td>
             </tr>
           ))}
         </tbody>

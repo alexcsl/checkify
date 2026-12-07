@@ -1,4 +1,14 @@
-import type { SignalId, Source, Status, Verdict } from "@checkify/core";
+import type { RoundTrip, SignalId, Source, Status, Verdict } from "@checkify/core";
+
+export type QuotedTrip = RoundTrip & { outUsd: number; lossPct: number };
+
+/** A round trip with a full sell quote. False when the sell could not route at this size. */
+export function isQuoted(r: RoundTrip): r is QuotedTrip {
+  return r.outUsd !== null && r.lossPct !== null && Number.isFinite(r.outUsd) && Number.isFinite(r.lossPct);
+}
+
+export const noSellRoute = "No single sell route at this size";
+export const noSellRouteDetail = "Jupiter could not sell the full amount back into the current pool in one swap. Smaller sells still route.";
 
 export function usd(n: number): string {
   const whole = Math.abs(n - Math.round(n)) < 0.005;
@@ -101,6 +111,11 @@ export const verdictShort: Record<Verdict, string> = {
   insufficient: "Not verified",
 };
 
+export function noSafeSize(safe: { usd: number; maxLossPct: number }, trips: RoundTrip[] | null | undefined): string {
+  const limited = trips?.some((r) => r.inUsd === safe.usd && r.sellLimit === "exceeds_depth");
+  return limited ? `None. Even ${usd(safe.usd)} has no single sell route.` : `None. Even ${usd(safe.usd)} loses more than ${safe.maxLossPct}%.`;
+}
+
 /** One plain-words reason for a verdict, from the deciding signal and its engine reason. */
 export function plainReason(verdict: Verdict, signal: string | null, reason: string | null): string {
   if (verdict === "holds") return "every deciding signal passed";
@@ -109,6 +124,7 @@ export function plainReason(verdict: Verdict, signal: string | null, reason: str
     case "exit_test":
       if (/honeypot/i.test(text)) return "flagged as a honeypot";
       if (/No round-trip quote/i.test(text)) return "no exit quote at this size";
+      if (/cannot sell this size back/i.test(text)) return "this size cannot be sold back in one swap";
       return verdict === "fails" ? "selling back loses more than 15%" : "selling back costs more than 5% at some size";
     case "authorities":
       if (/could not be (read|checked|verified)|unavailable/i.test(text)) return "mint settings could not be read";

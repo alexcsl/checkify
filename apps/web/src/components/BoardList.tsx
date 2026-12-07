@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent } from "react";
 import type { BoardItem } from "../api.ts";
-import { backUsd, plainReason, shortAddress, signedPct, timeAgo, tokenSymbol, usd, verdictShort } from "../format.ts";
+import { backUsd, noSellRoute, plainReason, shortAddress, signedPct, timeAgo, tokenSymbol, usd, verdictShort } from "../format.ts";
 
 export function checkHref(mint: string, sizeUsd: number): string {
   return `#/?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
@@ -49,7 +49,7 @@ export function BoardList({
                   <span className="board-pct">{signedPct(-item.exitLossPct!)}</span>
                 </span>
               ) : (
-                <span className="board-amounts is-empty">No exit quote</span>
+                <span className="board-amounts is-empty">{item.exitSellLimit === "exceeds_depth" ? noSellRoute : "No exit quote"}</span>
               )}
               <span className={`board-bar${quoted ? "" : " is-empty"}`} aria-hidden="true">
                 {quoted && <span className="board-kept" style={{ width: `${kept}%` }} />}

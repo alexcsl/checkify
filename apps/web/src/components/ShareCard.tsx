@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { defaultPolicy, safeExitSize, type Verdict } from "@checkify/core";
 import { blinkUrl, type CheckResponse } from "../api.ts";
-import { backUsd, lossUsd, signedPct, usd, verdictLabel } from "../format.ts";
+import { backUsd, humanizeReason, isQuoted, lossUsd, noSafeSize, noSellRoute, signedPct, usd, verdictLabel } from "../format.ts";
 
 const W = 1200;
 const H = 675;
@@ -41,6 +41,7 @@ export function deepLink(mint: string, size: number): string {
 function exitLine(result: CheckResponse): string | null {
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
   if (!main) return null;
+  if (!isQuoted(main)) return `Put in ${usd(main.inUsd)}: ${noSellRoute.toLowerCase()}`;
   return `Put in ${usd(main.inUsd)}, get back ${backUsd(main.outUsd, main.inUsd)} (${signedPct(-main.lossPct)})`;
 }
 
@@ -53,7 +54,9 @@ function trimTo(text: string, max: number): string {
 
 export function shareText({ result, reason }: ShareInput): string {
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
-  const head = main
+  const head = main && !isQuoted(main)
+    ? `${cashtag(result)}: put in ${usd(main.inUsd)}, ${noSellRoute.toLowerCase()}.`
+    : main && isQuoted(main)
     ? `${cashtag(result)}: put in ${usd(main.inUsd)}, get back ${backUsd(main.outUsd, main.inUsd)} (${signedPct(-main.lossPct)}).`
     : `${cashtag(result)}: no round-trip quote right now.`;
   const tail = "Checked with Checkify, data @coingecko_api";
@@ -121,6 +124,22 @@ function drawMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   ctx.stroke();
 }
 
+function drawArrow(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.save();
+  ctx.strokeStyle = palette.muted;
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx - 26, cy);
+  ctx.lineTo(cx + 24, cy);
+  ctx.moveTo(cx + 8, cy - 16);
+  ctx.lineTo(cx + 26, cy);
+  ctx.lineTo(cx + 8, cy + 16);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInput): Promise<void> {
   await loadFonts();
   const { result } = input;
@@ -129,109 +148,144 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is not available.");
   const color = tone[result.verdict];
-  const main = result.roundTrips?.find((r) => r.multiplier === 1);
+  const trip = result.roundTrips?.find((r) => r.multiplier === 1);
+  const main = trip && isQuoted(trip) ? trip : null;
+  const reasonText = input.reason
+    ? humanizeReason(input.reason.trim())
+    : result.verdict === "holds"
+      ? "Every deciding signal passed at this trade size."
+      : null;
 
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = "alphabetic";
 
-  drawMark(ctx, PAD, 52, 40);
+  drawMark(ctx, PAD, 44, 38);
   ctx.fillStyle = palette.ink;
-  setFont(ctx, 700, 32);
-  ctx.fillText("Checkify", PAD + 54, 83);
+  setFont(ctx, 700, 30);
+  ctx.fillText("Checkify", PAD + 52, 74);
   ctx.textAlign = "right";
   ctx.fillStyle = palette.muted;
-  setFont(ctx, 400, 24);
+  setFont(ctx, 400, 22);
   const date = new Date(result.asOf).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  ctx.fillText(`Checked ${date}`, W - PAD, 83);
+  ctx.fillText(`Checked ${date}`, W - PAD, 74);
   ctx.textAlign = "left";
 
-  setFont(ctx, 600, 40);
+  setFont(ctx, 600, 38);
   ctx.fillStyle = palette.ink;
   const tag = trimTo(cashtag(result), 24);
-  ctx.fillText(tag, PAD, 184);
+  ctx.fillText(tag, PAD, 152);
   const tagW = ctx.measureText(tag).width;
   const label = verdictLabel[result.verdict];
-  setFont(ctx, 600, 26);
-  const pillW = ctx.measureText(label).width + 36;
+  setFont(ctx, 600, 24);
+  const pillW = ctx.measureText(label).width + 34;
   ctx.fillStyle = color + "26";
-  roundRect(ctx, PAD + tagW + 20, 150, pillW, 46, 23);
+  roundRect(ctx, PAD + tagW + 20, 120, pillW, 44, 22);
   ctx.fill();
   ctx.fillStyle = color;
-  ctx.fillText(label, PAD + tagW + 38, 182);
+  ctx.fillText(label, PAD + tagW + 37, 150);
 
   if (main) {
     ctx.fillStyle = palette.muted;
-    setFont(ctx, 400, 26);
-    ctx.fillText("You put in", PAD, 262);
+    setFont(ctx, 400, 24);
+    ctx.fillText("You put in", PAD, 218);
     ctx.textAlign = "right";
-    ctx.fillText("You get back", W - PAD, 262);
-    setFont(ctx, 700, 120);
+    ctx.fillText("You get back", W - PAD, 218);
+
+    const inText = usd(main.inUsd);
+    const outText = backUsd(main.outUsd, main.inUsd);
+    setFont(ctx, 700, 108);
+    const inW = ctx.measureText(inText).width;
+    const outW = ctx.measureText(outText).width;
     ctx.fillStyle = color;
-    ctx.fillText(backUsd(main.outUsd, main.inUsd), W - PAD, 372);
+    ctx.fillText(outText, W - PAD, 318);
     ctx.textAlign = "left";
     ctx.fillStyle = palette.ink;
-    ctx.fillText(usd(main.inUsd), PAD, 372);
+    ctx.fillText(inText, PAD, 318);
 
-    const barY = 412;
+    const gapLeft = PAD + inW;
+    const gapRight = W - PAD - outW;
+    if (gapRight - gapLeft >= 76) {
+      drawArrow(ctx, (gapLeft + gapRight) / 2, 282);
+    }
+
+    const barY = 352;
     const barW = W - PAD * 2;
     const kept = Math.min(Math.max(main.outUsd / main.inUsd, 0), 1);
     ctx.fillStyle = palette.fail;
-    roundRect(ctx, PAD, barY, barW, 22, 11);
+    roundRect(ctx, PAD, barY, barW, 20, 10);
     ctx.fill();
     ctx.save();
-    roundRect(ctx, PAD, barY, barW, 22, 11);
+    roundRect(ctx, PAD, barY, barW, 20, 10);
     ctx.clip();
     ctx.strokeStyle = palette.bg + "80";
     ctx.lineWidth = 5;
     for (let x = PAD + barW * kept - 30; x < PAD + barW + 30; x += 14) {
       ctx.beginPath();
-      ctx.moveTo(x, barY + 30);
-      ctx.lineTo(x + 30, barY - 8);
+      ctx.moveTo(x, barY + 28);
+      ctx.lineTo(x + 28, barY - 8);
       ctx.stroke();
     }
     ctx.fillStyle = palette.ink;
-    ctx.fillRect(PAD, barY, barW * kept, 22);
+    ctx.fillRect(PAD, barY, barW * kept, 20);
     ctx.restore();
 
-    setFont(ctx, 400, 28);
+    setFont(ctx, 400, 26);
     ctx.fillStyle = palette.muted;
-    ctx.fillText("Round-trip cost ", PAD, 486);
+    ctx.fillText("Round-trip cost ", PAD, 418);
     const costX = PAD + ctx.measureText("Round-trip cost ").width;
-    setFont(ctx, 600, 28);
+    setFont(ctx, 600, 26);
     ctx.fillStyle = palette.ink;
-    ctx.fillText(lossUsd(main.inUsd, main.outUsd), costX, 486);
+    ctx.fillText(lossUsd(main.inUsd, main.outUsd), costX, 418);
     ctx.textAlign = "right";
-    setFont(ctx, 600, 28, true);
+    setFont(ctx, 600, 26, true);
     ctx.fillStyle = color;
-    ctx.fillText(signedPct(-main.lossPct), W - PAD, 486);
+    ctx.fillText(signedPct(-main.lossPct), W - PAD, 418);
     ctx.textAlign = "left";
 
     const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
+    let nextY = 462;
     if (safe) {
       const text =
         safe.kind === "below"
-          ? `None. Even ${usd(safe.usd)} loses more than ${safe.maxLossPct}%.`
+          ? noSafeSize(safe, result.roundTrips)
           : `${safe.kind === "above" ? `over ${usd(safe.usd)}` : `about ${usd(Math.floor(safe.usd / 10) * 10)}`} with ${safe.maxLossPct}% or less lost`;
-      setFont(ctx, 400, 28);
+      setFont(ctx, 400, 24);
       ctx.fillStyle = palette.muted;
-      ctx.fillText(`Safe exit size ${text}`, PAD, 532);
+      ctx.fillText(`Safe exit size: ${text}`, PAD, nextY);
+      nextY += 44;
+    }
+
+    if (reasonText) {
+      setFont(ctx, 500, 26);
+      ctx.fillStyle = palette.ink;
+      const lines = wrap(ctx, reasonText, W - PAD * 2, 2);
+      lines.forEach((line, i) => ctx.fillText(line, PAD, nextY + i * 36));
     }
   } else {
-    setFont(ctx, 600, 56);
+    setFont(ctx, 600, 52);
     ctx.fillStyle = palette.ink;
-    ctx.fillText("No round-trip quote right now.", PAD, 340);
+    const head = trip ? `${usd(trip.inUsd)} in: ${noSellRoute.toLowerCase()}.` : "No round-trip quote right now.";
+    const headLines = wrap(ctx, head, W - PAD * 2, 2);
+    headLines.forEach((line, i) => ctx.fillText(line, PAD, 260 + i * 64));
+    if (reasonText) {
+      setFont(ctx, 400, 28);
+      ctx.fillStyle = palette.muted;
+      const lines = wrap(ctx, reasonText, W - PAD * 2, 2);
+      const top = 260 + headLines.length * 64 + 20;
+      lines.forEach((line, i) => ctx.fillText(line, PAD, top + i * 38));
+    }
   }
 
   ctx.fillStyle = palette.line;
-  ctx.fillRect(PAD, H - 92, W - PAD * 2, 2);
-  setFont(ctx, 600, 26);
+  ctx.fillRect(PAD, H - 84, W - PAD * 2, 2);
+  setFont(ctx, 600, 24);
   ctx.fillStyle = palette.ink;
-  ctx.fillText(window.location.host || "usecheckify.vercel.app", PAD, H - 46);
+  ctx.fillText(window.location.host || "usecheckify.vercel.app", PAD, H - 40);
   ctx.textAlign = "right";
   ctx.fillStyle = palette.muted;
-  setFont(ctx, 400, 24);
-  ctx.fillText("Data: CoinGecko. Quotes: Jupiter.", W - PAD, H - 46);
+  setFont(ctx, 400, 22);
+  ctx.fillText("Data: CoinGecko. Quotes: Jupiter.", W - PAD, H - 40);
   ctx.textAlign = "left";
 }
 
@@ -264,7 +318,19 @@ function CopyLink({ href }: { href: string }) {
   );
 }
 
-export function ShareCard(input: ShareInput) {
+export interface ShareController {
+  state: State;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  open: () => Promise<void>;
+  close: () => void;
+  fileName: string;
+  blink: string | null;
+  link: string;
+  intent: string;
+  result: CheckResponse;
+}
+
+export function useShareCard(input: ShareInput): ShareController {
   const [state, setState] = useState<State>({ kind: "closed" });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const urlRef = useRef<string | null>(null);
@@ -304,41 +370,75 @@ export function ShareCard(input: ShareInput) {
   const link = deepLink(result.mint, requestedSize);
   const intent = `https://x.com/intent/post?text=${encodeURIComponent(shareText(input))}&url=${encodeURIComponent(link)}`;
 
+  return {
+    state,
+    canvasRef,
+    open,
+    close: () => setState({ kind: "closed" }),
+    fileName,
+    blink,
+    link,
+    intent,
+    result,
+  };
+}
+
+export function ShareTriggers({ share }: { share: ShareController }) {
+  return (
+    <div className="share-actions">
+      <CopyLink href={share.link} />
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => (share.state.kind === "ready" ? share.close() : void share.open())}
+        disabled={share.state.kind === "rendering"}
+      >
+        {share.state.kind === "rendering" ? "Drawing the card" : share.state.kind === "ready" ? "Hide image" : "Share image"}
+      </button>
+    </div>
+  );
+}
+
+export function SharePanel({ share }: { share: ShareController }) {
+  return (
+    <>
+      <canvas ref={share.canvasRef} hidden width={W} height={H} />
+      {share.state.kind === "error" && <p className="error-line" role="alert">Could not draw the share image in this browser.</p>}
+      {share.state.kind === "ready" && (
+        <section className="share share-full" aria-label="Share this check">
+          <div className="share-panel">
+            <img
+              src={share.state.url}
+              width={W}
+              height={H}
+              alt={`${verdictLabel[share.result.verdict]} for ${cashtag(share.result)}. ${exitLine(share.result) ?? "No round-trip quote"}.`}
+            />
+            <div className="share-actions">
+              <CopyLink href={share.link} />
+              <a className="primary" href={share.state.url} download={share.fileName}>Download image</a>
+              <a className="secondary" href={share.intent} target="_blank" rel="noreferrer">Post on X</a>
+              {share.blink && (
+                <a className="secondary" href={share.blink} target="_blank" rel="noreferrer">
+                  Open as Blink
+                  <span className="sr-only"> (opens dial.to in a new tab)</span>
+                </a>
+              )}
+              <button type="button" className="buy-text" onClick={share.close}>Close</button>
+            </div>
+            <p className="share-note">X does not attach images from a link. Download the image, then add it to the post.</p>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function ShareCard(input: ShareInput) {
+  const share = useShareCard(input);
   return (
     <section className="share" aria-label="Share this check">
-      <canvas ref={canvasRef} hidden width={W} height={H} />
-      {state.kind !== "ready" && (
-        <div className="share-actions">
-          <CopyLink href={link} />
-          <button type="button" className="secondary" onClick={() => void open()} disabled={state.kind === "rendering"}>
-            {state.kind === "rendering" ? "Drawing the card" : "Share image"}
-          </button>
-        </div>
-      )}
-      {state.kind === "error" && <p className="error-line" role="alert">Could not draw the share image in this browser.</p>}
-      {state.kind === "ready" && (
-        <div className="share-panel">
-          <img
-            src={state.url}
-            width={W}
-            height={H}
-            alt={`${verdictLabel[result.verdict]} for ${cashtag(result)}. ${exitLine(result) ?? "No round-trip quote"}.`}
-          />
-          <div className="share-actions">
-            <CopyLink href={link} />
-            <a className="primary" href={state.url} download={fileName}>Download image</a>
-            <a className="secondary" href={intent} target="_blank" rel="noreferrer">Post on X</a>
-            {blink && (
-              <a className="secondary" href={blink} target="_blank" rel="noreferrer">
-                Open as Blink
-                <span className="sr-only"> (opens dial.to in a new tab)</span>
-              </a>
-            )}
-            <button type="button" className="buy-text" onClick={() => setState({ kind: "closed" })}>Close</button>
-          </div>
-          <p className="share-note">X does not attach images from a link. Download the image, then add it to the post.</p>
-        </div>
-      )}
+      {share.state.kind !== "ready" && <ShareTriggers share={share} />}
+      <SharePanel share={share} />
     </section>
   );
 }

@@ -108,9 +108,10 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
           {ticks.map((t) => (
             <g key={t} className="history-tick">
               <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} />
-              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{t === 0 ? "0" : `-${t}%`}</text>
+              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{`${t}%`}</text>
             </g>
           ))}
+          <text className="history-axis" x={PAD.left + 6} y={y(yMax) + 14}>Round-trip cost</text>
           <text className="history-axis" x={PAD.left} y={H - 6}>{shortTime(first.checkedAt)}</text>
           <text className="history-axis" x={W - PAD.right} y={H - 6} textAnchor="end">{shortTime(last.checkedAt)}</text>
           <path className="history-line" d={path} />
