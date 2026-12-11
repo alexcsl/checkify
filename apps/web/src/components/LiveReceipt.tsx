@@ -89,7 +89,7 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
           shownOutUsd={shown ?? item.exitOutUsd}
           verdict={item.verdict}
           title={tokenSymbol(item.symbol, item.mint)}
-          caption={`Checked ${timeAgo(item.checkedAt)}. A price chart would not show this cost.`}
+          caption={`Checked ${timeAgo(item.checkedAt)}`}
         />
       </a>
       {items.length > 1 && (

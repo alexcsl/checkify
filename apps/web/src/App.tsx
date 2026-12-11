@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Mark } from "./components/Mark.tsx";
+import { Backdrop } from "./components/Backdrop.tsx";
 import { CheckPage } from "./pages/CheckPage.tsx";
 import { ComparePage } from "./pages/ComparePage.tsx";
 import { BenchmarkPage } from "./pages/BenchmarkPage.tsx";
@@ -28,7 +29,7 @@ function readTheme(): Theme {
     const saved = localStorage.getItem("checkify-theme");
     if (saved === "light" || saved === "dark") return saved;
   } catch {}
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "dark";
 }
 
 const nav: { route: Route; href: string; label: string }[] = [
@@ -124,6 +125,7 @@ export function App() {
 
   return (
     <div className="shell">
+      <Backdrop />
       <a className="skip" href="#main">Skip to content</a>
       <header className="masthead">
         <a className="brand" href="#/" aria-label="Checkify home">

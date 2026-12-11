@@ -134,9 +134,8 @@ export function CheckPage() {
       <div className="hero-main">
       {state.kind === "idle" && (
         <section className="intro" aria-labelledby="intro-title">
-          <p className="eyebrow">Solana exit check</p>
-          <h1 id="intro-title">See what you get back before you buy.</h1>
-          <p>Paste a token. Checkify quotes buying it and selling straight back at your size, then shows what you would lose.</p>
+          <h1 id="intro-title">See your exit <span>before you buy.</span></h1>
+          <p>Checkify quotes a Jupiter buy and an instant sell at your trade size, then names the one check behind the verdict.</p>
         </section>
       )}
 
@@ -188,19 +187,20 @@ export function CheckPage() {
             <span id="size-unit" className="unit">USD</span>
           </div>
         </div>
-        <button type="submit" className="primary" disabled={busy}>
-          {state.kind === "resolving" ? "Finding token" : state.kind === "loading" ? "Checking" : "Check exit"}
+        <button type="submit" className="primary has-icon" disabled={busy}>
+          <span>{state.kind === "resolving" ? "Finding token" : state.kind === "loading" ? "Checking" : "Check exit"}</span>
+          <ArrowIcon />
         </button>
       </form>
 
       <div className="examples">
-        <span id="examples-label">{usingMocks ? "Recorded examples" : "Examples"}</span>
+        <span id="examples-label">{usingMocks ? "Recorded examples" : "Try"}</span>
         <ul aria-labelledby="examples-label">
           {examples.map((ex) => (
             <li key={ex.mint}>
               <button
                 type="button"
-                className="chip"
+                className="example-link"
                 onClick={() => {
                   setMint(ex.mint);
                   void run(ex.mint, Number(size) || DEFAULT_SIZE);
@@ -213,14 +213,12 @@ export function CheckPage() {
         </ul>
       </div>
 
-      <ul className="trust-line" aria-label="What Checkify does with your wallet">
-        <li>Free, no wallet needed</li>
-        <li>Never holds your funds</li>
-        <li><a href="#/safety">How Checkify stays safe</a></li>
-      </ul>
+      <p className="trust-line">
+        Free to check, no wallet needed. Checkify never holds funds. <a href="#/safety">How it stays safe</a>
+      </p>
       {state.kind === "idle" && (
         <p className="hero-powered">
-          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
+          Market data <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">powered by CoinGecko</a>
         </p>
       )}
       </div>
@@ -310,6 +308,12 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
         : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
   const heroRef = useRef<HTMLElement>(null);
   const share = useShareCard({ result, requestedSize, reason: decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null });
+  useEffect(() => {
+    document.documentElement.dataset.verdict = result.verdict;
+    return () => {
+      delete document.documentElement.dataset.verdict;
+    };
+  }, [result.verdict]);
   return (
     <>
       <StickySummary
@@ -382,8 +386,9 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
                 <p className="fee-note">
                   Buying through Checkify adds a {FEE_BPS / 100}% fee ({feeUsd(requestedSize)} at {usd(requestedSize)}).
                 </p>
-                <button type="button" className="primary receipt-buy" onClick={goToBuy}>
-                  {buyLabel}
+                <button type="button" className="primary has-icon receipt-buy" onClick={goToBuy}>
+                  <span>{buyLabel}</span>
+                  <ArrowIcon />
                 </button>
               </>
             )}
@@ -432,6 +437,16 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
         </section>
       )}
     </>
+  );
+}
+
+export function ArrowIcon() {
+  return (
+    <span className="btn-icon" aria-hidden="true">
+      <svg viewBox="0 0 16 16" width="14" height="14">
+        <path d="M3 8h10m-4-4 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   );
 }
 
@@ -513,9 +528,9 @@ function LoadingResult({ quote }: { quote: QuoteResponse | null }) {
 }
 
 const differences: { title: string; body: string }[] = [
-  { title: "Your exit in dollars.", body: "A Jupiter buy quote and a sell quote for the tokens it returns, at your size." },
-  { title: "Safe exit size.", body: "The largest trade that loses 5% or less on the way out." },
-  { title: "One named reason.", body: "Each verdict says which check decided it, with the threshold and the data source." },
+  { title: "Safe exit size", body: "The largest trade that loses 5% or less on the way out." },
+  { title: "One named reason", body: "Each verdict names the check that decided it, with its threshold and data source." },
+  { title: "Re-quoted at signing", body: "Buying through Checkify fetches a fresh Jupiter quote before your wallet opens." },
 ];
 
 function Differences({ items }: { items: BoardItem[] }) {
@@ -526,17 +541,19 @@ function Differences({ items }: { items: BoardItem[] }) {
   return (
     <section className={`diff${demo ? "" : " no-demo"}`} aria-labelledby="diff-title">
       <div className="diff-copy">
-        <span className="stripe-rule" aria-hidden="true" />
-        <h2 id="diff-title" className="diff-title">A chart shows the last price. Checkify shows your exit.</h2>
+        <h2 id="diff-title" className="diff-title">Same token. Different size. Different exit.</h2>
         <p className="diff-lede">
           {demo && first && last && first !== last
             ? `${tokenSymbol(demo.symbol, demo.mint)}, checked ${timeAgo(demo.checkedAt)}: ${usd(first.inUsd)} in returned ${at(first)}, ${usd(last.inUsd)} in returned ${at(last)}. Drag the size and watch what comes back.`
             : "The same token can be fine at $250 and a trap at $1,500."}
         </p>
         <ul className="diff-list">
-          {differences.map((d) => (
+          {differences.map((d, i) => (
             <li key={d.title}>
-              <strong>{d.title}</strong> {d.body}
+              <span className="diff-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+              <span>
+                <strong>{d.title}</strong> {d.body}
+              </span>
             </li>
           ))}
         </ul>
