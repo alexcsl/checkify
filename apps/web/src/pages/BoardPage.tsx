@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { CheckError, getBoard, usingMocks, type BoardFilter, type BoardItem, type BoardResponse } from "../api.ts";
+import { useCallback, useEffect, useState } from "react";
+import { CheckError, getBoard, usingMocks, type BoardFilter, type BoardResponse } from "../api.ts";
 import { BoardList } from "../components/BoardList.tsx";
 
 const filters: { id: BoardFilter; label: string }[] = [
@@ -7,88 +7,111 @@ const filters: { id: BoardFilter; label: string }[] = [
   { id: "fails", label: "Market fails" },
   { id: "caution", label: "Caution" },
   { id: "holds", label: "Market holds" },
-  { id: "rwa", label: "Tokenized stocks and assets" },
+  { id: "rwa", label: "Stocks and assets" },
   { id: "insufficient", label: "Not verified" },
 ];
 
-type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; board: BoardResponse };
+type Slot = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; board: BoardResponse };
+type Slots = Record<BoardFilter, Slot>;
+
+const LIMIT = 40;
+const loadingSlots = (): Slots =>
+  Object.fromEntries(filters.map((f) => [f.id, { kind: "loading" }])) as Slots;
+
+function errorText(err: unknown): string {
+  return err instanceof CheckError && err.kind === "network" ? "Can't connect. Check your internet." : "The board didn't load.";
+}
 
 export function BoardPage() {
   const [filter, setFilter] = useState<BoardFilter>("all");
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [slots, setSlots] = useState<Slots>(loadingSlots);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
-    setState({ kind: "loading" });
-    getBoard(filter, 40).then(
-      (board) => live && setState({ kind: "done", board }),
-      (err) => live && setState({ kind: "error", message: err instanceof CheckError ? err.message : "Could not load the board." }),
-    );
+    setSlots(loadingSlots());
+    for (const f of filters) {
+      getBoard(f.id, LIMIT).then(
+        (board) => live && setSlots((s) => ({ ...s, [f.id]: { kind: "done", board } })),
+        (err) => live && setSlots((s) => ({ ...s, [f.id]: { kind: "error", message: errorText(err) } })),
+      );
+    }
     return () => {
       live = false;
     };
-  }, [filter]);
+  }, [attempt]);
+
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
+  const slot = slots[filter];
+  const all = slots.all;
 
   return (
-    <section className="board-page" aria-labelledby="board-title">
-      <div className="intro">
-        <h1 id="board-title">What is moving on Solana, and can you get out?</h1>
-        <p>
-          The latest verdict for each token Checkify sampled in the last 48 hours, with what a $500 round trip returned when
-          last checked. Open any card to check it again.
-        </p>
+    <section className="pg board-page" aria-labelledby="board-title">
+      <header className="pg-head">
+        <h1 id="board-title">Can you get out?</h1>
+        <p>Solana tokens from the last 48 hours, each tested with a $500 buy and sell.</p>
+      </header>
+
+      <div className="pg-tabs-wrap">
+        <div className="pg-tabs" role="group" aria-label="Filter the board">
+          {filters.map((f) => {
+            const s = slots[f.id];
+            const count = s.kind === "done" ? s.board.total : null;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                className={`pg-tab${f.id === "all" ? "" : ` tone-${f.id}`}`}
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
+              >
+                <span>{f.label}</span>
+                <span className="pg-tab-count">{count === null ? "" : count}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="board-filters" role="group" aria-label="Filter the board">
-        {filters.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            className="chip"
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      {usingMocks && <p className="notice">This preview shows recorded example tokens only.</p>}
 
-      {usingMocks && (
-        <p className="notice">This preview shows recorded example tokens only.</p>
+      {all.kind === "done" && all.board.total > 0 && filter === "all" && (
+        <p className="pg-note">Most tokens here are new or small pools, which rarely pass every check.</p>
       )}
 
-      <div aria-live="polite">
-        {state.kind === "loading" && <p className="status-line">Loading the board.</p>}
-        {state.kind === "error" && <p className="error-line" role="alert">{state.message}</p>}
-        {state.kind === "done" && state.board.items.length === 0 && (
-          <p className="empty-state">
-            {filter === "rwa"
-              ? "No tokenized stocks or assets were sampled in the last 48 hours."
-              : "No tokens match this filter in the last 48 hours."}
+      <div aria-live="polite" aria-busy={slot.kind === "loading"}>
+        {slot.kind === "loading" && (
+          <ul className="board-list pg-skeleton-list" aria-label="Loading the board">
+            {Array.from({ length: 6 }, (_, i) => (
+              <li key={i} className="skeleton pg-skeleton-card" />
+            ))}
+          </ul>
+        )}
+        {slot.kind === "error" && (
+          <p className="pg-state is-error" role="alert">
+            {slot.message}
+            <button type="button" className="pg-text-btn" onClick={retry}>Retry</button>
+          </p>
+        )}
+        {slot.kind === "done" && slot.board.items.length === 0 && (
+          <p className="pg-state">
+            {filter === "rwa" ? "No stocks or assets in the last 48 hours." : "None in the last 48 hours."}
+            <button type="button" className="pg-text-btn" onClick={() => setFilter("all")}>Show all</button>
           </p>
         )}
       </div>
-      {state.kind === "done" && state.board.items.length > 0 && filter === "all" && <Distribution items={state.board.items} />}
-      {state.kind === "done" && state.board.items.length > 0 && <BoardList items={state.board.items} />}
+      {slot.kind === "done" && slot.board.items.length > 0 && (
+        <>
+          <BoardList items={slot.board.items} />
+          {slot.board.total > slot.board.items.length && (
+            <p className="pg-note pg-note-end">
+              Showing {slot.board.items.length} of {slot.board.total}.
+            </p>
+          )}
+        </>
+      )}
 
-      <p className="pf-attribution">
-        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
-        <span>
-          Tokens come from CoinGecko trending pools, megafilter, tokenized stocks and new Solana pools, checked every 30
-          minutes. Exit quotes from Jupiter.
-        </span>
-      </p>
+      <p className="pg-source">Sampled every 30 minutes from CoinGecko pools. Quotes: Jupiter.</p>
     </section>
   );
-}
-
-function Distribution({ items }: { items: BoardItem[] }) {
-  const count = (v: BoardItem["verdict"]) => items.filter((i) => i.verdict === v).length;
-  const parts = [
-    `${count("holds")} of ${items.length} sampled tokens hold`,
-    count("caution") ? `${count("caution")} need caution` : null,
-    count("fails") ? `${count("fails")} fail` : null,
-    count("insufficient") ? `${count("insufficient")} could not be verified` : null,
-  ].filter(Boolean);
-  return <p className="board-dist">{parts.join(", ")}.</p>;
 }

@@ -1,48 +1,164 @@
+import { defaultPolicy as p } from "@checkify/core";
+import { usd } from "../format.ts";
+
+const SIZE = 500;
+const reserveNeeded = Math.max(p.minReserveUsd, p.minReserveSizeMultiple * SIZE);
+
+const checks: { name: string; measures: string; pass: string; fail: string }[] = [
+  {
+    name: "Exit test",
+    measures: "Buy, then sell straight back",
+    pass: `Lose ${p.exitLossPct1x.pass}% or less, ${p.exitLossPct3x}% or less at 3x`,
+    fail: `Lose over ${p.exitLossPct1x.fail}%, or flagged honeypot`,
+  },
+  {
+    name: "Liquidity and age",
+    measures: "Money in the pools, pool age",
+    pass: `${usd(reserveNeeded)} or more, ${p.minAgeHours}h or older`,
+    fail: `Under ${usd(p.failReserveSizeMultiple * SIZE)}`,
+  },
+  {
+    name: "Volume against liquidity",
+    measures: "24h volume over pool size",
+    pass: `${p.turnoverRatio.pass}x or less`,
+    fail: `Over ${p.turnoverRatio.fail}x`,
+  },
+  {
+    name: "Round-trip wallets",
+    measures: "Volume from wallets looping in one pool",
+    pass: `${p.roundTripVolumePct.pass}% or less`,
+    fail: `Over ${p.roundTripVolumePct.fail}%`,
+  },
+  {
+    name: "Trade-size uniformity",
+    measures: "Trades in one size bucket",
+    pass: `${p.sizeClusterPct.pass}% or less`,
+    fail: `Over ${p.sizeClusterPct.fail}%`,
+  },
+  {
+    name: "Price gap between pools",
+    measures: "Price spread across pools",
+    pass: `${p.poolDivergencePct.pass}% or less`,
+    fail: `Over ${p.poolDivergencePct.fail}%`,
+  },
+  {
+    name: "Holder concentration",
+    measures: "Supply held by the top 10",
+    pass: `${p.holderTop10Pct.pass}% or less`,
+    fail: `Over ${p.holderTop10Pct.fail}%`,
+  },
+  {
+    name: "Mint and freeze",
+    measures: "What the issuer can still do",
+    pass: "Both revoked",
+    fail: "Freeze active, or transfers blocked",
+  },
+  {
+    name: "Sample size",
+    measures: "Recent trades and wallets",
+    pass: `${p.minTrades}+ trades, ${p.minWallets}+ wallets, ${p.minSpanMinutes / 60}h+`,
+    fail: "Less: Not verified",
+  },
+];
+
 export function HowPage() {
   return (
-    <article className="prose-page" aria-labelledby="how-title">
-      <h1 id="how-title">How it works</h1>
-      <p className="lede">
-        A chart shows what the last trades paid. It does not show what you would get if you tried to leave. Checkify measures
-        that directly, then explains the result with data from CoinGecko and the Solana chain.
-      </p>
+    <article className="pg how" aria-labelledby="how-title">
+      <header className="pg-head">
+        <h1 id="how-title">How it works</h1>
+        <p>Charts show past trades. We test what you'd get selling now.</p>
+      </header>
 
-      <h2>The exit test</h2>
-      <p>
-        For your trade size, Checkify asks Jupiter for a buy quote in USDC, then a sell quote for exactly the tokens that buy
-        would return. The difference is what a round trip costs right now: price impact, pool fees and spread on both legs.
-        It repeats this at half and three times your size, so you can see how fast the cost grows.
-      </p>
-      <p>
-        Pass: lose 5% or less at your size. Fail: lose more than 15%. A quote is not a fill, so the swap is always
-        re-quoted before you sign.
-      </p>
+      <section className="pg-section" aria-labelledby="how-exit">
+        <h2 id="how-exit">The exit test</h2>
+        <RoundTrip />
+        <p className="pg-body">
+          We quote a buy on Jupiter, then sell those exact tokens back. The gap is your cost: price impact, fees and spread.
+          We repeat at half and triple your size. A quote is not a fill, so swaps are quoted again before you sign.
+        </p>
+      </section>
 
-      <h2>The signals behind the verdict</h2>
-      <p>
-        Checkify reads every pool, recent trades and the holder list from CoinGecko, and the mint account from Solana RPC.
-        Each signal has a written threshold and a source. The verdict is the worst status among the deciding signals, and
-        missing data can only lower it.
-      </p>
+      <section className="pg-section" aria-labelledby="how-checks">
+        <h2 id="how-checks">The checks</h2>
+        <p className="pg-body">
+          Each check has a limit and a source. The worst one sets the verdict, and missing data never passes. Limits shown
+          for a {usd(SIZE)} trade, policy {p.version}.
+        </p>
+        <div className="pg-table-wrap">
+          <table className="pg-table pg-checks">
+            <caption className="sr-only">Deciding checks and their limits</caption>
+            <thead>
+              <tr>
+                <th scope="col">Check</th>
+                <th scope="col">Pass</th>
+                <th scope="col">Fail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {checks.map((c) => (
+                <tr key={c.name}>
+                  <th scope="row">
+                    {c.name}
+                    <span>{c.measures}</span>
+                  </th>
+                  <td className="is-pass" data-label="Pass">{c.pass}</td>
+                  <td className="is-fail" data-label="Fail">{c.fail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="pg-note">Between the two limits a check reads Caution.</p>
+      </section>
 
-      <h2>Why volume concentration is context only</h2>
-      <p>
-        Wash trading means a few wallets buying and selling to each other to fake volume. The obvious test is to look for
-        wallets on both sides of the book. On large, healthy tokens such as BONK, JUP and WIF, arbitrage and market-making
-        bots do exactly that: they produced 40 to 70% of volume from wallets that both bought and sold, and up to 92% of
-        volume from the top five wallets.
-      </p>
-      <p>
-        Those numbers cannot separate a wash ring from a busy arbitrage desk, so volume concentration is shown for context and
-        does not change the verdict. Round-trip wallets is a sharper test and does decide: it counts only wallets that trade
-        a single pool, make at least four trades after same-second buy and sell pairs are dropped, and end with almost no
-        position. Large healthy tokens score under 4% on it, while fake markets score 100%. The benchmark checks whether its
-        bands hold.
-      </p>
+      <section className="pg-section" aria-labelledby="how-context">
+        <h2 id="how-context">Why volume concentration does not decide</h2>
+        <p className="pg-body">
+          Wash traders fake volume by trading with themselves. Honest bots on BONK, JUP and WIF look similar. So we count only
+          wallets looping in one pool and ending flat. Healthy tokens score under 4%. Volume concentration and launch bundles
+          are shown for context only.
+        </p>
+      </section>
 
-      <p>
+      <p className="pg-cta">
         <a className="secondary" href="#/">Check a token</a>
+        <a className="pg-link" href="#/benchmark">See the track record</a>
       </p>
     </article>
+  );
+}
+
+/** Buy quote, sell quote, and the gap between them, drawn to scale for one example. */
+function RoundTrip() {
+  return (
+    <figure className="pg-trip">
+      <ol className="pg-trip-steps">
+        <li>
+          <span className="pg-trip-label">You put in</span>
+          <strong>$500</strong>
+        </li>
+        <li className="pg-trip-arrow" aria-hidden="true">
+          <span>Buy quote</span>
+        </li>
+        <li>
+          <span className="pg-trip-label">You'd get</span>
+          <strong>1.2M tokens</strong>
+        </li>
+        <li className="pg-trip-arrow" aria-hidden="true">
+          <span>Sell quote</span>
+        </li>
+        <li>
+          <span className="pg-trip-label">You get back</span>
+          <strong className="is-back">$460</strong>
+        </li>
+      </ol>
+      <div className="pg-trip-bars" aria-hidden="true">
+        <span className="pg-trip-key">In</span>
+        <span className="pg-trip-track"><span className="pg-trip-fill" style={{ width: "100%" }} /></span>
+        <span className="pg-trip-key">Back</span>
+        <span className="pg-trip-track is-gap"><span className="pg-trip-fill is-back" style={{ width: "92%" }} /></span>
+      </div>
+      <figcaption>Example. The $40 gap is what leaving costs at this size: 8%, a Caution.</figcaption>
+    </figure>
   );
 }

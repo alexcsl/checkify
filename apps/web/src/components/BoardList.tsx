@@ -20,6 +20,7 @@ export function BoardList({
         const symbol = tokenSymbol(item.symbol, item.mint);
         const duplicate = item.symbol !== null && (symbolCount.get(symbol.toLowerCase()) ?? 0) > 1;
         const name = item.name && item.name.toLowerCase() !== symbol.toLowerCase() ? item.name : null;
+        const subtitle = name ? (duplicate ? `${name} · ${shortAddress(item.mint)}` : name) : shortAddress(item.mint);
         const quoted = item.exitLossPct !== null && item.exitOutUsd !== null;
         const kept = quoted ? Math.min(Math.max(item.exitOutUsd! / item.sizeUsd, 0), 1) * 100 : 0;
         const onClick = onPick
@@ -34,11 +35,11 @@ export function BoardList({
             <a className="board-link" href={checkHref(item.mint, item.sizeUsd)} onClick={onClick}>
               <span className="board-head">
                 <span className="board-symbol">{symbol}</span>
-                {duplicate && <span className="board-mint">{shortAddress(item.mint)}</span>}
+                {duplicate && compact && <span className="board-mint">{shortAddress(item.mint)}</span>}
                 {item.rwaAssetType && <span className="board-tag">Tokenized {item.rwaAssetType}</span>}
                 <time className="board-time" dateTime={item.checkedAt}>Checked {timeAgo(item.checkedAt)}</time>
               </span>
-              {name && !compact && <span className="board-name">{name}</span>}
+              {!compact && <span className="board-name">{subtitle}</span>}
               {quoted ? (
                 <span className="board-amounts">
                   <span className="board-in">{usd(item.sizeUsd)}</span>

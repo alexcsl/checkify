@@ -1,25 +1,33 @@
-const FEE_WALLET = "3HbFQLDhsQDBXVw6ZuwMvTM9cDkmcj5zLkKFBjSNHrbs";
-const FEE_ACCOUNT = "2Wy1h8pBD2Fen9J8UHmdW8xmTFrCYK6X3GAE88QEUnLf";
+import { useEffect, useRef, useState } from "react";
+import { shortAddress } from "../format.ts";
+
+const REPO = "https://github.com/alexcsl/checkify";
+const EXTENSION_RELEASE = `${REPO}/releases/tag/extension-v0.4.2`;
+
+const feeAddresses: { label: string; address: string }[] = [
+  { label: "Fee wallet", address: "3HbFQLDhsQDBXVw6ZuwMvTM9cDkmcj5zLkKFBjSNHrbs" },
+  { label: "SOL fee account", address: "2Wy1h8pBD2Fen9J8UHmdW8xmTFrCYK6X3GAE88QEUnLf" },
+  { label: "USDC fee account", address: "Dyu5jjLXybc8tshgwBtbMTrwJnj8SvKFqwLd8ZFrqN4q" },
+];
 
 const facts: { title: string; body: string }[] = [
-  { title: "No sign-up", body: "No account, email or wallet connection is needed to check a token." },
-  { title: "No custody", body: "Checkify never holds funds or private keys. Every buy or sell is signed in your own wallet." },
-  { title: "No token", body: "There is no Checkify token, presale or airdrop. Anyone offering one is not us." },
-  { title: "One fee", body: "0.3% on swaps you choose to make through Checkify. Checks, the board and portfolio reads are free." },
-  { title: "Open source", body: "Every rule, threshold and line of code is public on GitHub." },
-  { title: "Public track record", body: "The benchmark page scores past verdicts against what each market did 24 hours later." },
+  { title: "No sign-up", body: "Check tokens without an account or wallet." },
+  { title: "No custody", body: "We never hold funds or keys. You sign every swap." },
+  { title: "No token", body: "There is no Checkify token or airdrop. Anyone offering one is not us." },
+  { title: "One fee", body: "0.3% on swaps you make here. Checks are free." },
+  { title: "Open source", body: "Every rule, limit and line of code is on GitHub." },
+  { title: "Public track record", body: "We grade past verdicts a day later, in public." },
 ];
 
 export function SafetyPage() {
   return (
-    <article className="prose-page" aria-labelledby="safety-title">
-      <h1 id="safety-title">Safety and fees</h1>
-      <p className="lede">
-        Checkify is a read-only market check with optional buy and sell buttons. This page lists what it can and cannot do, where
-        its numbers come from and how it makes money, so you can verify each claim yourself.
-      </p>
+    <article className="pg safety" aria-labelledby="safety-title">
+      <header className="pg-head">
+        <h1 id="safety-title">Safety and fees</h1>
+        <p>What Checkify can do, and how to verify it.</p>
+      </header>
 
-      <dl className="fact-grid">
+      <dl className="fact-grid pg-facts">
         {facts.map((f) => (
           <div key={f.title}>
             <dt>{f.title}</dt>
@@ -28,86 +36,94 @@ export function SafetyPage() {
         ))}
       </dl>
 
-      <h2>What happens when you buy or sell</h2>
-      <p>
-        Checkify asks Jupiter for a swap, from SOL to the token on a buy or from the token to USDC on a sell, and builds an unsigned transaction. Your wallet opens it and
-        shows the amounts before anything is sent. The transaction only swaps through Jupiter and pays the fee below; it
-        cannot grant Checkify any later access to your wallet. If you close the wallet prompt, nothing happens.
-      </p>
-      <p>
-        Never paste a seed phrase or private key into any site, including this one. Checkify will never ask for either.
-      </p>
+      <section className="pg-section" aria-labelledby="safety-swap">
+        <h2 id="safety-swap">When you buy or sell</h2>
+        <p className="pg-body">
+          Buys use SOL and sells return USDC, both through Jupiter. Your wallet shows the amounts before anything is sent. The
+          transaction grants us no later access. Close the prompt and nothing happens.
+        </p>
+        <p className="pg-body pg-warn">Never share your seed phrase or private key. We never ask.</p>
+      </section>
 
-      <h2>Where the fee goes</h2>
-      <p>
-        The 0.3% fee (30 basis points) is taken by Jupiter&apos;s platform fee, in SOL on buys and in USDC on sells, and paid to one public wallet. You
-        can see every payment on Solscan:
-      </p>
-      <ul className="plain-list">
-        <li>
-          Fee wallet{" "}
-          <a href={`https://solscan.io/account/${FEE_WALLET}`} target="_blank" rel="noreferrer">
-            <code>{FEE_WALLET}</code>
-          </a>
-        </li>
-        <li>
-          Fee account (wrapped SOL){" "}
-          <a href={`https://solscan.io/account/${FEE_ACCOUNT}`} target="_blank" rel="noreferrer">
-            <code>{FEE_ACCOUNT}</code>
-          </a>
-        </li>
-        <li>Fee account (USDC): the fee wallet&apos;s USDC account</li>
-      </ul>
-      <p>The fee is listed in the buy and sell panels next to the price impact before you sign.</p>
+      <section className="pg-section" aria-labelledby="safety-fee">
+        <h2 id="safety-fee">Where the fee goes</h2>
+        <p className="pg-body">
+          The 0.3% is Jupiter's platform fee, in SOL on buys and USDC on sells. It is shown before you sign. Every payment is
+          public:
+        </p>
+        <ul className="pg-addresses">
+          {feeAddresses.map((f) => (
+            <li key={f.address}>
+              <span className="pg-address-label">{f.label}</span>
+              <code title={f.address}>{shortAddress(f.address)}</code>
+              <CopyButton value={f.address} label={f.label} />
+              <a href={`https://solscan.io/account/${f.address}`} target="_blank" rel="noreferrer" className="pg-link">
+                Solscan
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      <h2>Where the numbers come from</h2>
-      <ul className="plain-list">
-        <li>
-          <strong>CoinGecko API</strong>: pools, recent trades, holders, token prices and honeypot flags.
-        </li>
-        <li>
-          <strong>Jupiter</strong>: the buy and sell quotes behind the exit cost, and the swap itself.
-        </li>
-        <li>
-          <strong>Solana RPC</strong>: mint and freeze authority, supply and token program.
-        </li>
-      </ul>
-      <p>
-        Every check shows the time it was quoted. A quote is not a fill, and a market that passes today can fail tomorrow.
-        Checkify describes market conditions at one moment; it is not financial advice.
-      </p>
+      <section className="pg-section" aria-labelledby="safety-data">
+        <h2 id="safety-data">Where the numbers come from</h2>
+        <dl className="pg-sources">
+          <div><dt>CoinGecko API</dt><dd>Pools, trades, holders, prices, honeypot flags.</dd></div>
+          <div><dt>Jupiter</dt><dd>Buy and sell quotes, and the swap itself.</dd></div>
+          <div><dt>Solana RPC</dt><dd>Mint and freeze authority, supply.</dd></div>
+        </dl>
+        <p className="pg-note">A pass today can fail tomorrow. Not financial advice.</p>
+      </section>
 
-      <h2>Other ways to use it</h2>
-      <ul className="plain-list">
-        <li>
-          Telegram:{" "}
-          <a href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">
-            @Checkify_SOL_Bot
-          </a>{" "}
-          checks a mint in chat and alerts you when the exit cost of a token you watch gets worse.
-        </li>
-        <li>
-          Browser extension: a Check exit button on pump.fun and DexScreener token pages. It reads only the page URL.{" "}
-          <a href="https://github.com/alexcsl/checkify/tree/main/apps/extension" target="_blank" rel="noreferrer">
-            Install from GitHub
-          </a>
-        </li>
-        <li>
-          AI agents: an MCP endpoint with a <code>check_token</code> tool, and a pay-per-check endpoint at 0.01 USDC over
-          x402.
-        </li>
-      </ul>
+      <section className="pg-section" aria-labelledby="safety-more">
+        <h2 id="safety-more">Other ways to use it</h2>
+        <ul className="pg-channels">
+          <li>
+            <strong>Telegram</strong>
+            <span>Check a token in chat. Get an alert when its exit gets worse.</span>
+            <a className="pg-link" href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">@Checkify_SOL_Bot</a>
+          </li>
+          <li>
+            <strong>Browser extension</strong>
+            <span>A Check exit button on pump.fun and DexScreener. Reads only the page URL.</span>
+            <a className="pg-link" href={EXTENSION_RELEASE} target="_blank" rel="noreferrer">Download v0.4.2</a>
+          </li>
+          <li>
+            <strong>AI agents</strong>
+            <span>
+              An MCP <code>check_token</code> tool, and pay per check at 0.01 USDC over x402.
+            </span>
+            <a className="pg-link" href={REPO} target="_blank" rel="noreferrer">Docs on GitHub</a>
+          </li>
+        </ul>
+      </section>
 
-      <p>
-        Source code:{" "}
-        <a href="https://github.com/alexcsl/checkify" target="_blank" rel="noreferrer">
-          github.com/alexcsl/checkify
-        </a>
-      </p>
-
-      <p>
+      <p className="pg-cta">
         <a className="secondary" href="#/">Check a token</a>
+        <a className="pg-link" href={REPO} target="_blank" rel="noreferrer">Source code</a>
       </p>
     </article>
+  );
+}
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <button type="button" className="pg-copy" onClick={() => void copy()} aria-label={`Copy ${label} address`}>
+      {copied ? "Copied" : "Copy"}
+      <span className="sr-only" aria-live="polite">{copied ? "Copied" : ""}</span>
+    </button>
   );
 }

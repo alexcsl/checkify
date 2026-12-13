@@ -1,23 +1,41 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { defaultPolicy, safeExitSize, type Status } from "@checkify/core";
-import { CheckError, checkToken, resolveToken, type CheckResponse } from "../api.ts";
+import { CheckError, checkToken, getBoard, isMint, resolveToken, type BoardItem, type CheckResponse } from "../api.ts";
 import { ExitReceipt } from "../components/ExitReceipt.tsx";
-import { humanizeReason, isQuoted, noSafeSize, noSellRoute, signalOrder, tokenSymbol, usd, verdictLabel } from "../format.ts";
+import {
+  backUsd, humanizeReason, isQuoted, noSafeSize, noSellRoute, signalOrder, signedPct, tokenSymbol, usd, usdCompact, verdictLabel,
+} from "../format.ts";
+import { ArrowIcon } from "./CheckPage.tsx";
 
 const DEFAULT_SIZE = 500;
 
-const PRESET_PAIRS = [
-  {
-    label: "BONK vs WIF",
-    a: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-    b: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
-  },
-  {
-    label: "BONK vs POPCAT",
-    a: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-    b: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
-  },
-] as const;
+type Pick = { symbol: string; mint: string };
+type Preset = { label: string; note: string; a: Pick; b: Pick };
+
+const BONK: Pick = { symbol: "BONK", mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" };
+const WIF: Pick = { symbol: "WIF", mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm" };
+const POPCAT: Pick = { symbol: "POPCAT", mint: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr" };
+const PULSE: Pick = { symbol: "PULSE", mint: "5sz5gGAPU32zttVUzwcJ98XXWjByGSZeqGHFAchzpump" };
+
+const STATIC_PRESETS: Preset[] = [
+  { label: "BONK vs WIF", note: "both liquid", a: BONK, b: WIF },
+  { label: "BONK vs POPCAT", note: "big vs mid", a: BONK, b: POPCAT },
+];
+
+const newestFirst = (x: BoardItem, y: BoardItem) => Date.parse(y.checkedAt) - Date.parse(x.checkedAt);
+
+/**
+ * BONK against the newest board token that failed on exit cost, so the gap is plain.
+ * Board holds are rare and new, and often re-check as Not verified, so the liquid side stays BONK.
+ * The trap loses 20 to 60%: past 60% the pool is often already drained and quotes nothing.
+ */
+function contrastPreset(fails: BoardItem[]): Preset {
+  const trap = fails
+    .filter((i) => i.reasonSignal === "exit_test" && i.exitLossPct !== null && i.exitLossPct >= 20 && i.exitLossPct < 60)
+    .sort(newestFirst)[0];
+  const b = trap ? { symbol: tokenSymbol(trap.symbol, trap.mint), mint: trap.mint } : PULSE;
+  return { label: `BONK vs ${b.symbol}`, note: "liquid vs thin", a: BONK, b };
+}
 
 const worstStatus: Record<CheckResponse["verdict"], Status | null> = {
   holds: null,
@@ -33,6 +51,10 @@ function readQuery(): { a: string; b: string; size: number } {
 }
 
 type Side = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; result: CheckResponse };
+/** What the input shows, and the mint it stands for once known, so "$BONK" can be shown without re-resolving it. */
+type Entry = { text: string; mint: string | null };
+
+const entryFor = (raw: string): Entry => ({ text: raw, mint: isMint(raw) ? raw : null });
 
 function safeText(result: CheckResponse): string | null {
   const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
@@ -42,48 +64,81 @@ function safeText(result: CheckResponse): string | null {
   return `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
 }
 
+/** Matches backUsd, so the gap always equals the difference of the two amounts shown. */
+const floorCents = (v: number) => Math.floor(v * 100 + 1e-6) / 100;
+
 function mainTrip(side: Side | null) {
   return side?.kind === "done" ? side.result.roundTrips?.find((r) => r.multiplier === 1) ?? null : null;
 }
 
 export function ComparePage() {
   const initial = readQuery();
-  const [a, setA] = useState(initial.a);
-  const [b, setB] = useState(initial.b);
+  const [a, setA] = useState<Entry>(entryFor(initial.a));
+  const [b, setB] = useState<Entry>(entryFor(initial.b));
   const [size, setSize] = useState(String(initial.size));
   const [sides, setSides] = useState<[Side, Side] | null>(null);
+  const [contrast, setContrast] = useState<Preset>(() => contrastPreset([]));
   const requestId = useRef(0);
 
-  async function run(inputA: string, inputB: string, nextSize: number) {
+  async function run(inputA: Entry, inputB: Entry, nextSize: number) {
     const id = ++requestId.current;
     setSides([{ kind: "loading" }, { kind: "loading" }]);
-    const settle = async (input: string): Promise<Side> => {
+    const settle = async (input: Entry, which: string): Promise<Side> => {
       try {
-        const found = await resolveToken(input);
-        const mint = found.kind === "mint" ? found.mint : found.matches[0]?.mint;
-        if (!mint) throw new CheckError("not_found", `No Solana token matched ${input}.`);
+        let mint = input.mint;
+        if (!mint) {
+          const found = await resolveToken(input.text);
+          mint = found.kind === "mint" ? found.mint : found.matches[0]?.mint ?? null;
+        }
+        if (!mint) throw new CheckError("not_found", "no match.");
         return { kind: "done", result: await checkToken(mint, nextSize) };
       } catch (err) {
-        return { kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while checking this token." };
+        const text = err instanceof CheckError && err.kind !== "not_found" ? err.message : "no match. Paste the token address.";
+        return { kind: "error", message: `${which}: ${text}` };
       }
     };
-    const next = await Promise.all([settle(inputA), settle(inputB)]);
+    const next = await Promise.all([settle(inputA, "First token"), settle(inputB, "Second token")]);
     if (id !== requestId.current) return;
-    const mintA = next[0].kind === "done" ? next[0].result.mint : inputA;
-    const mintB = next[1].kind === "done" ? next[1].result.mint : inputB;
-    window.history.replaceState(null, "", `#/compare?a=${encodeURIComponent(mintA)}&b=${encodeURIComponent(mintB)}&size=${nextSize}`);
+    const named = (side: Side, input: Entry): Entry =>
+      side.kind === "done" ? { text: `$${tokenSymbol(side.result.token?.symbol, side.result.mint)}`, mint: side.result.mint } : input;
+    const entryA = named(next[0], inputA);
+    const entryB = named(next[1], inputB);
+    setA(entryA);
+    setB(entryB);
+    window.history.replaceState(
+      null,
+      "",
+      `#/compare?a=${encodeURIComponent(entryA.mint ?? inputA.text)}&b=${encodeURIComponent(entryB.mint ?? inputB.text)}&size=${nextSize}`,
+    );
     setSides([next[0], next[1]]);
   }
 
   useEffect(() => {
-    if (initial.a && initial.b) void run(initial.a, initial.b, initial.size);
+    if (initial.a && initial.b) void run(entryFor(initial.a), entryFor(initial.b), initial.size);
+    let live = true;
+    getBoard("fails", 40).then(
+      (fails) => live && setContrast(contrastPreset(fails.items)),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
   }, []);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    void run(a.trim(), b.trim(), Number(size));
+    void run({ text: a.text.trim(), mint: a.mint }, { text: b.text.trim(), mint: b.mint }, Number(size));
   }
 
+  function choose(p: Preset) {
+    const ea = { text: `$${p.a.symbol}`, mint: p.a.mint };
+    const eb = { text: `$${p.b.symbol}`, mint: p.b.mint };
+    setA(ea);
+    setB(eb);
+    void run(ea, eb, Number(size) || DEFAULT_SIZE);
+  }
+
+  const presets = [contrast, ...STATIC_PRESETS];
   const loading = sides?.some((s) => s.kind === "loading") ?? false;
   const tripA = mainTrip(sides?.[0] ?? null);
   const tripB = mainTrip(sides?.[1] ?? null);
@@ -95,32 +150,32 @@ export function ComparePage() {
       const blocked = [!isQuoted(tripA) ? nameA : null, !isQuoted(tripB) ? nameB : null].filter(Boolean).join(" and ");
       summary = `${blocked}: ${noSellRoute.toLowerCase()} (${usd(tripA.inUsd)}).`;
     } else {
-      const diff = tripA.outUsd - tripB.outUsd;
+      const diff = floorCents(tripA.outUsd) - floorCents(tripB.outUsd);
       summary =
         Math.abs(diff) < 0.001 * tripA.inUsd
-          ? `${nameA} and ${nameB} cost about the same to exit at ${usd(tripA.inUsd)}.`
-          : `${diff > 0 ? nameA : nameB} gives back ${usd(Math.abs(diff))} more on a ${usd(tripA.inUsd)} round trip.`;
+          ? `${nameA} and ${nameB} cost about the same to sell at ${usd(tripA.inUsd)}.`
+          : `${diff > 0 ? nameA : nameB} gives back ${usd(Math.abs(diff))} more on ${usd(tripA.inUsd)}.`;
     }
   }
 
   return (
-    <>
-      <section className="intro compare-intro" aria-labelledby="compare-title">
-        <p className="eyebrow">Compare exits</p>
-        <h1 id="compare-title">Which one lets you out cheaper?</h1>
-        <p>Two tokens, the same trade size. Each gets a live buy and instant sell quote.</p>
-      </section>
+    <div className="pg compare-page">
+      <header className="pg-head" aria-labelledby="compare-title">
+        <h1 id="compare-title">Which is cheaper to sell?</h1>
+        <p>Two tokens, the same trade size, live buy and sell quotes.</p>
+      </header>
 
       <form className="ticket ticket-compare" onSubmit={onSubmit} aria-label="Compare two tokens">
         <div className="field field-mint">
           <label htmlFor="mint-a">First token</label>
           <input
             id="mint-a"
-            value={a}
-            onChange={(e) => setA(e.target.value)}
-            placeholder="Mint, link, or $TICKER"
+            value={a.text}
+            onChange={(e) => setA({ text: e.target.value, mint: null })}
+            placeholder="Address, link or $TICKER"
             autoComplete="off"
             spellCheck={false}
+            title={a.mint ?? undefined}
             required
           />
         </div>
@@ -128,11 +183,12 @@ export function ComparePage() {
           <label htmlFor="mint-b">Second token</label>
           <input
             id="mint-b"
-            value={b}
-            onChange={(e) => setB(e.target.value)}
-            placeholder="Mint, link, or $TICKER"
+            value={b.text}
+            onChange={(e) => setB({ text: e.target.value, mint: null })}
+            placeholder="Address, link or $TICKER"
             autoComplete="off"
             spellCheck={false}
+            title={b.mint ?? undefined}
             required
           />
         </div>
@@ -150,61 +206,135 @@ export function ComparePage() {
             <span className="unit">USD</span>
           </div>
         </div>
-        <button type="submit" className="primary" disabled={loading}>
+        <button type="submit" className="primary has-icon" disabled={loading}>
           {loading ? "Checking" : "Compare"}
+          <ArrowIcon />
         </button>
       </form>
 
-      <div className="examples">
-        <span id="compare-examples-label">Examples</span>
+      <div className="examples pg-examples">
+        <span id="compare-examples-label">Try</span>
         <ul aria-labelledby="compare-examples-label">
-          {PRESET_PAIRS.map((pair) => (
-            <li key={pair.label}>
-              <button
-                type="button"
-                className="chip"
-                disabled={loading}
-                onClick={() => {
-                  setA(pair.a);
-                  setB(pair.b);
-                  void run(pair.a, pair.b, Number(size) || DEFAULT_SIZE);
-                }}
-              >
-                {pair.label}
+          {presets.map((p) => (
+            <li key={p.label}>
+              <button type="button" className="example-link pg-example" disabled={loading} onClick={() => choose(p)}>
+                {p.label}
+                <span className="pg-example-note">{p.note}</span>
               </button>
             </li>
           ))}
         </ul>
       </div>
 
-      <div aria-live="polite">
-        {summary && <p className="compare-summary">{summary}</p>}
-      </div>
+      <div aria-live="polite">{summary && <p className="compare-summary">{summary}</p>}</div>
 
       {sides && (
-        <div className="compare-grid">
+        <div className="compare-grid pg-compare-grid">
           {sides.map((side, i) => (
             <CompareSide key={i} side={side} size={Number(size) || DEFAULT_SIZE} />
           ))}
         </div>
       )}
-    </>
+
+      {sides && sides[0].kind === "done" && sides[1].kind === "done" && (
+        <>
+          <DeltaTable a={sides[0].result} b={sides[1].result} />
+          <p className="pg-source">Pools and reserves: CoinGecko. Quotes: Jupiter.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function reserveUsd(r: CheckResponse): number | null {
+  return r.signals.find((s) => s.id === "liquidity_age")?.value ?? null;
+}
+
+type Cell = { text: string; score: number | null };
+
+function DeltaTable({ a, b }: { a: CheckResponse; b: CheckResponse }) {
+  const symA = tokenSymbol(a.token?.symbol, a.mint);
+  const symB = tokenSymbol(b.token?.symbol, b.mint);
+  const trip = (r: CheckResponse) => r.roundTrips?.find((t) => t.multiplier === 1) ?? null;
+  const ta = trip(a);
+  const tb = trip(b);
+  const back = (t: ReturnType<typeof trip>): Cell =>
+    t && isQuoted(t) ? { text: backUsd(t.outUsd, t.inUsd), score: t.outUsd } : { text: "No quote", score: null };
+  const loss = (t: ReturnType<typeof trip>): Cell =>
+    t && isQuoted(t) ? { text: signedPct(-t.lossPct), score: -t.lossPct } : { text: "-", score: null };
+  const safeScore = (r: CheckResponse): number | null => {
+    const s = safeExitSize(r.roundTrips, defaultPolicy.exitLossPct1x.pass);
+    if (!s) return null;
+    return s.kind === "below" ? 0 : s.kind === "above" ? s.usd * 2 : s.usd;
+  };
+  const safe = (r: CheckResponse): Cell => ({ text: safeText(r)?.replace(/^None\..*/, "None") ?? "Unknown", score: safeScore(r) });
+  const pool = (r: CheckResponse): Cell => {
+    const v = reserveUsd(r);
+    return v === null ? { text: "-", score: null } : { text: usdCompact(v), score: v };
+  };
+  const rank: Record<CheckResponse["verdict"], number> = { holds: 3, caution: 2, insufficient: 1, fails: 0 };
+  const lines: { label: string; ca: Cell; cb: Cell; gap: string | null }[] = [
+    {
+      label: "You get back",
+      ca: back(ta),
+      cb: back(tb),
+      gap: ta && tb && isQuoted(ta) && isQuoted(tb) ? usd(Math.abs(floorCents(ta.outUsd) - floorCents(tb.outUsd))) : null,
+    },
+    {
+      label: "Loss",
+      ca: loss(ta),
+      cb: loss(tb),
+      gap: ta && tb && isQuoted(ta) && isQuoted(tb) ? `${Math.abs(ta.lossPct - tb.lossPct).toFixed(1)} pts` : null,
+    },
+    { label: "Safe exit size", ca: safe(a), cb: safe(b), gap: null },
+    { label: "Pool reserves", ca: pool(a), cb: pool(b), gap: null },
+    {
+      label: "Verdict",
+      ca: { text: verdictLabel[a.verdict], score: rank[a.verdict] },
+      cb: { text: verdictLabel[b.verdict], score: rank[b.verdict] },
+      gap: null,
+    },
+  ];
+  const better = (x: Cell, y: Cell) => x.score !== null && y.score !== null && x.score > y.score;
+  return (
+    <div className="pg-table-wrap pg-delta">
+      <table className="pg-table">
+        <caption>Side by side at {usd(a.sizeUsd)}</caption>
+        <thead>
+          <tr>
+            <th scope="col"><span className="sr-only">Measure</span></th>
+            <th scope="col">{symA}</th>
+            <th scope="col">{symB}</th>
+            <th scope="col">Gap</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.label}>
+              <th scope="row">{l.label}</th>
+              <td className={better(l.ca, l.cb) ? "is-better" : undefined}>{l.ca.text}</td>
+              <td className={better(l.cb, l.ca) ? "is-better" : undefined}>{l.cb.text}</td>
+              <td className="pg-muted">{l.gap ?? "-"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 function CompareSide({ side, size }: { side: Side; size: number }) {
   if (side.kind === "loading") return <div className="skeleton compare-skeleton" aria-busy="true" />;
-  if (side.kind === "error") return <p className="error-line" role="alert">{side.message}</p>;
+  if (side.kind === "error") return <p className="pg-state is-error" role="alert">{side.message}</p>;
   const { result } = side;
   const trip = result.roundTrips?.find((r) => r.multiplier === 1);
   const symbol = tokenSymbol(result.token?.symbol, result.mint);
-  const safe = safeText(result);
   const topSignal =
     result.verdict === "holds"
       ? null
       : result.signals
           .filter((s) => s.status === worstStatus[result.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id))
-          .sort((a, b) => signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id))[0] ?? null;
+          .sort((x, y) => signalOrder.indexOf(x.id) - signalOrder.indexOf(y.id))[0] ?? null;
   const topReason = topSignal ? humanizeReason(topSignal.reason.split(/(?<=\.)\s/)[0] ?? topSignal.reason) : null;
   return (
     <article className="compare-side" aria-label={`${symbol}: ${verdictLabel[result.verdict]}`}>
@@ -216,14 +346,11 @@ function CompareSide({ side, size }: { side: Side; size: number }) {
             <span className="receipt-title">{symbol}</span>
             <span className="receipt-pill">{verdictLabel[result.verdict]}</span>
           </p>
-          <p className="receipt-caption">No round-trip quote right now.</p>
+          <p className="receipt-caption">No quote right now.</p>
         </div>
       )}
       {topReason && <p className="compare-reason">{topReason}</p>}
-      <p className="compare-safe">
-        Safe exit size <strong>{safe ?? "unknown"}</strong>
-      </p>
-      <a className="secondary" href={`#/?mint=${encodeURIComponent(result.mint)}&size=${size}`}>See full check</a>
+      <a className="pg-link" href={`#/?mint=${encodeURIComponent(result.mint)}&size=${size}`}>See full check</a>
     </article>
   );
 }
