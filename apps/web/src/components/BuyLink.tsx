@@ -28,7 +28,7 @@ const FAILURE_TEXT = {
   rejected: "You rejected the request in your wallet. Nothing was sent.",
   expired: "The quote expired before it landed. Get a new quote and sign again.",
   insufficient: "Your wallet does not have enough SOL for this buy plus network fees.",
-  other: "The wallet could not send the transaction. Nothing was charged. Try again.",
+  other: "Not sent. Nothing charged. Try again.",
 } as const;
 
 export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Verdict; sizeUsd: number }) {
@@ -136,20 +136,17 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
       ) : !swapAvailable || wallets.length === 0 ? (
         <>
           {swapAvailable ? (
-            <p>
-              No Solana wallet was detected in this browser. Install Phantom, Solflare or Backpack to buy here, or continue on
-              Jupiter, which quotes again before you sign and may show a different price.
-            </p>
+            <p>No wallet found. Install Phantom, Solflare or Backpack, or use Jupiter.</p>
           ) : (
-            <p>Opens jup.ag with USDC to this token. Jupiter quotes again before you sign, and that price may differ.</p>
+            <p>Opens jup.ag. Jupiter quotes again before you sign.</p>
           )}
           {fallback}
         </>
       ) : !account ? (
         <div className="buy-panel">
-          <p>Connect a wallet to buy about {usd(sizeUsd)} of this token with SOL. Checkify never holds your funds.</p>
+          <p>Buy about {usd(sizeUsd)} with SOL. We never hold funds.</p>
           <p className="fee-note">
-            Buying through Checkify adds a {FEE_BPS / 100}% fee ({feeUsd(sizeUsd)} at {usd(sizeUsd)}). The Jupiter link below adds no Checkify fee.
+            {FEE_BPS / 100}% fee here ({feeUsd(sizeUsd)}). None on Jupiter.
           </p>
           <div className="buy-wallets">
             {wallets.map((w) => (
@@ -209,7 +206,7 @@ export function BuyLink({ mint, verdict, sizeUsd }: { mint: string; verdict: Ver
 
           {quoted ? (
             <>
-              <p className="buy-note">This is a quote, not a guarantee. The final amount depends on the market when your transaction lands.</p>
+              <p className="buy-note">The final amount may differ.</p>
               {expired ? (
                 <button type="button" className="primary" onClick={review}>
                   Quote expired, get a new quote

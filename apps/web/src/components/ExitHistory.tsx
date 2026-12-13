@@ -48,10 +48,10 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
 
   if (failed) {
     return (
-      <section className="history" aria-labelledby="history-title">
+      <section className="panel history" aria-labelledby="history-title">
         <h2 id="history-title" className="section-title">Exit cost over time</h2>
         <p className="error-line" role="alert">
-          Could not load the exit history.{" "}
+          History didn't load.{" "}
           <button type="button" className="buy-text" onClick={() => setAttempt((a) => a + 1)}>Retry</button>
         </p>
       </section>
@@ -60,7 +60,7 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
 
   if (points === null) {
     return (
-      <section className="history" aria-labelledby="history-title" aria-busy="true">
+      <section className="panel history" aria-labelledby="history-title" aria-busy="true">
         <h2 id="history-title" className="section-title">Exit cost over time</h2>
         <div className="skeleton history-skeleton" />
       </section>
@@ -69,12 +69,9 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
 
   if (series.length < 2) {
     return (
-      <section className="history" aria-labelledby="history-title">
+      <section className="panel history" aria-labelledby="history-title">
         <h2 id="history-title" className="section-title">Exit cost over time</h2>
-        <p className="history-empty">
-          Not enough checks yet to draw a trend. Each check adds a point. Tokens on the board and tokens watched on Telegram are re-quoted
-          automatically.
-        </p>
+        <p className="panel-empty">No trend yet. Check again later.</p>
       </section>
     );
   }
@@ -104,14 +101,14 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
   }
 
   const trend =
-    Math.abs(change) < 0.5 ? "about the same as" : change > 0 ? `${change.toFixed(1)} points worse than` : `${Math.abs(change).toFixed(1)} points better than`;
+    Math.abs(change) < 0.5 ? "about the same" : change > 0 ? `${change.toFixed(1)} points worse` : `${Math.abs(change).toFixed(1)} points better`;
 
   return (
-    <section className="history" aria-labelledby="history-title">
+    <section className="panel history" aria-labelledby="history-title">
       <div className="history-head">
         <h2 id="history-title" className="section-title">Exit cost over time</h2>
         <p className="history-sub">
-          Round-trip cost at {usd(size)}, {series.length} checks since {shortTime(first.checkedAt)} UTC. Now {trend} the first check.
+          At {usd(size)}: {trend} since {shortTime(first.checkedAt)} UTC, over {series.length} checks.
         </p>
       </div>
       <div className="history-plot" ref={plotRef}>

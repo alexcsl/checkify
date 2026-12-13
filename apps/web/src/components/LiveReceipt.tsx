@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { defaultPolicy, safeExitSize, type RoundTrip } from "@checkify/core";
 import type { BoardItem } from "../api.ts";
-import { timeAgo, tokenSymbol } from "../format.ts";
+import { plainReason, timeAgo, tokenSymbol, verdictShort } from "../format.ts";
+import { checkHref } from "./BoardList.tsx";
+import { ExitCurve, type CurvePoint, type CurveReading } from "./ExitCurve.tsx";
 import { ExitReceipt } from "./ExitReceipt.tsx";
 
-const CYCLE_MS = 5600;
-const COUNT_MS = 1100;
+const CYCLE_MS = 6400;
 
 type Quoted = BoardItem & { exitOutUsd: number; exitLossPct: number };
 
@@ -41,32 +43,24 @@ function reducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
+function curvePoints(item: Quoted): CurvePoint[] {
+  const points: CurvePoint[] = (item.curve ?? []).map((p) => ({ inUsd: p.inUsd, lossPct: p.lossPct, outUsd: p.outUsd ?? null }));
+  if (!points.some((p) => Math.abs(p.inUsd - item.sizeUsd) < 0.5)) points.push({ inUsd: item.sizeUsd, lossPct: item.exitLossPct, outUsd: item.exitOutUsd });
+  return points.sort((a, b) => a.inUsd - b.inUsd);
+}
+
 export function LiveReceipt({ items }: { items: Quoted[] }) {
   const [index, setIndex] = useState(0);
-  const [shown, setShown] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [stopped, setStopped] = useState(false);
-  const frame = useRef(0);
+  const [reading, setReading] = useState<CurveReading | null>(null);
   const item = items[index % items.length]!;
+  const points = curvePoints(item);
+  const safe = safeExitSize(points as RoundTrip[], defaultPolicy.exitLossPct1x.pass);
+  const symbol = tokenSymbol(item.symbol, item.mint);
+  const reason = plainReason(item.verdict, item.reasonSignal, item.reason);
 
-  useEffect(() => {
-    if (reducedMotion()) {
-      setShown(item.exitOutUsd);
-      return;
-    }
-    const from = item.sizeUsd;
-    const to = item.exitOutUsd;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min((now - start) / COUNT_MS, 1);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setShown(from + (to - from) * eased);
-      if (t < 1) frame.current = requestAnimationFrame(tick);
-    };
-    setShown(from);
-    frame.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame.current);
-  }, [item]);
+  useEffect(() => setReading(null), [item.mint]);
 
   useEffect(() => {
     if (items.length < 2 || paused || stopped || reducedMotion()) return;
@@ -82,29 +76,38 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <a key={item.mint} className="hero-example" href={`#/?mint=${encodeURIComponent(item.mint)}&size=${item.sizeUsd}`}>
+      <div className="tray">
         <ExitReceipt
-          inUsd={item.sizeUsd}
-          outUsd={item.exitOutUsd}
-          shownOutUsd={shown ?? item.exitOutUsd}
+          inUsd={reading?.inUsd ?? item.sizeUsd}
+          outUsd={reading?.outUsd ?? item.exitOutUsd}
+          approx={reading !== null && !reading.quoted}
           verdict={item.verdict}
-          title={tokenSymbol(item.symbol, item.mint)}
-          caption={`Checked ${timeAgo(item.checkedAt)}`}
-        />
-      </a>
+          title={symbol}
+          chart={<ExitCurve points={points} sizeUsd={item.sizeUsd} safe={safe} label={`${symbol} trade size`} onScrub={setReading} />}
+        >
+          <p className={`receipt-reason verdict-${item.verdict}`}>{reason[0]!.toUpperCase() + reason.slice(1)}.</p>
+          <p className="receipt-meta">
+            <span>Checked {timeAgo(item.checkedAt)}. Drag the curve to change size.</span>
+            <a href={checkHref(item.mint, item.sizeUsd)}>Full check</a>
+          </p>
+        </ExitReceipt>
+      </div>
       {items.length > 1 && (
-        <div className="live-dots" role="group" aria-label="Example checks">
+        <div className="live-tabs" role="group" aria-label="Example checks">
           {items.map((it, i) => (
             <button
               key={it.mint}
               type="button"
-              aria-label={`Show ${tokenSymbol(it.symbol, it.mint)}`}
+              className={`live-tab verdict-${it.verdict}`}
               aria-pressed={i === index % items.length}
               onClick={() => setIndex(i)}
-            />
+            >
+              <span className="live-tab-symbol">{tokenSymbol(it.symbol, it.mint)}</span>
+              <span className="live-tab-verdict">{verdictShort[it.verdict]}</span>
+            </button>
           ))}
           {!reducedMotion() && (
-            <button type="button" className="live-pause" aria-label="Pause examples" aria-pressed={stopped} onClick={() => setStopped((s) => !s)}>
+            <button type="button" className="live-pause" aria-label={stopped ? "Play examples" : "Pause examples"} aria-pressed={stopped} onClick={() => setStopped((s) => !s)}>
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                 {stopped ? <path d="M5 3.5v9l7-4.5z" fill="currentColor" /> : <path d="M4.5 3h2.5v10H4.5zM9 3h2.5v10H9z" fill="currentColor" />}
               </svg>

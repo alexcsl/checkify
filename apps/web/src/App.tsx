@@ -33,14 +33,17 @@ function readTheme(): Theme {
   return "dark";
 }
 
-const nav: { route: Route; href: string; label: string }[] = [
+type NavItem = { route: Route; href: string; label: string; wide?: boolean };
+
+const nav: NavItem[] = [
   { route: "check", href: "#/", label: "Check" },
   { route: "board", href: "#/board", label: "Board" },
-  { route: "portfolio", href: "#/portfolio", label: "Portfolio" },
+  { route: "portfolio", href: "#/portfolio", label: "Portfolio", wide: true },
+  { route: "benchmark", href: "#/benchmark", label: "Track record", wide: true },
 ];
 
-const more: { route: Route; href: string; label: string }[] = [
-  { route: "benchmark", href: "#/benchmark", label: "Track record" },
+const more: NavItem[] = [
+  ...nav.filter((n) => n.wide),
   { route: "how", href: "#/how", label: "How it works" },
   { route: "compare", href: "#/compare", label: "Compare" },
   { route: "safety", href: "#/safety", label: "Safety" },
@@ -49,7 +52,8 @@ const more: { route: Route; href: string; label: string }[] = [
 function MoreMenu({ route }: { route: Route }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLLIElement>(null);
-  const current = more.some((m) => m.route === route);
+  const current = more.some((m) => m.route === route && !m.wide);
+  const currentNarrow = more.some((m) => m.route === route);
 
   useEffect(() => setOpen(false), [route]);
 
@@ -77,7 +81,7 @@ function MoreMenu({ route }: { route: Route }) {
         type="button"
         aria-expanded={open}
         aria-controls="nav-more-list"
-        className={current ? "is-current" : undefined}
+        className={`${current ? "is-current" : ""}${currentNarrow ? " is-current-narrow" : ""}`.trim() || undefined}
         onClick={() => setOpen((o) => !o)}
       >
         More
@@ -87,7 +91,7 @@ function MoreMenu({ route }: { route: Route }) {
       </button>
       <ul id="nav-more-list" className="nav-more-list" hidden={!open}>
         {more.map((m) => (
-          <li key={m.route}>
+          <li key={m.route} className={m.wide ? "nav-narrow" : undefined}>
             <a href={m.href} aria-current={route === m.route ? "page" : undefined} onClick={() => setOpen(false)}>{m.label}</a>
           </li>
         ))}
@@ -140,66 +144,70 @@ export function App() {
   }, [route]);
 
   return (
-    <div className="shell">
-      <Backdrop />
+    <div className="app">
+      {(route === "check" || route === "notfound") && <Backdrop />}
       <a className="skip" href="#main">Skip to content</a>
       <header className="masthead">
-        <a className="brand" href="#/" aria-label="Checkify home">
-          <Mark size={28} />
-          <span className="wordmark">Checkify</span>
-        </a>
-        <nav aria-label="Main">
-          <ul>
-            {nav.map((n) => (
-              <li key={n.route}>
-                <a href={n.href} aria-current={route === n.route ? "page" : undefined}>{n.label}</a>
-              </li>
-            ))}
-            <MoreMenu route={route} />
-          </ul>
-        </nav>
-        <button
-          type="button"
-          className="theme-toggle"
-          onClick={toggleTheme}
-          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-        >
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-            <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" />
-          </svg>
-        </button>
+        <div className="masthead-inner">
+          <a className="brand" href="#/" aria-label="Checkify home">
+            <Mark size={28} />
+            <span className="wordmark">Checkify</span>
+          </a>
+          <nav aria-label="Main">
+            <ul>
+              {nav.map((n) => (
+                <li key={n.route} className={n.wide ? "nav-wide" : undefined}>
+                  <a href={n.href} aria-current={route === n.route ? "page" : undefined}>{n.label}</a>
+                </li>
+              ))}
+              <MoreMenu route={route} />
+            </ul>
+          </nav>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          >
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
       </header>
 
-      <main id="main" tabIndex={-1}>
-        {route === "check" && <CheckPage />}
-        {route === "compare" && <ComparePage />}
-        {route === "board" && <BoardPage />}
-        {route === "portfolio" && <PortfolioPage />}
-        {route === "how" && <HowPage />}
-        {route === "benchmark" && <BenchmarkPage />}
-        {route === "safety" && <SafetyPage />}
-        {route === "notfound" && <NotFound />}
-      </main>
+      <div className="shell">
+        <main id="main" tabIndex={-1}>
+          {route === "check" && <CheckPage />}
+          {route === "compare" && <ComparePage />}
+          {route === "board" && <BoardPage />}
+          {route === "portfolio" && <PortfolioPage />}
+          {route === "how" && <HowPage />}
+          {route === "benchmark" && <BenchmarkPage />}
+          {route === "safety" && <SafetyPage />}
+          {route === "notfound" && <NotFound />}
+        </main>
 
-      <footer className="footer">
-        {route === "board" && <StatsStrip />}
-        <nav className="footer-links" aria-label="More">
-          <a href="#/safety">Safety and fees</a>
-          <a href="#/how">How it works</a>
-          <a href="#/benchmark">Track record</a>
-          <a href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">Telegram bot</a>
-          <a href="https://github.com/alexcsl/checkify" target="_blank" rel="noreferrer">Source code</a>
-        </nav>
-        <p className="attribution">
-          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Powered by CoinGecko</a>
-          <span>Data provided by CoinGecko. Exit quotes from Jupiter. Mint data from Solana RPC.</span>
-        </p>
-        <p className="fine">
-          Checkify describes market conditions at one moment. It is not financial advice and does not tell you whether a token
-          will go up or down.
-        </p>
-      </footer>
+        <footer className="footer">
+          {route === "board" && <StatsStrip />}
+          <nav className="footer-links" aria-label="More">
+            <a href="#/safety">Safety and fees</a>
+            <a href="#/how">How it works</a>
+            <a href="#/benchmark">Track record</a>
+            <a href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">Telegram bot</a>
+            <a href="https://github.com/alexcsl/checkify" target="_blank" rel="noreferrer">Source code</a>
+          </nav>
+          <p className="attribution">
+            <a href="https://www.coingecko.com" target="_blank" rel="noreferrer">
+              <img src="/coingecko.svg" width="14" height="14" alt="" />
+              Data provided by CoinGecko
+            </a>
+            <span>Quotes from Jupiter. Token data from Solana RPC.</span>
+          </p>
+          <p className="fine">A snapshot of market conditions, not financial advice or a price forecast.</p>
+        </footer>
+      </div>
     </div>
   );
 }

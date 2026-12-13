@@ -1,5 +1,6 @@
 import type { InsiderInfo, LaunchpadInfo, Signal } from "@checkify/core";
-import { humanizeReason, shortAddress, statusLabel, utcStamp } from "../format.ts";
+import { humanizeReason, shortAddress, statusLabel, terms, utcStamp } from "../format.ts";
+import { Term } from "./Term.tsx";
 
 const bucketLabel = (key: string): string => {
   if (key === "top_10") return "Top 10";
@@ -13,12 +14,12 @@ const score = (n: number | null | undefined): string => (typeof n === "number" ?
 function launchpadText(lp: LaunchpadInfo | null): string {
   if (!lp) return "No launchpad record";
   if (lp.completed) return lp.completedAt ? `Graduated ${utcStamp(lp.completedAt)}` : "Graduated";
-  if (lp.graduationPct !== null) return `On the bonding curve, ${pct(lp.graduationPct)} to graduation`;
+  if (lp.graduationPct !== null) return `Bonding curve: ${pct(lp.graduationPct)}`;
   return "Launchpad token, not graduated";
 }
 
 function honeypotText(flag: InsiderInfo["isHoneypot"]): string {
-  if (flag === true) return "Flagged by CoinGecko: holders may not be able to sell it, so the exit test fails";
+  if (flag === true) return "CoinGecko warns you may not be able to sell.";
   if (flag === false) return "Not flagged";
   if (flag === "unknown") return "Unknown to CoinGecko";
   return "No data";
@@ -52,12 +53,11 @@ function DistributionBar({ buckets }: { buckets: NonNullable<InsiderInfo["holder
 export function InsiderPanel({ insider, bundle }: { insider: InsiderInfo | null | undefined; bundle: Signal | undefined }) {
   if (!insider && !bundle) return null;
   const gt = insider?.gtScoreDetails;
+  const top10 = insider?.holderDistribution?.find((b) => b.bucket === "top_10")?.pct ?? null;
   return (
     <section className="insider" aria-labelledby="insider-title">
-      <h2 id="insider-title" className="section-title">Insiders and launch</h2>
-      <p className="section-note">
-        Context for your own judgement. Only the honeypot flag affects the verdict, through the exit test.
-      </p>
+      <h3 id="insider-title" className="sub-title">Holders and launch</h3>
+      <p className="section-note">For context. Only the honeypot flag changes the verdict.</p>
 
       {insider?.holderDistribution && <DistributionBar buckets={insider.holderDistribution} />}
 
@@ -72,6 +72,10 @@ export function InsiderPanel({ insider, bundle }: { insider: InsiderInfo | null 
                   <span className="insider-sub" title={insider.developerAddress}>Wallet {shortAddress(insider.developerAddress)}</span>
                 )}
               </dd>
+            </div>
+            <div>
+              <dt><Term label="Top 10 holders" text={terms.insiders} /></dt>
+              <dd>{top10 !== null ? pct(top10) : "No data"}</dd>
             </div>
             <div>
               <dt>Holders</dt>
@@ -112,28 +116,6 @@ export function InsiderPanel({ insider, bundle }: { insider: InsiderInfo | null 
         )}
       </dl>
 
-      <p className="insider-source">
-        Source: CoinGecko token info and pool trades. Powered by{" "}
-        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
-          CoinGecko
-        </a>
-        .
-      </p>
-      <details className="signal-more">
-        <summary>Data sources</summary>
-        <ul className="source-list">
-          <li>
-            <span>Token info</span>
-            <code>{insider?.endpoint ?? "/onchain/networks/solana/tokens/{token_address}/info"}</code>
-          </li>
-          {bundle && (
-            <li>
-              <span>Launch bundle</span>
-              <code>{bundle.endpoint}</code>
-            </li>
-          )}
-        </ul>
-      </details>
     </section>
   );
 }

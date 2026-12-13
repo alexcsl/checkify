@@ -28,6 +28,11 @@ export function StickySummary({ target, symbol, verdict, inUsd, outUsd, noRoute 
     return () => io.disconnect();
   }, [target]);
 
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-summary", shown);
+    return () => document.documentElement.removeAttribute("data-summary");
+  }, [shown]);
+
   return createPortal(
     <div className={`sticky-summary verdict-${verdict}${shown ? " is-shown" : ""}`} inert={!shown}>
       <div className="sticky-inner">
@@ -43,7 +48,7 @@ export function StickySummary({ target, symbol, verdict, inUsd, outUsd, noRoute 
             {usd(inUsd)} <span aria-hidden="true">→</span> <strong>{noSellRoute}</strong>
           </span>
         )}
-        {safeText && <span className="sticky-safe">Safe size {safeText}</span>}
+        {safeText && <span className="sticky-safe">Safe size: {safeText}</span>}
         {buyLabel && onBuy && (
           <button type="button" className="sticky-buy" onClick={onBuy}>
             {buyLabel}

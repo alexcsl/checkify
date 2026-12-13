@@ -285,7 +285,7 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
   ctx.textAlign = "right";
   ctx.fillStyle = palette.muted;
   setFont(ctx, 400, 22);
-  ctx.fillText("Data: CoinGecko. Quotes: Jupiter.", W - PAD, H - 40);
+  ctx.fillText("Data provided by CoinGecko · Quotes from Jupiter", W - PAD, H - 40);
   ctx.textAlign = "left";
 }
 

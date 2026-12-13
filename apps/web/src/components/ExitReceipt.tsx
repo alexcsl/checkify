@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import type { Verdict } from "@checkify/core";
 import { backUsd, lossTone, lossUsd, noSellRoute, noSellRouteDetail, signedPct, usd, verdictLabel } from "../format.ts";
 
 export function ExitReceipt({
-  inUsd, outUsd, shownOutUsd, verdict, title, caption, size = "large",
+  inUsd, outUsd, shownOutUsd, verdict, title, caption, size = "large", chart, approx = false, children,
 }: {
   inUsd: number;
   outUsd: number | null;
@@ -11,6 +12,9 @@ export function ExitReceipt({
   title?: string;
   caption?: string;
   size?: "large" | "small";
+  chart?: ReactNode;
+  approx?: boolean;
+  children?: ReactNode;
 }) {
   if (outUsd === null) {
     return (
@@ -34,8 +38,10 @@ export function ExitReceipt({
             <span className="receipt-value receipt-out receipt-no-route-text">{noSellRoute}</span>
           </div>
         </div>
+        {chart}
         <p className="receipt-caption">{noSellRouteDetail}</p>
         {caption && <p className="receipt-caption">{caption}</p>}
+        {children}
       </figure>
     );
   }
@@ -62,24 +68,28 @@ export function ExitReceipt({
         </svg>
         <div>
           <span className="receipt-label">You get back</span>
-          <span className={`receipt-value receipt-out loss-${lossTone(finalLossPct)}`}>{backUsd(shown, inUsd)}</span>
+          <span className={`receipt-value receipt-out loss-${lossTone(finalLossPct)}`}>
+            {approx && <span className="receipt-approx">≈</span>}
+            {backUsd(shown, inUsd)}
+          </span>
         </div>
       </div>
-      <div
+      {chart ?? <div
         className="receipt-bar"
         role="img"
         aria-label={`Selling right away returns ${backUsd(outUsd, inUsd)} of ${usd(inUsd)}, a loss of ${lossUsd(inUsd, outUsd)} (${signedPct(-finalLossPct)}).`}
       >
         <span className="receipt-kept" style={{ transform: `scaleX(${keptPct / 100})` }} />
         <span className="receipt-lost" style={{ left: `${keptPct}%` }} />
-      </div>
+      </div>}
       <p className="receipt-foot">
         <span>
           Round-trip cost <strong className="receipt-loss">{lossUsd(inUsd, shown)}</strong>
         </span>
-        <span className="receipt-pct">{signedPct(-lossPct)}</span>
+        <span className={`receipt-pct loss-text-${lossTone(lossPct)}`}>{signedPct(-lossPct)}</span>
       </p>
       {caption && <p className="receipt-caption">{caption}</p>}
+      {children}
     </figure>
   );
 }

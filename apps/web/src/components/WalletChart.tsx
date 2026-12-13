@@ -54,8 +54,8 @@ export function WalletChart({ trades }: { trades: SampleTrade[] | null }) {
   if (!data) {
     return (
       <section className="wallets" aria-labelledby="wallets-title">
-        <h2 id="wallets-title" className="section-title">Who trades it</h2>
-        <p className="section-note">No trade sample was returned for this token, so the wallet chart is empty.</p>
+        <h3 id="wallets-title" className="sub-title">Who trades it</h3>
+        <p className="section-note">No recent trades to show.</p>
       </section>
     );
   }
@@ -71,10 +71,9 @@ export function WalletChart({ trades }: { trades: SampleTrade[] | null }) {
 
   return (
     <section className="wallets" aria-labelledby="wallets-title">
-      <h2 id="wallets-title" className="section-title">Who trades it</h2>
+      <h3 id="wallets-title" className="sub-title">Who trades it</h3>
       <p className="section-note">
-        The {top.length} largest wallets in the sample made {topShare.toFixed(1)}% of its volume. {bothCount} of them both
-        bought and sold, which is what wash trading looks like, and also what arbitrage bots look like.
+        {top.length} wallets made {topShare.toFixed(1)}% of volume. {bothCount} bought and sold, as wash traders and arbitrage bots both do.
       </p>
       <ul className="legend" aria-label="Legend">
         <li><span className="key key-both-buy" />Bought, in a wallet that also sold</li>

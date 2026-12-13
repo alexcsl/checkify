@@ -92,7 +92,7 @@ export function Backdrop() {
     let tone = readRgb("--pass");
     let toneTarget = 0;
     let toneAmt = 0;
-    let alpha = 0.1;
+    let alpha = 0.065;
     const mouse = { x: 0.7, y: 0.6, tx: 0.7, ty: 0.6 };
 
     const readTheme = () => {
@@ -101,7 +101,7 @@ export function Backdrop() {
       const verdict = root.dataset.verdict ?? "";
       if (TONE[verdict]) tone = readRgb(TONE[verdict]!);
       toneTarget = TONE[verdict] ? 1 : 0;
-      alpha = root.dataset.theme === "light" ? 0.11 : 0.085;
+      alpha = root.dataset.theme === "light" ? 0.075 : 0.065;
     };
     readTheme();
     const themeWatch = new MutationObserver(() => {

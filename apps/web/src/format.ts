@@ -1,4 +1,4 @@
-import { defaultPolicy, type RoundTrip, type SignalId, type Source, type Status, type Verdict } from "@checkify/core";
+import { defaultPolicy, type RoundTrip, type Signal, type SignalId, type Source, type Status, type Verdict } from "@checkify/core";
 
 export type QuotedTrip = RoundTrip & { outUsd: number; lossPct: number };
 
@@ -8,7 +8,7 @@ export function isQuoted(r: RoundTrip): r is QuotedTrip {
 }
 
 export const noSellRoute = "No single sell route at this size";
-export const noSellRouteDetail = "Jupiter could not sell the full amount back into the current pool in one swap. Smaller sells still route.";
+export const noSellRouteDetail = "Jupiter can't sell it all back in one swap. Smaller sizes still route.";
 
 export function usd(n: number): string {
   const whole = Math.abs(n - Math.round(n)) < 0.005;
@@ -58,7 +58,22 @@ export function lossTone(lossPct: number): "pass" | "caution" | "fail" {
   const band = defaultPolicy.exitLossPct1x;
   return lossPct > band.fail ? "fail" : lossPct <= band.pass ? "pass" : "caution";
 }
-export const thresholdSentence = "Pass: lose 5% or less at your size. Fail: lose more than 15%.";
+export const thresholdSentence = "Pass: 5% or less. Fail: over 15%.";
+
+/** Rounds down to two significant figures, so a safe size is never overstated: 1,074 becomes 1,000. */
+export function roundDownSig(n: number, digits = 2): number {
+  if (!(n > 0)) return 0;
+  const step = 10 ** Math.max(Math.floor(Math.log10(n)) - digits + 1, 0);
+  return Math.floor(n / step) * step;
+}
+
+export const terms = {
+  priceImpact: "How much your own order moves the price against you.",
+  roundTrip: "What you lose if you buy and sell straight back.",
+  safeExit: "Largest trade that loses 5% or less when sold straight back.",
+  depth: "Money in the pool to buy your tokens when you sell.",
+  insiders: "Share held by top wallets. If they sell, price can drop.",
+} as const;
 
 export function usdCompact(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: n < 1000 ? 0 : 1 });
@@ -134,7 +149,7 @@ export function noSafeSize(safe: { usd: number; maxLossPct: number }, trips: Rou
 
 /** One plain-words reason for a verdict, from the deciding signal and its engine reason. */
 export function plainReason(verdict: Verdict, signal: string | null, reason: string | null): string {
-  if (verdict === "holds") return "every deciding signal passed";
+  if (verdict === "holds") return "all checks passed";
   const text = reason ?? "";
   switch (signal) {
     case "exit_test":
@@ -177,12 +192,132 @@ export const verdictLabel: Record<Verdict, string> = {
   insufficient: "Not verified",
 };
 
-export const verdictSummary: Record<Verdict, string> = {
-  holds: "Every deciding signal passed at this trade size.",
-  caution: "At least one signal is outside its pass range. The reasons are below.",
-  fails: "At least one signal crossed its fail threshold. Getting out may cost more than the chart suggests.",
-  insufficient: "Checkify could not verify this market: there is not enough trade or pool data yet. Unverified long-tail tokens often go bad, so treat it as unproven.",
-};
+/** The line under a verdict when no failing check names the reason itself. */
+export function verdictNote(verdict: Verdict, sizeUsd: number): string | null {
+  if (verdict === "holds") return `All checks passed at ${usd(sizeUsd)}.`;
+  if (verdict === "insufficient") return "Too little data to judge. Treat it as unproven.";
+  return null;
+}
+
+const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+const onePct = (n: number) => `${Number(n.toFixed(1))}%`;
+
+/** One short line naming what a failing or caution check found, with its number where the engine gives one. */
+export function reasonLine(s: Pick<Signal, "id" | "status" | "value" | "reason">, roundTrips: RoundTrip[] | null = null): string {
+  const limit = /\(limit ([^)]+)\)/.exec(s.reason)?.[1];
+  const withLimit = (text: string) => (limit ? `${text} (limit ${limit})` : text);
+  const plain = capitalize(plainReason(s.status === "fail" ? "fails" : s.status === "caution" ? "caution" : "insufficient", s.id, s.reason));
+  if (s.status === "insufficient" && s.id !== "sample_sufficiency") return `${signalLabel[s.id]}: not enough data`;
+  switch (s.id) {
+    case "exit_test": {
+      if (/honeypot/i.test(s.reason)) return "CoinGecko flags it as a honeypot";
+      const trips = [...(roundTrips ?? [])].sort((a, b) => a.multiplier - b.multiplier);
+      const main = trips.find((r) => r.multiplier === 1);
+      if (!main) return plain;
+      if (!isQuoted(main)) return `No single sell route for ${usd(main.inUsd)}`;
+      if (main.lossPct > defaultPolicy.exitLossPct1x.pass) return `Selling ${usd(main.inUsd)} straight back loses ${onePct(main.lossPct)}`;
+      const big = trips.find((r) => r.multiplier === 3);
+      if (big && !isQuoted(big)) return `No single sell route for ${usd(big.inUsd)}`;
+      if (big && big.lossPct > defaultPolicy.exitLossPct3x) return `At ${usd(big.inUsd)}, selling back loses ${onePct(big.lossPct)}`;
+      return plain;
+    }
+    case "turnover":
+      return s.value === null ? plain : withLimit(`24h volume is ${s.value}x the pool`);
+    case "holder_concentration":
+      return s.value === null ? plain : withLimit(`Top 10 wallets hold ${onePct(s.value)} of supply`);
+    case "size_uniformity":
+      return s.value === null ? plain : withLimit(`${onePct(s.value)} of trades are the same size`);
+    case "round_trip_wallets":
+      return s.value === null ? plain : withLimit(`Wallets trading in circles made ${onePct(s.value)} of volume`);
+    case "pool_divergence":
+      return s.value === null ? plain : withLimit(`One pool is priced ${onePct(s.value)} away from the rest`);
+    case "liquidity_age": {
+      const depth = /hold (\$[\d,]+) in reserves against (\$[\d,]+) required/.exec(s.reason);
+      const age = /liquidity is (.+?) old \(minimum (.+?)\)/.exec(s.reason);
+      const parts: string[] = [];
+      if (depth && Number(depth[1]!.replace(/\D/g, "")) < Number(depth[2]!.replace(/\D/g, ""))) parts.push(`Pool holds ${depth[1]}, needs ${depth[2]}`);
+      if (age && s.status !== "pass" && parts.length === 0) parts.push(`Pool is ${age[1]} old, needs ${age[2]}`);
+      if (s.status === "fail" && s.value !== null && !depth) parts.push(`Pool holds only ${usd(s.value)}`);
+      return parts.join("; ") || plain;
+    }
+    case "authorities": {
+      const rwa = /tokenized (\w+)/.exec(s.reason)?.[1];
+      return rwa ? `${plain}, as with most tokenized ${rwa}s` : plain;
+    }
+    default:
+      return plain;
+  }
+}
+
+/** A compact value for a check row: "0.2x pool", "40.4% top 10". Null when the engine gave no number. */
+export function checkValue(s: Pick<Signal, "id" | "status" | "value">): string | null {
+  if (s.value === null || s.status === "insufficient") return null;
+  switch (s.id) {
+    case "exit_test":
+      return s.value < 0.05 ? "under 0.1% lost at your size" : `-${onePct(s.value)} at your size`;
+    case "liquidity_age":
+      return `${usdCompact(s.value)} in pools`;
+    case "pool_divergence":
+      return `${onePct(s.value)} gap`;
+    case "turnover":
+      return `${s.value}x the pool`;
+    case "size_uniformity":
+      return `${onePct(s.value)} same size`;
+    case "holder_concentration":
+      return `top 10 hold ${onePct(s.value)}`;
+    case "authorities":
+      return s.status === "pass" ? "revoked" : null;
+    case "sample_sufficiency":
+      return `${s.value.toLocaleString("en-US")} trades`;
+    case "volume_concentration":
+      return `top 5 made ${onePct(s.value)}`;
+    case "round_trip_wallets":
+    case "launch_bundle":
+      return `${onePct(s.value)} of volume`;
+    default:
+      return null;
+  }
+}
+
+export interface MarketFacts {
+  reserveUsd: number | null;
+  volume24hUsd: number | null;
+  top10Pct: number | null;
+  holders: number | null;
+  poolAge: string | null;
+  gtScore: number | null;
+  rwa: string | null;
+}
+
+/** The CoinGecko market numbers a check already carries, read from its signals and token info. */
+export function marketFacts(signals: Pick<Signal, "id" | "value" | "reason">[], insider: { holderCount: number | null; gtScore: number | null } | null | undefined): MarketFacts {
+  const find = (id: SignalId) => signals.find((s) => s.id === id);
+  const liquidity = find("liquidity_age");
+  const turnover = find("turnover");
+  const holders = find("holder_concentration");
+  const reserveFromTurnover = /pool reserves of \$([\d,]+)/.exec(turnover?.reason ?? "")?.[1];
+  const volume = /24h volume of \$([\d,]+)/.exec(turnover?.reason ?? "")?.[1];
+  const age = /liquidity is (\d+(?:\.\d+)?)(h| days) old/.exec(liquidity?.reason ?? "");
+  const rwa = /tokenized (\w+)/.exec(find("authorities")?.reason ?? "")?.[1] ?? /tokenized (\w+)/.exec(holders?.reason ?? "")?.[1] ?? null;
+  const reserve = liquidity?.value ?? (reserveFromTurnover ? Number(reserveFromTurnover.replace(/,/g, "")) : null);
+  return {
+    reserveUsd: reserve !== null && reserve > 0 ? reserve : null,
+    volume24hUsd: volume ? Number(volume.replace(/,/g, "")) : null,
+    top10Pct: holders?.value ?? null,
+    holders: insider?.holderCount ?? null,
+    poolAge: age ? ageText(Number(age[1]), age[2] === "h" ? "hours" : "days") : null,
+    gtScore: insider?.gtScore ?? null,
+    rwa,
+  };
+}
+
+function ageText(n: number, unit: "hours" | "days"): string {
+  const days = unit === "days" ? n : n / 24;
+  if (days >= 730) return `${(days / 365).toFixed(1)} years`;
+  if (days >= 60) return `${Math.floor(days / 30)} months`;
+  if (days >= 2) return `${Math.floor(days)} days`;
+  return `${Math.round(days * 24)} hours`;
+}
 
 export const statusLabel: Record<Status, string> = {
   pass: "Pass",

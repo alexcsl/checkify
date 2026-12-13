@@ -1,44 +1,51 @@
-import { defaultPolicy, type Signal, type Source, type Status } from "@checkify/core";
-import { humanizeReason, signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
+import { defaultPolicy, type Signal, type Status } from "@checkify/core";
+import { checkValue, humanizeReason, signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
 import { StatusGlyph } from "./StatusGlyph.tsx";
 
 const contextOnly = new Set(defaultPolicy.contextOnlySignals);
 const statusRank: Record<Status, number> = { fail: 0, caution: 1, insufficient: 2, pass: 3 };
-const sourceUrl: Partial<Record<Source, string>> = {
-  coingecko: "https://www.coingecko.com/en/api",
-  jupiter: "https://jup.ag",
-};
 
-function SignalRow({ s, flagged = false }: { s: Signal; flagged?: boolean }) {
-  const src = sourceText(s.source, s.endpoint);
-  const href = sourceUrl[s.source];
+function Meta({ s }: { s: Signal }) {
   return (
-    <li className={`signal status-${s.status}`}>
-      <div className="signal-status">
-        <StatusGlyph status={s.status} />
-        <span>{statusLabel[s.status]}</span>
-      </div>
-      <div className="signal-body">
-        <p className="signal-name">
-          <span>{signalLabel[s.id]}</span>
-          {flagged && href && (
-            <a className="signal-source" href={href} target="_blank" rel="noreferrer" title={src.detail}>
-              {src.name}
-            </a>
-          )}
-        </p>
-        <p className="signal-reason">{humanizeReason(s.reason)}</p>
-        <dl className="signal-meta">
-          <div>
-            <dt>Threshold</dt>
-            <dd>{s.threshold}</dd>
-          </div>
-          <div>
-            <dt>Source</dt>
-            <dd>{src.name}</dd>
-          </div>
-        </dl>
-      </div>
+    <p className="check-meta">
+      <span>Limit: {s.threshold.replace(/<=/g, "≤").replace(/>=/g, "≥")}</span>
+      <span>Source: {sourceText(s.source, s.endpoint).name}</span>
+    </p>
+  );
+}
+
+function FlaggedRow({ s }: { s: Signal }) {
+  return (
+    <li className={`check is-flagged status-${s.status}`}>
+      <p className="check-head">
+        <span className="check-status">
+          <StatusGlyph status={s.status} />
+          {statusLabel[s.status]}
+        </span>
+        <span className="check-name">{signalLabel[s.id]}</span>
+      </p>
+      <p className="check-reason">{humanizeReason(s.reason)}</p>
+      <Meta s={s} />
+    </li>
+  );
+}
+
+function CompactRow({ s }: { s: Signal }) {
+  const value = checkValue(s);
+  return (
+    <li className={`check status-${s.status}`}>
+      <details>
+        <summary>
+          <StatusGlyph status={s.status} />
+          <span className="sr-only">{statusLabel[s.status]}: </span>
+          <span className="check-name">{signalLabel[s.id]}</span>
+          {value && <span className="check-value">{value}</span>}
+        </summary>
+        <div className="check-body">
+          <p className="check-reason">{humanizeReason(s.reason)}</p>
+          <Meta s={s} />
+        </div>
+      </details>
     </li>
   );
 }
@@ -53,55 +60,33 @@ export function Signals({ signals }: { signals: Signal[] }) {
   const passed = deciding.filter((s) => s.status === "pass");
 
   return (
-    <section className="signals" aria-labelledby="signals-title">
-      <h2 id="signals-title" className="section-title">What decides the verdict</h2>
-      <p className="section-note">The verdict is the worst status among these signals. Missing data never produces Market holds.</p>
+    <section className="panel checks" aria-labelledby="checks-title">
+      <div className="panel-head">
+        <h2 id="checks-title" className="section-title">Checks</h2>
+        <p className="section-note">Worst check wins. Missing data never passes.</p>
+      </div>
       {flagged.length > 0 && (
-        <ul className="signal-list">
-          {flagged.map((s) => <SignalRow key={s.id} s={s} flagged />)}
+        <ul className="check-list">
+          {flagged.map((s) => <FlaggedRow key={s.id} s={s} />)}
         </ul>
       )}
       {passed.length > 0 && (
-        <details className="signal-more" open={flagged.length === 0}>
-          <summary>
-            {passed.length} signal{passed.length === 1 ? "" : "s"} passed
-            <span className="signal-more-names">{passed.map((s) => signalLabel[s.id]).join(", ")}</span>
-          </summary>
-          <ul className="signal-list">
-            {passed.map((s) => <SignalRow key={s.id} s={s} />)}
+        <>
+          <h3 className="check-group">Passed</h3>
+          <ul className="check-list is-compact">
+            {passed.map((s) => <CompactRow key={s.id} s={s} />)}
           </ul>
-        </details>
+        </>
       )}
-
       {context.length > 0 && (
-        <details className="signal-more">
-          <summary>Context only, does not change the verdict</summary>
-          <p className="section-note">
-            Shown for context. They do not change the verdict: arbitrage and market-making bots trade the same way wash
-            traders do, and launch bundle detection is not yet validated by the benchmark.
-          </p>
-          <ul className="signal-list">
-            {context.map((s) => <SignalRow key={s.id} s={s} />)}
+        <details className="check-context">
+          <summary>Extra context</summary>
+          <p className="section-note">Not reliable enough yet to change the verdict.</p>
+          <ul className="check-list is-compact">
+            {context.map((s) => <CompactRow key={s.id} s={s} />)}
           </ul>
         </details>
       )}
-
-      <details className="signal-more">
-        <summary>Data sources</summary>
-        <ul className="source-list">
-          {sorted.map((s) => {
-            const src = sourceText(s.source, s.endpoint);
-            return (
-              <li key={s.id}>
-                <span>{signalLabel[s.id]}</span>
-                <span>
-                  {src.name} <code>{src.detail}</code>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </details>
     </section>
   );
 }

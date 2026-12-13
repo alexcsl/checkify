@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CHECK_TIMEOUT_MS, CheckError, checkToken, examples, getBenchmark, getBoard, getQuote, isMint, resolveToken, usingMocks, type BoardItem, type CheckResponse, type QuoteResponse, type ResolveMatch } from "../api.ts";
-import { LiveReceipt, pickShowcase, showcaseItems } from "../components/LiveReceipt.tsx";
-import { SizeSlider, pickSliderToken } from "../components/SizeSlider.tsx";
+import { CHECK_TIMEOUT_MS, CheckError, checkToken, getBenchmark, getBoard, getQuote, isMint, resolveToken, swapAvailable, usingMocks, type BoardItem, type CheckResponse, type QuoteResponse, type ResolveMatch } from "../api.ts";
+import { LiveReceipt, pickShowcase } from "../components/LiveReceipt.tsx";
 import { StickySummary } from "../components/StickySummary.tsx";
 import { BoardList } from "../components/BoardList.tsx";
 import { SharePanel, ShareTriggers, useShareCard } from "../components/ShareCard.tsx";
@@ -12,8 +11,12 @@ import { WalletChart } from "../components/WalletChart.tsx";
 import { BuyLink } from "../components/BuyLink.tsx";
 import { ExitReceipt } from "../components/ExitReceipt.tsx";
 import { ExitHistory } from "../components/ExitHistory.tsx";
-import { defaultPolicy, safeExitSize, type Status } from "@checkify/core";
-import { FEE_BPS, backUsd, duration, feeUsd, noSafeSize, plainReason, shortAddress, signalOrder, sizeError, timeAgo, tokenSymbol, tokenTitle, usd, usdCompact, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
+import { ExitCurve } from "../components/ExitCurve.tsx";
+import { CoinGeckoCredit, MarketStrip } from "../components/MarketStrip.tsx";
+import { Term } from "../components/Term.tsx";
+import { useWallets } from "../wallet.ts";
+import { defaultPolicy, safeExitSize, type RoundTrip, type SafeExitSize, type Signal, type Status } from "@checkify/core";
+import { FEE_BPS, MIN_SIZE_USD, duration, feeUsd, reasonLine, roundDownSig, shortAddress, signalOrder, sizeError, terms, timeAgo, tokenSymbol, usd, usdCompact, utcStamp, verdictLabel, verdictNote } from "../format.ts";
 
 const DEFAULT_SIZE = 500;
 const SLOW_MS = 8_000;
@@ -44,6 +47,26 @@ type State =
   | { kind: "done"; result: CheckResponse; requestedSize: number };
 
 const LINK_PATTERN = /^(https?:\/\/|www\.)|\b(pump\.fun|dexscreener\.com|birdeye\.so|geckoterminal\.com|solscan\.io|jup\.ag)\b/i;
+
+type TryToken = { mint: string; symbol: string; note: string; size?: number };
+
+const STATIC_TRY: TryToken[] = [
+  { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", symbol: "BONK", note: "Deep pool" },
+  { mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", symbol: "WIF", note: "Large memecoin" },
+  { mint: "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8", symbol: "SPCXx", note: "Tokenized stock" },
+];
+
+/** A failing token from the live board leads the examples, so one click shows a real trap. */
+function tryTokens(board: BoardItem[]): TryToken[] {
+  const fails = board.filter((b) => b.verdict === "fails").sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt));
+  const trap = fails.find((b) => b.reasonSignal === "exit_test" && b.exitLossPct !== null && b.exitLossPct >= 10 && b.exitLossPct <= 80) ?? fails[0];
+  const live: TryToken[] = trap
+    ? [{ mint: trap.mint, symbol: tokenSymbol(trap.symbol, trap.mint), note: trap.reasonSignal === "exit_test" ? "Thin pool" : "Failed recently", size: trap.sizeUsd }]
+    : [];
+  return [...live, ...STATIC_TRY.filter((t) => t.mint !== trap?.mint)];
+}
+
+const canPaste = typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 
 export function CheckPage() {
   const initial = readQuery();
@@ -82,6 +105,7 @@ export function CheckPage() {
     const controller = new AbortController();
     abortRef.current = controller;
     const startedAt = Date.now();
+    setSize(String(nextSize));
     setState({ kind: "loading", mint: nextMint, quote: null, startedAt, slow: false });
     window.scrollTo(0, 0);
     window.history.replaceState(null, "", `#/?mint=${encodeURIComponent(nextMint)}&size=${nextSize}`);
@@ -180,6 +204,19 @@ export function CheckPage() {
     void submit(mint, Number(size));
   }
 
+  async function paste() {
+    const field = document.getElementById("mint");
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) return field?.focus();
+      setMint(text);
+      if (isMint(text) || LINK_PATTERN.test(text)) void submit(text, Number(size) || DEFAULT_SIZE);
+      else field?.focus();
+    } catch {
+      field?.focus();
+    }
+  }
+
   function edit() {
     setEditing(true);
     requestAnimationFrame(() => document.getElementById("mint")?.focus());
@@ -195,116 +232,132 @@ export function CheckPage() {
         ? shortAddress(state.mint)
         : null;
   const collapsed = barSymbol !== null && !editing;
+  const idle = state.kind === "idle";
+  const showExtras = idle || state.kind === "error";
 
   return (
     <>
-      <div className={`hero${state.kind === "idle" ? "" : " is-compact"}${state.kind === "done" ? " is-done" : ""}`}>
-      <div className="hero-main">
-      {state.kind === "idle" && (
-        <section className="intro" aria-labelledby="intro-title">
-          <h1 id="intro-title">See your exit <span>before you buy.</span></h1>
-          <p>Checkify quotes a Jupiter buy and an instant sell at your trade size, then names the one check behind the verdict.</p>
-        </section>
-      )}
+      <div className={`hero${idle ? "" : " is-compact"}`}>
+        <div className="hero-main">
+          {idle && (
+            <section className="intro" aria-labelledby="intro-title">
+              <a className="proof" href="#/benchmark">
+                Every verdict is graded 24h later. <span>Track record</span>
+              </a>
+              <h1 id="intro-title">See your exit before you buy.</h1>
+              <p>Paste a Solana token. See what you'd get back if you bought and sold right now.</p>
+            </section>
+          )}
 
-      {barSymbol !== null && (
-        <div className={`ticket-bar${collapsed ? "" : " is-open"}`}>
-          <span className="ticket-bar-text">
-            {barSymbol} <span aria-hidden="true">·</span> {usd(Number(size) || DEFAULT_SIZE)}
-          </span>
-          <button type="button" className="buy-text" onClick={edit} aria-expanded={!collapsed} aria-controls="check-form">
-            Edit<span className="sr-only"> token or size</span>
-          </button>
-        </div>
-      )}
-
-      <form id="check-form" className={`ticket${collapsed ? " is-collapsed" : ""}`} onSubmit={onSubmit} aria-label="Check a token">
-        <div className="field field-mint">
-          <label htmlFor="mint">Token address or link</label>
-          <input
-            id="mint"
-            name="mint"
-            value={mint}
-            onChange={(e) => setMint(e.target.value)}
-            onPaste={(e) => {
-              const pasted = e.clipboardData.getData("text").trim();
-              if (!isMint(pasted) && !LINK_PATTERN.test(pasted)) return;
-              e.preventDefault();
-              setMint(pasted);
-              void submit(pasted, Number(size) || DEFAULT_SIZE);
-            }}
-            placeholder="Mint, pump.fun or DexScreener link, $TICKER"
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={mintInvalid || undefined}
-            aria-describedby={mintInvalid ? "check-error" : undefined}
-            required
-          />
-        </div>
-        <div className="field field-size">
-          <label htmlFor="size">Trade size</label>
-          <div className="size-input">
-            <span aria-hidden="true">$</span>
-            <input
-              id="size"
-              name="size"
-              inputMode="decimal"
-              value={size}
-              onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))}
-              aria-invalid={sizeInvalid || undefined}
-              aria-describedby={sizeInvalid ? "size-unit check-error" : "size-unit"}
-              required
-            />
-            <span id="size-unit" className="unit">USD</span>
-          </div>
-        </div>
-        <button type="submit" className="primary has-icon" disabled={busy}>
-          <span>{state.kind === "resolving" ? "Finding token" : state.kind === "loading" ? "Checking" : "Check exit"}</span>
-          <ArrowIcon />
-        </button>
-      </form>
-
-      {state.kind === "error" && (
-        <p id="check-error" className="error-line field-error" role="alert">
-          {state.message}
-        </p>
-      )}
-
-      <div className="examples">
-        <span id="examples-label">{usingMocks ? "Recorded examples" : "Try"}</span>
-        <ul aria-labelledby="examples-label">
-          {examples.map((ex) => (
-            <li key={ex.mint}>
-              <button
-                type="button"
-                className="example-link"
-                onClick={() => {
-                  setMint(ex.mint);
-                  void run(ex.mint, Number(size) || DEFAULT_SIZE);
-                }}
-              >
-                {ex.symbol.replace(/^\$/, "")}
+          {barSymbol !== null && (
+            <div className={`ticket-bar${collapsed ? "" : " is-open"}`}>
+              <span className="ticket-bar-text">
+                <span className="ticket-bar-label">Checking</span> {barSymbol} <span aria-hidden="true">·</span> {usd(Number(size) || DEFAULT_SIZE)}
+              </span>
+              <button type="button" className="mini-btn" onClick={edit} aria-expanded={!collapsed} aria-controls="check-form">
+                Edit<span className="sr-only"> token or size</span>
               </button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+
+          <div className={`tray ticket-tray${collapsed ? " is-collapsed" : ""}`}>
+            <form id="check-form" className="ticket" onSubmit={onSubmit} aria-label="Check a token">
+              <div className="field field-mint">
+                <label htmlFor="mint">Token</label>
+                <div className="mint-input">
+                  <input
+                    id="mint"
+                    name="mint"
+                    value={mint}
+                    onChange={(e) => setMint(e.target.value)}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData("text").trim();
+                      if (!isMint(pasted) && !LINK_PATTERN.test(pasted)) return;
+                      e.preventDefault();
+                      setMint(pasted);
+                      void submit(pasted, Number(size) || DEFAULT_SIZE);
+                    }}
+                    placeholder="Address, link or $TICKER"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={mintInvalid || undefined}
+                    aria-describedby={mintInvalid ? "check-error" : undefined}
+                    required
+                  />
+                  {canPaste && !mint && (
+                    <button type="button" className="paste-btn" onClick={() => void paste()}>
+                      Paste
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="field field-size">
+                <label htmlFor="size">Trade size</label>
+                <div className="size-input">
+                  <span aria-hidden="true">$</span>
+                  <input
+                    id="size"
+                    name="size"
+                    inputMode="decimal"
+                    value={size}
+                    onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))}
+                    aria-invalid={sizeInvalid || undefined}
+                    aria-describedby={sizeInvalid ? "size-unit check-error" : "size-unit"}
+                    required
+                  />
+                  <span id="size-unit" className="unit">USD</span>
+                </div>
+              </div>
+              <button type="submit" className="primary has-icon" disabled={busy}>
+                <span>{state.kind === "resolving" ? "Finding token" : state.kind === "loading" ? "Checking" : "Check exit"}</span>
+                <ArrowIcon />
+              </button>
+            </form>
+          </div>
+
+          {state.kind === "error" && (
+            <p id="check-error" className="error-line field-error" role="alert">
+              {state.message}
+            </p>
+          )}
+
+          {(showExtras || editing) && (
+            <>
+              <div className="try">
+                <span id="try-label">Try</span>
+                <ul aria-labelledby="try-label">
+                  {tryTokens(boardFailed ? [] : board).map((ex) => (
+                    <li key={ex.mint}>
+                      <button
+                        type="button"
+                        className="try-chip"
+                        onClick={() => {
+                          setMint(ex.mint);
+                          void run(ex.mint, ex.size ?? (Number(size) || DEFAULT_SIZE));
+                        }}
+                      >
+                        <span className="try-symbol">{ex.symbol}</span>
+                        <span className="try-note">{ex.note}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="hero-meta">
+                <span>
+                  Free, no wallet needed. <a href="#/safety">We never hold funds.</a>
+                </span>
+                <span className="hero-credit">
+                  <CoinGeckoCredit /> <span aria-hidden="true">·</span> Quotes from Jupiter
+                </span>
+              </p>
+            </>
+          )}
+        </div>
+        {idle && !boardFailed && <HeroExample items={board} />}
       </div>
 
-      <p className="trust-line">
-        Free to check, no wallet needed. Checkify never holds funds. <a href="#/safety">How it stays safe</a>
-      </p>
-      {state.kind === "idle" && (
-        <p className="hero-powered">
-          Market data <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">powered by CoinGecko</a>
-        </p>
-      )}
-      </div>
-      {state.kind === "idle" && !boardFailed && <HeroExample items={board} />}
-      </div>
-
-      {state.kind === "idle" && <Differences items={board} />}
-
-      {recent.length > 0 && (state.kind === "idle" || state.kind === "error") && (
+      {recent.length > 0 && showExtras && (
         <section className="recent" aria-labelledby="recent-title">
           <div className="recent-head">
             <h2 id="recent-title" className="subsection-title">Checked recently</h2>
@@ -315,7 +368,6 @@ export function CheckPage() {
             compact
             onPick={(item) => {
               setMint(item.mint);
-              setSize(String(item.sizeUsd));
               void run(item.mint, item.sizeUsd);
             }}
           />
@@ -323,14 +375,16 @@ export function CheckPage() {
       )}
 
       <div aria-live="polite">
-        {state.kind === "loading" && <LoadingResult quote={state.quote} slow={state.slow} onCancel={() => abortRef.current?.abort()} />}
-        {state.kind === "resolving" && <p className="status-line">Finding the token for {state.query.length > 48 ? `${state.query.slice(0, 45)}...` : state.query}.</p>}
-        {state.kind === "stalled" && <StalledResult quote={state.quote} onRetry={() => void run(state.mint, state.size)} />}
+        {state.kind === "loading" && <LoadingResult quote={state.quote} size={Number(size) || DEFAULT_SIZE} slow={state.slow} onCancel={() => abortRef.current?.abort()} />}
+        {state.kind === "resolving" && <p className="status-line">Finding {state.query.length > 48 ? `${state.query.slice(0, 45)}...` : state.query}.</p>}
+        {state.kind === "stalled" && <StalledResult quote={state.quote} size={state.size} onRetry={() => void run(state.mint, state.size)} />}
       </div>
 
       {state.kind === "pick" && (
         <div className="pick" ref={pickRef} tabIndex={-1} role="region" aria-labelledby="pick-title">
-          <h2 id="pick-title" className="subsection-title">Several tokens match &ldquo;{state.query}&rdquo;. Pick one.</h2>
+          <h2 id="pick-title" className="subsection-title">
+            {state.matches.length} tokens match &ldquo;{state.query}&rdquo;. Pick the address you expect.
+          </h2>
           <ul className="pick-list">
             {state.matches.map((m) => (
               <li key={m.mint}>
@@ -345,7 +399,7 @@ export function CheckPage() {
                   <span className="pick-symbol">{m.symbol ? m.symbol.replace(/^\$/, "") : shortAddress(m.mint)}</span>
                   {m.name && m.name.toLowerCase() !== (m.symbol ?? "").replace(/^\$/, "").toLowerCase() && <span className="pick-name">{m.name}</span>}
                   <span className="pick-meta">
-                    {[m.listed ? "Listed on CoinGecko" : null, m.reserveUsd !== null ? `${usdCompact(m.reserveUsd)} liquidity` : null, m.dex, shortAddress(m.mint)].filter(Boolean).join(" · ")}
+                    {[m.listed ? "Listed on CoinGecko" : null, m.reserveUsd !== null ? `${usdCompact(m.reserveUsd)} in pool` : null, m.dex, shortAddress(m.mint)].filter(Boolean).join(" · ")}
                   </span>
                 </button>
               </li>
@@ -356,35 +410,48 @@ export function CheckPage() {
 
       {state.kind === "done" && (
         <div className="result" ref={resultRef} tabIndex={-1} aria-label="Check result">
-          <Result result={state.result} requestedSize={state.requestedSize} onRecheck={() => void run(state.result.mint, state.requestedSize)} onNewCheck={newCheck} />
+          <Result
+            result={state.result}
+            requestedSize={state.requestedSize}
+            onRecheck={() => void run(state.result.mint, state.requestedSize)}
+            onCheckSize={(next) => void run(state.result.mint, next)}
+            onNewCheck={newCheck}
+          />
         </div>
       )}
     </>
   );
 }
 
-function Result({ result, requestedSize, onRecheck, onNewCheck }: { result: CheckResponse; requestedSize: number; onRecheck: () => void; onNewCheck: () => void }) {
-  const worst: Record<CheckResponse["verdict"], Status | null> = { holds: null, caution: "caution", fails: "fail", insufficient: "insufficient" };
-  const decidedBy = result.signals
-    .filter((s) => s.status === worst[result.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id))
-    .sort((a, b) => signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
-  const name = tokenTitle(result.token, result.mint);
-  const cause = decidedBy[0] ? plainReason(result.verdict, decidedBy[0].id, decidedBy[0].reason) : null;
+const contextOnly = new Set(defaultPolicy.contextOnlySignals);
+const statusRank: Record<Status, number> = { fail: 0, caution: 1, insufficient: 2, pass: 3 };
+
+function Result({
+  result, requestedSize, onRecheck, onCheckSize, onNewCheck,
+}: {
+  result: CheckResponse;
+  requestedSize: number;
+  onRecheck: () => void;
+  onCheckSize: (sizeUsd: number) => void;
+  onNewCheck: () => void;
+}) {
+  const flagged: Signal[] = result.signals
+    .filter((s) => !contextOnly.has(s.id) && (s.status === "fail" || s.status === "caution" || (s.status === "insufficient" && result.verdict === "insufficient")))
+    .sort((a, b) => statusRank[a.status] - statusRank[b.status] || signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
+  const note = flagged.length === 0 || result.verdict === "insufficient" ? verdictNote(result.verdict, requestedSize) : null;
   const exitStatus = result.signals.find((s) => s.id === "exit_test")?.status;
   const canBuy = (result.verdict === "holds" || result.verdict === "caution") && (exitStatus === "pass" || exitStatus === "caution");
-  const buyLabel = canBuy ? `Buy ${usd(requestedSize)} via Jupiter` : null;
+  const wallets = useWallets();
+  const direct = !swapAvailable || wallets.length === 0;
+  const [buyOpen, setBuyOpen] = useState(false);
   const unverified = useUnverifiedRecord(result.verdict === "insufficient");
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
   const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
-  const safeText = !safe
-    ? null
-    : safe.kind === "below"
-      ? noSafeSize(safe, result.roundTrips)
-      : safe.kind === "above"
-        ? `over ${usd(safe.usd)}`
-        : `about ${usd(Math.floor(safe.usd / 10) * 10)}`;
   const heroRef = useRef<HTMLElement>(null);
-  const share = useShareCard({ result, requestedSize, reason: decidedBy[0]?.reason.split(/(?<=\.)\s/)[0] ?? null });
+  const share = useShareCard({ result, requestedSize, reason: flagged[0]?.reason.split(/(?<=\.)\s/)[0] ?? null });
+  const symbol = tokenSymbol(result.token?.symbol, result.mint);
+  const buyHref = `https://jup.ag/swap/USDC-${result.mint}`;
+
   useEffect(() => {
     document.documentElement.dataset.verdict = result.verdict;
     return () => {
@@ -393,135 +460,265 @@ function Result({ result, requestedSize, onRecheck, onNewCheck }: { result: Chec
   }, [result.verdict]);
   useEffect(() => {
     const previous = document.title;
-    document.title = `${tokenSymbol(result.token?.symbol, result.mint)}: ${verdictLabel[result.verdict]} | Checkify`;
+    document.title = `${symbol}: ${verdictLabel[result.verdict]} | Checkify`;
     return () => {
       document.title = previous;
     };
-  }, [result.token?.symbol, result.mint, result.verdict]);
+  }, [symbol, result.verdict]);
+  useEffect(() => setBuyOpen(false), [result]);
+
+  function goToBuy() {
+    const el = document.getElementById("receipt-buy");
+    if (!el) return;
+    if (!direct) setBuyOpen(true);
+    el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+  }
+
+  const buyOff =
+    result.verdict === "fails"
+      ? "Buying is off: this market failed."
+      : result.verdict === "insufficient"
+        ? "Buying is off: not verified."
+        : "Buying is off: the exit at this size did not pass.";
+
   return (
     <>
       <StickySummary
         target={heroRef}
-        symbol={result.token ? result.token.symbol.replace(/^\$/, "") : shortAddress(result.mint)}
+        symbol={symbol}
         verdict={result.verdict}
         inUsd={main?.inUsd ?? null}
         outUsd={main?.outUsd ?? null}
         noRoute={main?.sellLimit === "exceeds_depth"}
-        safeText={safe?.kind === "below" ? "none" : safeText}
-        buyLabel={buyLabel}
+        safeText={!safe ? null : safe.kind === "below" ? "none" : safe.kind === "above" ? `over ${usd(safe.usd)}` : `about ${usd(roundDownSig(safe.usd))}`}
+        buyLabel={canBuy ? `Buy ${usd(requestedSize)}` : null}
         onBuy={goToBuy}
         onNewCheck={onNewCheck}
       />
       {usingMocks && requestedSize !== result.sizeUsd && (
-        <p className="notice">
-          This preview shows recorded quotes for {usd(result.sizeUsd)}, not your size.
-        </p>
+        <p className="notice">This preview shows recorded quotes for {usd(result.sizeUsd)}, not your size.</p>
       )}
 
       <section ref={heroRef} className={`verdict result-hero verdict-${result.verdict}`} aria-labelledby="verdict-title">
         <div className="verdict-side">
-        <div className="verdict-head">
-          <p className="token-name">{name}</p>
-          <h2 id="verdict-title">{verdictLabel[result.verdict]}</h2>
-          {cause && (
-            <p className="verdict-cause">
-              {cause[0]!.toUpperCase() + cause.slice(1)}
-              {decidedBy.length > 1 ? `, and ${decidedBy.length - 1} more below` : ""}.
-            </p>
-          )}
-          <p className="verdict-summary">{verdictSummary[result.verdict]}</p>
-          {unverified && (
-            <p className="verdict-summary">
-              In our track record, {unverified.bad} of {unverified.total} tokens we could not verify went bad within 24h.
-            </p>
-          )}
-        </div>
-        <dl className="verdict-meta">
-          {safeText && (
-            <div className="meta-strong">
-              <dt>Safe exit size</dt>
-              <dd>
-                {safeText}
-                {safe!.kind !== "below" && <span className="meta-hint"> with {safe!.maxLossPct}% or less lost</span>}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>Confidence</dt>
-            <dd>{result.confidence[0]!.toUpperCase() + result.confidence.slice(1)}</dd>
+          <div className="verdict-head">
+            <TokenIdentity token={result.token} mint={result.mint} />
+            <h2 id="verdict-title">{verdictLabel[result.verdict]}</h2>
           </div>
-          <div>
-            <dt>Checked</dt>
-            <dd>
-              <time dateTime={result.asOf} title={utcStamp(result.asOf)}>{timeAgo(result.asOf)}</time>{" "}
-              <button type="button" className="buy-text" onClick={onRecheck}>Re-check now</button>
-            </dd>
-          </div>
-          <div>
-            <dt>Mint</dt>
-            <dd className="mono-ish" title={result.mint}>{shortAddress(result.mint)}</dd>
-          </div>
-        </dl>
-        </div>
-        {main && (
-          <div className="result-receipt">
-            <ExitReceipt inUsd={main.inUsd} outUsd={main.outUsd} verdict={result.verdict} />
-            {buyLabel && (
-              <>
-                <p className="fee-note">
-                  Buying through Checkify adds a {FEE_BPS / 100}% fee ({feeUsd(requestedSize)} at {usd(requestedSize)}).
-                </p>
-                <button type="button" className="primary has-icon receipt-buy" onClick={goToBuy}>
-                  <span>{buyLabel}</span>
-                  <ArrowIcon />
-                </button>
-              </>
+          <div className="verdict-body">
+            {result.verdict !== "insufficient" && flagged.length > 0 && (
+              <ul className="reasons" aria-label="Why">
+                {flagged.map((s) => (
+                  <li key={s.id} className={`reason status-${s.status}`}>
+                    {reasonLine(s, result.roundTrips)}
+                  </li>
+                ))}
+              </ul>
             )}
+            {note && <p className="verdict-note">{note}</p>}
+            {result.verdict === "insufficient" && flagged.length > 0 && (
+              <ul className="reasons" aria-label="Missing">
+                {flagged.map((s) => (
+                  <li key={s.id} className={`reason status-${s.status}`}>
+                    {reasonLine(s, result.roundTrips)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {unverified && (
+              <p className="verdict-note">
+                {unverified.bad} of {unverified.total} unverified tokens went bad within a day.
+              </p>
+            )}
+            <SafeSize safe={safe} trips={result.roundTrips} requestedSize={requestedSize} onCheckSize={onCheckSize} />
+            <p className="verdict-meta">
+              <span>
+                Checked <time dateTime={result.asOf} title={utcStamp(result.asOf)}>{timeAgo(result.asOf)}</time>
+              </span>
+              <button type="button" className="mini-btn" onClick={onRecheck}>Re-check</button>
+              {result.confidence !== "high" && <span>Confidence: {result.confidence}</span>}
+            </p>
+          </div>
+        </div>
+        {main ? (
+          <div className="result-receipt">
+            <div className="tray">
+              <ExitReceipt
+                inUsd={main.inUsd}
+                outUsd={main.outUsd}
+                verdict={result.verdict}
+                chart={<ExitCurve points={curveOf(result.roundTrips)} sizeUsd={main.inUsd} safe={safe} readout />}
+              >
+                {canBuy ? (
+                  <div className="receipt-actions">
+                    {direct ? (
+                      <>
+                        <a id="receipt-buy" className="primary has-icon receipt-buy" href={buyHref} target="_blank" rel="noreferrer">
+                          <span>Buy {usd(requestedSize)} on Jupiter</span>
+                          <ArrowIcon />
+                          <span className="sr-only"> (opens jup.ag in a new tab)</span>
+                        </a>
+                        <p className="fee-note">No wallet found here. Jupiter quotes again before you sign.</p>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          id="receipt-buy"
+                          type="button"
+                          className="primary has-icon receipt-buy"
+                          aria-expanded={buyOpen}
+                          aria-controls="buy"
+                          onClick={() => setBuyOpen((o) => !o)}
+                        >
+                          <span>Buy {usd(requestedSize)}</span>
+                          <ArrowIcon />
+                        </button>
+                        <p className="fee-note">
+                          Amounts are before fees. {FEE_BPS / 100}% Checkify fee: {feeUsd(requestedSize)}.
+                        </p>
+                        {buyOpen && <BuyLink mint={result.mint} verdict={result.verdict} sizeUsd={requestedSize} />}
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <p className="receipt-off">{buyOff}</p>
+                )}
+              </ExitReceipt>
+            </div>
+            <ShareTriggers share={share} />
+          </div>
+        ) : (
+          <div className="result-receipt">
+            <p className="receipt-off">No quote at {usd(requestedSize)}. Try a smaller size.</p>
             <ShareTriggers share={share} />
           </div>
         )}
       </section>
 
-      {!main && (
-        <div className="share share-bar">
-          <ShareTriggers share={share} />
-        </div>
-      )}
+      <MarketStrip result={result} />
       <SharePanel share={share} />
 
-      <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} hideHeadline={Boolean(main)} />
+      <div className="result-panels">
+        <Signals signals={result.signals} />
+        <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} />
+        {!usingMocks && <ExitHistory mint={result.mint} sizeUsd={result.sizeUsd} refreshKey={result.asOf} />}
+        <details className="panel more-details">
+          <summary>
+            <span className="section-title">Holders, launch and wallets</span>
+            <span className="more-hint">For context</span>
+          </summary>
+          <div className="more-body">
+            <InsiderPanel insider={result.insider} bundle={result.signals.find((s) => s.id === "launch_bundle")} />
+            <WalletChart trades={result.trades ?? null} />
+          </div>
+        </details>
+      </div>
 
-      <p className="compare-link">
-        <a href={`#/compare?a=${encodeURIComponent(result.mint)}&size=${result.sizeUsd}`}>Compare this exit with another token</a>
+      <p className="result-meta">
+        <span>
+          Sample: {result.sample.trades.toLocaleString("en-US")} trades, {result.sample.wallets.toLocaleString("en-US")} wallets,{" "}
+          {duration(result.sample.spanMinutes)}
+        </span>
+        <span>Policy {result.policyVersion}, engine {result.engineVersion}</span>
+        <span>Sources: CoinGecko, Jupiter, Solana RPC</span>
+        <a href={`#/compare?a=${encodeURIComponent(result.mint)}&size=${result.sizeUsd}`}>Compare tokens</a>
       </p>
-
-      {!usingMocks && <ExitHistory mint={result.mint} sizeUsd={result.sizeUsd} refreshKey={result.asOf} />}
-
-      <p className="sample-line">
-        Sample: {result.sample.trades.toLocaleString("en-US")} trades over {duration(result.sample.spanMinutes)} from{" "}
-        {result.sample.wallets.toLocaleString("en-US")} wallets. Engine {result.engineVersion}, policy {result.policyVersion}.
-      </p>
-
-      <InsiderPanel insider={result.insider} bundle={result.signals.find((s) => s.id === "launch_bundle")} />
-
-      <Signals signals={result.signals} />
-
-      <WalletChart trades={result.trades ?? null} />
-
-      {canBuy ? (
-        <BuyLink mint={result.mint} verdict={result.verdict} sizeUsd={requestedSize} />
-      ) : (
-        <section className={`buy${result.verdict === "fails" ? " buy-fails" : ""}`} aria-label="Buy">
-          <p>
-            {result.verdict === "fails"
-              ? "No in-app buy: this market failed the check."
-              : result.verdict === "insufficient"
-                ? "No in-app buy: this market could not be verified."
-                : "No in-app buy: the exit at this size did not pass."}
-          </p>
-        </section>
-      )}
     </>
+  );
+}
+
+function curveOf(trips: RoundTrip[] | null) {
+  return [...(trips ?? [])].sort((a, b) => a.inUsd - b.inUsd).map((r) => ({ inUsd: r.inUsd, lossPct: r.lossPct, outUsd: r.outUsd }));
+}
+
+function TokenIdentity({ token, mint }: { token: CheckResponse["token"]; mint: string }) {
+  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  const symbol = tokenSymbol(token?.symbol, mint);
+  const name = token?.name && token.name.toLowerCase() !== symbol.toLowerCase() ? token.name : null;
+  useEffect(() => {
+    if (copied === "idle") return;
+    const id = window.setTimeout(() => setCopied("idle"), 2000);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(mint);
+      setCopied("done");
+    } catch {
+      setCopied("failed");
+    }
+  }
+  return (
+    <div className="token-id">
+      <p className="token-line">
+        <span className="token-symbol">{symbol}</span>
+        {name && <span className="token-fullname">{name}</span>}
+      </p>
+      <p className="token-mint">
+        <code title={mint}>{shortAddress(mint)}</code>
+        <button type="button" className="mini-btn" onClick={() => void copy()}>
+          {copied === "done" ? "Copied" : "Copy"}
+          <span className="sr-only"> token address</span>
+        </button>
+        <a className="mini-btn" href={`https://solscan.io/token/${mint}`} target="_blank" rel="noreferrer">
+          Solscan<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        <span className="sr-only" role="status">{copied === "done" ? "Address copied." : copied === "failed" ? "Could not copy." : ""}</span>
+      </p>
+    </div>
+  );
+}
+
+function SafeSize({
+  safe, trips, requestedSize, onCheckSize,
+}: {
+  safe: SafeExitSize | null;
+  trips: RoundTrip[] | null;
+  requestedSize: number;
+  onCheckSize: (sizeUsd: number) => void;
+}) {
+  if (!safe) return null;
+  const label = <Term label="Safe exit size" text={terms.safeExit} />;
+  if (safe.kind === "below") {
+    const smaller = Math.max(MIN_SIZE_USD, roundDownSig(safe.usd / 2.5));
+    const noRoute = trips?.some((r) => r.inUsd === safe.usd && r.sellLimit === "exceeds_depth");
+    return (
+      <div className="safe is-none">
+        <p className="safe-label">{label}</p>
+        <p className="safe-value">No safe size</p>
+        <p className="safe-note">{noRoute ? `Even ${usd(safe.usd)} has no single sell route.` : `Even ${usd(safe.usd)} loses over ${safe.maxLossPct}%.`}</p>
+        {smaller < safe.usd && (
+          <button type="button" className="secondary small" onClick={() => onCheckSize(smaller)}>
+            Try {usd(smaller)}
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (safe.kind === "above") {
+    return (
+      <div className="safe">
+        <p className="safe-label">{label}</p>
+        <p className="safe-value">Over {usd(safe.usd)}</p>
+        <p className="safe-note">Every quoted size loses {safe.maxLossPct}% or less.</p>
+      </div>
+    );
+  }
+  const rounded = roundDownSig(safe.usd);
+  return (
+    <div className="safe">
+      <p className="safe-label">{label}</p>
+      <p className="safe-value">About {usd(rounded)}</p>
+      <p className="safe-note">
+        {requestedSize > safe.usd ? `Your ${usd(requestedSize)} is past it.` : `Above that, you lose over ${safe.maxLossPct}%.`}
+      </p>
+      {rounded >= MIN_SIZE_USD && rounded !== requestedSize && (
+        <button type="button" className="secondary small" onClick={() => onCheckSize(rounded)}>
+          Check {usd(rounded)}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -533,13 +730,6 @@ export function ArrowIcon() {
       </svg>
     </span>
   );
-}
-
-function goToBuy() {
-  const el = document.getElementById("buy");
-  if (!el) return;
-  el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-  el.focus({ preventScroll: true });
 }
 
 function useUnverifiedRecord(enabled: boolean): { bad: number; total: number } | null {
@@ -578,9 +768,9 @@ function HeroExample({ items }: { items: BoardItem[] }) {
   );
 }
 
-const STEPS = ["Quoting the buy and the instant sell", "Reading pool trades and holders", "Scoring the market"];
+const STEPS = ["Quoting buy and sell", "Reading trades and holders", "Deciding"];
 
-function LoadingResult({ quote, slow, onCancel }: { quote: QuoteResponse | null; slow: boolean; onCancel: () => void }) {
+function LoadingResult({ quote, size, slow, onCancel }: { quote: QuoteResponse | null; size: number; slow: boolean; onCancel: () => void }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
     const ids = [window.setTimeout(() => setStep(1), 900), window.setTimeout(() => setStep(2), 2600)];
@@ -599,7 +789,6 @@ function LoadingResult({ quote, slow, onCancel }: { quote: QuoteResponse | null;
             </li>
           ))}
         </ol>
-        <div className="loading-drain" aria-hidden="true" />
         {slow && (
           <p className="status-line">
             Taking longer than usual.{" "}
@@ -609,66 +798,46 @@ function LoadingResult({ quote, slow, onCancel }: { quote: QuoteResponse | null;
       </div>
       <div className="result-receipt">
         {main ? (
-          <ExitReceipt inUsd={main.inUsd} outUsd={main.outUsd} verdict="insufficient" caption="Exit quoted. The verdict follows in a moment." />
+          <div className="tray">
+            <ExitReceipt
+              inUsd={main.inUsd}
+              outUsd={main.outUsd}
+              verdict="insufficient"
+              caption="Price is in. Verdict next."
+              chart={<ExitCurve points={curveOf(quote!.roundTrips)} sizeUsd={main.inUsd} safe={safeExitSize(quote!.roundTrips, defaultPolicy.exitLossPct1x.pass)} />}
+            />
+          </div>
         ) : (
-          <div className="skeleton receipt-skeleton" />
+          <div className="skeleton receipt-skeleton" aria-label={`Quoting ${usd(size)}`} />
         )}
       </div>
     </div>
   );
 }
 
-function StalledResult({ quote, onRetry }: { quote: QuoteResponse | null; onRetry: () => void }) {
+function StalledResult({ quote, size, onRetry }: { quote: QuoteResponse | null; size: number; onRetry: () => void }) {
   const main = quote?.roundTrips?.find((t) => t.multiplier === 1);
   return (
     <div className="loading-result">
       <div className="loading-side">
         <p className="status-line">
-          No verdict yet.{" "}
+          No verdict yet.{main ? " The quote still stands." : ""}{" "}
           <button type="button" className="buy-text" onClick={onRetry}>Retry</button>
         </p>
       </div>
       {main && (
         <div className="result-receipt">
-          <ExitReceipt inUsd={main.inUsd} outUsd={main.outUsd} verdict="insufficient" />
+          <div className="tray">
+            <ExitReceipt
+              inUsd={main.inUsd}
+              outUsd={main.outUsd}
+              verdict="insufficient"
+              chart={<ExitCurve points={curveOf(quote!.roundTrips)} sizeUsd={main.inUsd} safe={safeExitSize(quote!.roundTrips, defaultPolicy.exitLossPct1x.pass)} />}
+            />
+          </div>
         </div>
       )}
+      {!main && <p className="sr-only">No quote at {usd(size)}.</p>}
     </div>
-  );
-}
-
-const differences: { title: string; body: string }[] = [
-  { title: "Safe exit size", body: "The largest trade that loses 5% or less on the way out." },
-  { title: "One named reason", body: "Each verdict names the check that decided it, with its threshold and data source." },
-  { title: "Re-quoted at signing", body: "Buying through Checkify fetches a fresh Jupiter quote before your wallet opens." },
-];
-
-function Differences({ items }: { items: BoardItem[] }) {
-  const demo = pickSliderToken(showcaseItems(items));
-  const first = demo?.curve[0];
-  const last = demo?.curve[demo.curve.length - 1];
-  const at = (p: { inUsd: number; lossPct: number }) => backUsd(p.inUsd * (1 - Math.max(p.lossPct, 0) / 100), p.inUsd);
-  return (
-    <section className={`diff${demo ? "" : " no-demo"}`} aria-labelledby="diff-title">
-      <div className="diff-copy">
-        <h2 id="diff-title" className="diff-title">Same token. Different size. Different exit.</h2>
-        <p className="diff-lede">
-          {demo && first && last && first !== last
-            ? `${tokenSymbol(demo.symbol, demo.mint)}, checked ${timeAgo(demo.checkedAt)}: ${usd(first.inUsd)} in returned ${at(first)}, ${usd(last.inUsd)} in returned ${at(last)}. Drag the size and watch what comes back.`
-            : "The same token can be fine at $250 and a trap at $1,500."}
-        </p>
-        <ul className="diff-list">
-          {differences.map((d, i) => (
-            <li key={d.title}>
-              <span className="diff-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-              <span>
-                <strong>{d.title}</strong> {d.body}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {demo && <SizeSlider item={demo} />}
-    </section>
   );
 }
