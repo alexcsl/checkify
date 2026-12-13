@@ -33,7 +33,7 @@ function aggregate(trades: SampleTrade[]) {
   return { top, sampleTotal };
 }
 
-function useWidth<T extends HTMLElement>(active: boolean) {
+export function useWidth<T extends HTMLElement>(active: boolean) {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(600);
   useLayoutEffect(() => {

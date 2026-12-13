@@ -3864,6 +3864,39 @@ main [id] {
   }
 }
 
+/* field errors, loss tone, not found */
+
+.field-error {
+  margin-top: 14px;
+}
+
+@media (max-width: 560px) {
+  .sticky-inner {
+    flex-wrap: wrap;
+  }
+}
+
+.loss-pass { --tone: var(--pass); }
+.loss-caution { --tone: var(--caution); }
+.loss-fail { --tone: var(--fail); }
+
+.not-found {
+  padding: 96px 0 48px;
+}
+
+.not-found h1 {
+  margin: 0 0 28px;
+  font-size: clamp(2rem, 5vw, 3rem);
+  letter-spacing: -0.03em;
+}
+
+.not-found-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ruler-pin,
   .skeleton,

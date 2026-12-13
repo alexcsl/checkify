@@ -1,4 +1,4 @@
-import type { RoundTrip, SignalId, Source, Status, Verdict } from "@checkify/core";
+import { defaultPolicy, type RoundTrip, type SignalId, type Source, type Status, type Verdict } from "@checkify/core";
 
 export type QuotedTrip = RoundTrip & { outUsd: number; lossPct: number };
 
@@ -42,6 +42,22 @@ export function feeUsd(sizeUsd: number): string {
 }
 
 export const FEE_BPS = 30;
+
+export const MIN_SIZE_USD = 10;
+export const MAX_SIZE_USD = 100_000;
+
+/** Null when the trade size is one the API accepts. */
+export function sizeError(sizeUsd: number): string | null {
+  return Number.isFinite(sizeUsd) && sizeUsd >= MIN_SIZE_USD && sizeUsd <= MAX_SIZE_USD
+    ? null
+    : "Enter a trade size between $10 and $100,000.";
+}
+
+/** The exit test's own bands applied to one round-trip loss: pass at 5% or less, fail above 15%. */
+export function lossTone(lossPct: number): "pass" | "caution" | "fail" {
+  const band = defaultPolicy.exitLossPct1x;
+  return lossPct > band.fail ? "fail" : lossPct <= band.pass ? "pass" : "caution";
+}
 export const thresholdSentence = "Pass: lose 5% or less at your size. Fail: lose more than 15%.";
 
 export function usdCompact(n: number): string {

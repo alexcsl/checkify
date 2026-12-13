@@ -1,6 +1,6 @@
 import { defaultPolicy, type CheckResult, type RoundTrip, type Verdict } from "@checkify/core";
 import mockIndex from "./mocks/index.json";
-import { isQuoted } from "./format.ts";
+import { isQuoted, sizeError } from "./format.ts";
 
 export interface SampleTrade {
   wallet: string;
@@ -63,11 +63,38 @@ export interface BenchmarkReport {
 }
 
 export class CheckError extends Error {
-  readonly kind: "invalid" | "not_found" | "network" | "server";
+  readonly kind: "invalid" | "not_found" | "network" | "server" | "timeout" | "cancelled";
   constructor(kind: CheckError["kind"], message: string) {
     super(message);
     this.kind = kind;
   }
+}
+
+export const CHECK_TIMEOUT_MS = 25_000;
+
+/** An abort signal that fires when `parent` aborts or after `timeoutMs`, and the CheckError that explains which. */
+export function withDeadline(parent: AbortSignal | undefined, timeoutMs: number) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onAbort = () => controller.abort();
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  if (parent?.aborted) controller.abort();
+  else parent?.addEventListener("abort", onAbort, { once: true });
+  return {
+    signal: controller.signal,
+    error(): CheckError | null {
+      if (timedOut) return new CheckError("timeout", "No verdict yet.");
+      if (parent?.aborted) return new CheckError("cancelled", "Check cancelled.");
+      return null;
+    },
+    clear() {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", onAbort);
+    },
+  };
 }
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
@@ -210,13 +237,16 @@ export async function resolveToken(q: string): Promise<ResolveResult> {
   return { kind: "matches", matches };
 }
 
-export async function checkToken(mint: string, sizeUsd: number): Promise<CheckResponse> {
+export async function checkToken(
+  mint: string,
+  sizeUsd: number,
+  { signal, timeoutMs = CHECK_TIMEOUT_MS }: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<CheckResponse> {
   if (!isMint(mint)) {
     throw new CheckError("invalid", "That is not a Solana mint address. Paste the 32 to 44 character address of the token.");
   }
-  if (!Number.isFinite(sizeUsd) || sizeUsd < 10 || sizeUsd > 100_000) {
-    throw new CheckError("invalid", "Enter a trade size between $10 and $100,000.");
-  }
+  const badSize = sizeError(sizeUsd);
+  if (badSize) throw new CheckError("invalid", badSize);
 
   if (!API_URL) {
     const load = mocks[`./mocks/${mint}.json`];
@@ -230,28 +260,37 @@ export async function checkToken(mint: string, sizeUsd: number): Promise<CheckRe
   }
 
   const url = `${API_URL}/check?mint=${encodeURIComponent(mint)}&size=${encodeURIComponent(String(sizeUsd))}`;
-  let res: Response;
+  const deadline = withDeadline(signal, timeoutMs);
   try {
-    res = await fetch(url, { headers: { accept: "application/json" } });
-  } catch {
-    throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { accept: "application/json" }, signal: deadline.signal });
+    } catch {
+      throw deadline.error() ?? new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
+    }
+    if (res.status === 404) {
+      throw new CheckError("not_found", "No pools were found for this mint on Solana.");
+    }
+    if (res.status === 422) {
+      const body = await readErrorBody(res);
+      throw new CheckError("invalid", body?.message || "This token is a base asset and does not need an exit check.");
+    }
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("retry-after"));
+      const when = Number.isFinite(wait) && wait > 0 && wait < 120 ? `in ${wait} seconds` : "later";
+      throw new CheckError("server", `Too many checks right now. Try again ${when}.`);
+    }
+    if (!res.ok) {
+      throw new CheckError("server", `The Checkify API returned an error (${res.status}). Try again in a minute.`);
+    }
+    try {
+      return (await res.json()) as CheckResponse;
+    } catch (err) {
+      throw deadline.error() ?? err;
+    }
+  } finally {
+    deadline.clear();
   }
-  if (res.status === 404) {
-    throw new CheckError("not_found", "No pools were found for this mint on Solana.");
-  }
-  if (res.status === 422) {
-    const body = await readErrorBody(res);
-    throw new CheckError("invalid", body?.message || "This token is a base asset and does not need an exit check.");
-  }
-  if (res.status === 429) {
-    const wait = Number(res.headers.get("retry-after"));
-    const when = Number.isFinite(wait) && wait > 0 && wait < 120 ? `in ${wait} seconds` : "later";
-    throw new CheckError("server", `Too many checks right now. Try again ${when}.`);
-  }
-  if (!res.ok) {
-    throw new CheckError("server", `The Checkify API returned an error (${res.status}). Try again in a minute.`);
-  }
-  return (await res.json()) as CheckResponse;
 }
 
 export type ExitStatus = "quoted" | "stable" | "no_route" | "not_quoted" | "quote_failed";
@@ -480,12 +519,14 @@ function normalizeBenchmark(raw: any): BenchmarkReport {
 
 export async function getBenchmark(): Promise<BenchmarkReport> {
   if (!API_URL) return EMPTY_BENCHMARK;
+  let res: Response;
   try {
-    const res = await fetch(`${API_URL}/benchmark`, { headers: { accept: "application/json" } });
-    return res.ok ? normalizeBenchmark(await res.json()) : EMPTY_BENCHMARK;
+    res = await fetch(`${API_URL}/benchmark`, { headers: { accept: "application/json" } });
   } catch {
-    return EMPTY_BENCHMARK;
+    throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
   }
+  if (!res.ok) throw new CheckError("server", "Could not load the benchmark report right now. Try again in a minute.");
+  return normalizeBenchmark(await res.json());
 }
 
 export interface HistoryPoint {
@@ -506,12 +547,14 @@ export interface HistoryResponse {
 
 export async function getHistory(mint: string): Promise<HistoryResponse | null> {
   if (!API_URL) return null;
+  let res: Response;
   try {
-    const res = await fetch(`${API_URL}/history?mint=${encodeURIComponent(mint)}`, { headers: { accept: "application/json" } });
-    return res.ok ? ((await res.json()) as HistoryResponse) : null;
+    res = await fetch(`${API_URL}/history?mint=${encodeURIComponent(mint)}`, { headers: { accept: "application/json" } });
   } catch {
-    return null;
+    throw new CheckError("network", "Could not reach the Checkify API. Check your connection and try again.");
   }
+  if (!res.ok) throw new CheckError("server", "Could not load the exit history right now. Try again in a minute.");
+  return (await res.json()) as HistoryResponse;
 }
 
 export interface QuoteResponse {

@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent } from "react";
 import type { BoardItem } from "../api.ts";
-import { backUsd, noSellRoute, plainReason, shortAddress, signedPct, timeAgo, tokenSymbol, usd, verdictShort } from "../format.ts";
+import { backUsd, lossTone, noSellRoute, plainReason, shortAddress, signedPct, timeAgo, tokenSymbol, usd, verdictShort } from "../format.ts";
 
 export function checkHref(mint: string, sizeUsd: number): string {
   return `#/?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
@@ -45,8 +45,8 @@ export function BoardList({
                   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                     <path d="M4 12h15m-5-6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span className="board-out">{backUsd(item.exitOutUsd!, item.sizeUsd)}</span>
-                  <span className="board-pct">{signedPct(-item.exitLossPct!)}</span>
+                  <span className={`board-out loss-${lossTone(item.exitLossPct!)}`}>{backUsd(item.exitOutUsd!, item.sizeUsd)}</span>
+                  <span className={`board-pct loss-${lossTone(item.exitLossPct!)}`}>{signedPct(-item.exitLossPct!)}</span>
                 </span>
               ) : (
                 <span className="board-amounts is-empty">{item.exitSellLimit === "exceeds_depth" ? noSellRoute : "No exit quote"}</span>

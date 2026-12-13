@@ -1,5 +1,5 @@
 import type { Verdict } from "@checkify/core";
-import { backUsd, lossUsd, noSellRoute, noSellRouteDetail, signedPct, usd, verdictLabel } from "../format.ts";
+import { backUsd, lossTone, lossUsd, noSellRoute, noSellRouteDetail, signedPct, usd, verdictLabel } from "../format.ts";
 
 export function ExitReceipt({
   inUsd, outUsd, shownOutUsd, verdict, title, caption, size = "large",
@@ -62,7 +62,7 @@ export function ExitReceipt({
         </svg>
         <div>
           <span className="receipt-label">You get back</span>
-          <span className="receipt-value receipt-out">{backUsd(shown, inUsd)}</span>
+          <span className={`receipt-value receipt-out loss-${lossTone(finalLossPct)}`}>{backUsd(shown, inUsd)}</span>
         </div>
       </div>
       <div

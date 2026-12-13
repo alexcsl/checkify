@@ -10,18 +10,19 @@ import { HowPage } from "./pages/HowPage.tsx";
 import { PortfolioPage } from "./pages/PortfolioPage.tsx";
 import { SafetyPage } from "./pages/SafetyPage.tsx";
 
-type Route = "check" | "compare" | "board" | "portfolio" | "benchmark" | "how" | "safety";
+type Route = "check" | "compare" | "board" | "portfolio" | "benchmark" | "how" | "safety" | "notfound";
 type Theme = "light" | "dark";
 
 function readRoute(): Route {
-  const path = window.location.hash.replace(/^#/, "").split("?")[0];
+  const path = window.location.hash.replace(/^#/, "").split("?")[0] ?? "";
   if (path === "/benchmark") return "benchmark";
   if (path === "/how") return "how";
   if (path === "/safety") return "safety";
   if (path === "/portfolio") return "portfolio";
   if (path === "/board") return "board";
   if (path === "/compare") return "compare";
-  return "check";
+  if (path === "" || path === "/" || !path.startsWith("/")) return "check";
+  return "notfound";
 }
 
 function readTheme(): Theme {
@@ -95,12 +96,27 @@ function MoreMenu({ route }: { route: Route }) {
   );
 }
 
+function NotFound() {
+  return (
+    <section className="not-found" aria-labelledby="not-found-title">
+      <h1 id="not-found-title">Page not found.</h1>
+      <p className="not-found-links">
+        <a className="primary" href="#/">Check a token</a>
+        <a className="secondary" href="#/board">See the board</a>
+      </p>
+    </section>
+  );
+}
+
 export function App() {
   const [route, setRoute] = useState<Route>(readRoute);
   const [theme, setTheme] = useState<Theme>(readTheme);
 
   useEffect(() => {
-    const onHash = () => setRoute(readRoute());
+    const onHash = () => {
+      if (window.location.hash && !window.location.hash.startsWith("#/")) return;
+      setRoute(readRoute());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -118,7 +134,7 @@ export function App() {
   }
 
   useEffect(() => {
-    const titles: Record<Route, string> = { check: "Checkify: see what you get back before you buy", compare: "Compare - Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Track record - Checkify", safety: "Safety and fees - Checkify" };
+    const titles: Record<Route, string> = { check: "Checkify: see what you get back before you buy", compare: "Compare - Checkify", board: "Board - Checkify", portfolio: "Portfolio - Checkify", how: "How it works - Checkify", benchmark: "Track record - Checkify", safety: "Safety and fees - Checkify", notfound: "Page not found - Checkify" };
     document.title = titles[route];
     window.scrollTo(0, 0);
   }, [route]);
@@ -163,6 +179,7 @@ export function App() {
         {route === "how" && <HowPage />}
         {route === "benchmark" && <BenchmarkPage />}
         {route === "safety" && <SafetyPage />}
+        {route === "notfound" && <NotFound />}
       </main>
 
       <footer className="footer">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CheckError, checkToken, examples, getBenchmark, getBoard, getQuote, isMint, resolveToken, usingMocks, type BoardItem, type CheckResponse, type QuoteResponse, type ResolveMatch } from "../api.ts";
+import { CHECK_TIMEOUT_MS, CheckError, checkToken, examples, getBenchmark, getBoard, getQuote, isMint, resolveToken, usingMocks, type BoardItem, type CheckResponse, type QuoteResponse, type ResolveMatch } from "../api.ts";
 import { LiveReceipt, pickShowcase, showcaseItems } from "../components/LiveReceipt.tsx";
 import { SizeSlider, pickSliderToken } from "../components/SizeSlider.tsx";
 import { StickySummary } from "../components/StickySummary.tsx";
@@ -13,9 +13,19 @@ import { BuyLink } from "../components/BuyLink.tsx";
 import { ExitReceipt } from "../components/ExitReceipt.tsx";
 import { ExitHistory } from "../components/ExitHistory.tsx";
 import { defaultPolicy, safeExitSize, type Status } from "@checkify/core";
-import { FEE_BPS, backUsd, duration, feeUsd, noSafeSize, plainReason, shortAddress, signalOrder, timeAgo, tokenSymbol, tokenTitle, usd, usdCompact, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
+import { FEE_BPS, backUsd, duration, feeUsd, noSafeSize, plainReason, shortAddress, signalOrder, sizeError, timeAgo, tokenSymbol, tokenTitle, usd, usdCompact, utcStamp, verdictLabel, verdictSummary } from "../format.ts";
 
 const DEFAULT_SIZE = 500;
+const SLOW_MS = 8_000;
+
+function onHomeHash(): boolean {
+  const path = window.location.hash.replace(/^#/, "").split("?")[0];
+  return path === "" || path === "/";
+}
+
+function reducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function readQuery(): { mint: string; size: number } {
   const query = window.location.hash.split("?")[1] ?? "";
@@ -26,10 +36,11 @@ function readQuery(): { mint: string; size: number } {
 
 type State =
   | { kind: "idle" }
-  | { kind: "loading"; mint: string; quote: QuoteResponse | null; startedAt: number }
+  | { kind: "loading"; mint: string; quote: QuoteResponse | null; startedAt: number; slow: boolean }
   | { kind: "resolving"; query: string }
   | { kind: "pick"; query: string; matches: ResolveMatch[]; size: number }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; field: "mint" | "size" }
+  | { kind: "stalled"; mint: string; size: number; quote: QuoteResponse | null }
   | { kind: "done"; result: CheckResponse; requestedSize: number };
 
 const LINK_PATTERN = /^(https?:\/\/|www\.)|\b(pump\.fun|dexscreener\.com|birdeye\.so|geckoterminal\.com|solscan\.io|jup\.ag)\b/i;
@@ -40,15 +51,20 @@ export function CheckPage() {
   const [size, setSize] = useState(String(initial.size));
   const [state, setState] = useState<State>({ kind: "idle" });
   const [board, setBoard] = useState<BoardItem[]>([]);
+  const [boardFailed, setBoardFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const recent = board.filter((b) => b.confidence !== "low").slice(0, 3);
   const resultRef = useRef<HTMLDivElement>(null);
   const pickRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let live = true;
-    getBoard("all", 40).then((b) => live && setBoard(b.items), () => {});
+    getBoard("all", 40).then(
+      (b) => live && setBoard(b.items),
+      () => live && setBoardFailed(true),
+    );
     return () => {
       live = false;
     };
@@ -56,41 +72,91 @@ export function CheckPage() {
 
   async function run(nextMint: string, nextSize: number) {
     const id = ++requestId.current;
+    abortRef.current?.abort();
     setEditing(false);
-    setState({ kind: "loading", mint: nextMint, quote: null, startedAt: Date.now() });
+    const badSize = sizeError(nextSize);
+    if (badSize) {
+      setState({ kind: "error", message: badSize, field: "size" });
+      return;
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const startedAt = Date.now();
+    setState({ kind: "loading", mint: nextMint, quote: null, startedAt, slow: false });
     window.scrollTo(0, 0);
     window.history.replaceState(null, "", `#/?mint=${encodeURIComponent(nextMint)}&size=${nextSize}`);
+    const slowTimer = window.setTimeout(() => {
+      if (id === requestId.current) setState((s) => (s.kind === "loading" ? { ...s, slow: true } : s));
+    }, SLOW_MS);
+    let quote: QuoteResponse | null = null;
     try {
-      const quote = await Promise.race([getQuote(nextMint, nextSize), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+      quote = await Promise.race([getQuote(nextMint, nextSize), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
       if (id !== requestId.current) return;
       if (quote) setState((s) => (s.kind === "loading" ? { ...s, quote } : s));
-      const result = await checkToken(nextMint, nextSize);
+      const result = await checkToken(nextMint, nextSize, {
+        signal: controller.signal,
+        timeoutMs: Math.max(CHECK_TIMEOUT_MS - (Date.now() - startedAt), 1000),
+      });
       if (id !== requestId.current) return;
       setState({ kind: "done", result, requestedSize: nextSize });
       requestAnimationFrame(() => resultRef.current?.focus({ preventScroll: true }));
     } catch (err) {
       if (id !== requestId.current) return;
-      setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while checking this token." });
+      if (err instanceof CheckError && (err.kind === "timeout" || err.kind === "cancelled")) {
+        setState({ kind: "stalled", mint: nextMint, size: nextSize, quote });
+        return;
+      }
+      setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while checking this token.", field: "mint" });
+    } finally {
+      window.clearTimeout(slowTimer);
     }
+  }
+
+  function reset() {
+    requestId.current++;
+    abortRef.current?.abort();
+    setEditing(false);
+    setMint("");
+    setSize(String(DEFAULT_SIZE));
+    setState({ kind: "idle" });
+  }
+
+  function newCheck() {
+    reset();
+    window.history.pushState(null, "", "#/");
+    requestAnimationFrame(() => {
+      document.getElementById("mint")?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+    });
   }
 
   useEffect(() => {
     if (initial.mint) void run(initial.mint, initial.size);
     const onHash = () => {
+      if (!onHomeHash()) return;
       const next = readQuery();
-      if (!next.mint) return;
+      if (!next.mint) {
+        reset();
+        window.scrollTo(0, 0);
+        return;
+      }
       setMint(next.mint);
       setSize(String(next.size));
       void run(next.mint, next.size);
     };
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      requestId.current++;
+      abortRef.current?.abort();
+    };
   }, []);
 
   async function submit(input: string, nextSize: number) {
     const query = input.trim();
-    if (isMint(query)) return run(query, nextSize);
+    if (isMint(query) || sizeError(nextSize)) return run(query, nextSize);
     const id = ++requestId.current;
+    abortRef.current?.abort();
     setEditing(false);
     setState({ kind: "resolving", query });
     window.scrollTo(0, 0);
@@ -105,7 +171,7 @@ export function CheckPage() {
       requestAnimationFrame(() => pickRef.current?.focus({ preventScroll: true }));
     } catch (err) {
       if (id !== requestId.current) return;
-      setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while looking up this token." });
+      setState({ kind: "error", message: err instanceof CheckError ? err.message : "Something went wrong while looking up this token.", field: "mint" });
     }
   }
 
@@ -120,6 +186,8 @@ export function CheckPage() {
   }
 
   const busy = state.kind === "loading" || state.kind === "resolving";
+  const mintInvalid = state.kind === "error" && state.field === "mint";
+  const sizeInvalid = state.kind === "error" && state.field === "size";
   const barSymbol =
     state.kind === "done"
       ? tokenSymbol(state.result.token?.symbol, state.result.mint)
@@ -168,6 +236,8 @@ export function CheckPage() {
             placeholder="Mint, pump.fun or DexScreener link, $TICKER"
             autoComplete="off"
             spellCheck={false}
+            aria-invalid={mintInvalid || undefined}
+            aria-describedby={mintInvalid ? "check-error" : undefined}
             required
           />
         </div>
@@ -181,7 +251,8 @@ export function CheckPage() {
               inputMode="decimal"
               value={size}
               onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))}
-              aria-describedby="size-unit"
+              aria-invalid={sizeInvalid || undefined}
+              aria-describedby={sizeInvalid ? "size-unit check-error" : "size-unit"}
               required
             />
             <span id="size-unit" className="unit">USD</span>
@@ -192,6 +263,12 @@ export function CheckPage() {
           <ArrowIcon />
         </button>
       </form>
+
+      {state.kind === "error" && (
+        <p id="check-error" className="error-line field-error" role="alert">
+          {state.message}
+        </p>
+      )}
 
       <div className="examples">
         <span id="examples-label">{usingMocks ? "Recorded examples" : "Try"}</span>
@@ -222,7 +299,7 @@ export function CheckPage() {
         </p>
       )}
       </div>
-      {state.kind === "idle" && <HeroExample items={board} />}
+      {state.kind === "idle" && !boardFailed && <HeroExample items={board} />}
       </div>
 
       {state.kind === "idle" && <Differences items={board} />}
@@ -246,9 +323,9 @@ export function CheckPage() {
       )}
 
       <div aria-live="polite">
-        {state.kind === "loading" && <LoadingResult quote={state.quote} />}
+        {state.kind === "loading" && <LoadingResult quote={state.quote} slow={state.slow} onCancel={() => abortRef.current?.abort()} />}
         {state.kind === "resolving" && <p className="status-line">Finding the token for {state.query.length > 48 ? `${state.query.slice(0, 45)}...` : state.query}.</p>}
-        {state.kind === "error" && <p className="error-line" role="alert">{state.message}</p>}
+        {state.kind === "stalled" && <StalledResult quote={state.quote} onRetry={() => void run(state.mint, state.size)} />}
       </div>
 
       {state.kind === "pick" && (
@@ -279,14 +356,14 @@ export function CheckPage() {
 
       {state.kind === "done" && (
         <div className="result" ref={resultRef} tabIndex={-1} aria-label="Check result">
-          <Result result={state.result} requestedSize={state.requestedSize} onRecheck={() => void run(state.result.mint, state.requestedSize)} />
+          <Result result={state.result} requestedSize={state.requestedSize} onRecheck={() => void run(state.result.mint, state.requestedSize)} onNewCheck={newCheck} />
         </div>
       )}
     </>
   );
 }
 
-function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; requestedSize: number; onRecheck: () => void }) {
+function Result({ result, requestedSize, onRecheck, onNewCheck }: { result: CheckResponse; requestedSize: number; onRecheck: () => void; onNewCheck: () => void }) {
   const worst: Record<CheckResponse["verdict"], Status | null> = { holds: null, caution: "caution", fails: "fail", insufficient: "insufficient" };
   const decidedBy = result.signals
     .filter((s) => s.status === worst[result.verdict] && !defaultPolicy.contextOnlySignals.includes(s.id))
@@ -314,6 +391,13 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
       delete document.documentElement.dataset.verdict;
     };
   }, [result.verdict]);
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${tokenSymbol(result.token?.symbol, result.mint)}: ${verdictLabel[result.verdict]} | Checkify`;
+    return () => {
+      document.title = previous;
+    };
+  }, [result.token?.symbol, result.mint, result.verdict]);
   return (
     <>
       <StickySummary
@@ -326,6 +410,7 @@ function Result({ result, requestedSize, onRecheck }: { result: CheckResponse; r
         safeText={safe?.kind === "below" ? "none" : safeText}
         buyLabel={buyLabel}
         onBuy={goToBuy}
+        onNewCheck={onNewCheck}
       />
       {usingMocks && requestedSize !== result.sizeUsd && (
         <p className="notice">
@@ -495,7 +580,7 @@ function HeroExample({ items }: { items: BoardItem[] }) {
 
 const STEPS = ["Quoting the buy and the instant sell", "Reading pool trades and holders", "Scoring the market"];
 
-function LoadingResult({ quote }: { quote: QuoteResponse | null }) {
+function LoadingResult({ quote, slow, onCancel }: { quote: QuoteResponse | null; slow: boolean; onCancel: () => void }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
     const ids = [window.setTimeout(() => setStep(1), 900), window.setTimeout(() => setStep(2), 2600)];
@@ -515,6 +600,12 @@ function LoadingResult({ quote }: { quote: QuoteResponse | null }) {
           ))}
         </ol>
         <div className="loading-drain" aria-hidden="true" />
+        {slow && (
+          <p className="status-line">
+            Taking longer than usual.{" "}
+            <button type="button" className="buy-text" onClick={onCancel}>Cancel</button>
+          </p>
+        )}
       </div>
       <div className="result-receipt">
         {main ? (
@@ -523,6 +614,25 @@ function LoadingResult({ quote }: { quote: QuoteResponse | null }) {
           <div className="skeleton receipt-skeleton" />
         )}
       </div>
+    </div>
+  );
+}
+
+function StalledResult({ quote, onRetry }: { quote: QuoteResponse | null; onRetry: () => void }) {
+  const main = quote?.roundTrips?.find((t) => t.multiplier === 1);
+  return (
+    <div className="loading-result">
+      <div className="loading-side">
+        <p className="status-line">
+          No verdict yet.{" "}
+          <button type="button" className="buy-text" onClick={onRetry}>Retry</button>
+        </p>
+      </div>
+      {main && (
+        <div className="result-receipt">
+          <ExitReceipt inUsd={main.inUsd} outUsd={main.outUsd} verdict="insufficient" />
+        </div>
+      )}
     </div>
   );
 }

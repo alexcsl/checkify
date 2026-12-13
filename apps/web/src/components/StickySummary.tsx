@@ -13,10 +13,11 @@ interface Props {
   safeText: string | null;
   buyLabel?: string | null;
   onBuy?: () => void;
+  onNewCheck: () => void;
 }
 
 /** A thin bar that keeps the verdict and the exit in view once the result header scrolls away. */
-export function StickySummary({ target, symbol, verdict, inUsd, outUsd, noRoute = false, safeText, buyLabel, onBuy }: Props) {
+export function StickySummary({ target, symbol, verdict, inUsd, outUsd, noRoute = false, safeText, buyLabel, onBuy, onNewCheck }: Props) {
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function StickySummary({ target, symbol, verdict, inUsd, outUsd, noRoute 
             {buyLabel}
           </button>
         )}
-        <button type="button" className="sticky-top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+        <button type="button" className="sticky-top" onClick={onNewCheck}>
           New check
         </button>
       </div>

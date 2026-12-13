@@ -96,12 +96,28 @@ function RuleTable({ section }: { section: BenchmarkSection }) {
 export function BenchmarkPage() {
   const [report, setReport] = useState<BenchmarkReport | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    getBenchmark().then(setReport, () => setFailed(true));
-  }, []);
+    let live = true;
+    setFailed(false);
+    getBenchmark().then(
+      (r) => live && setReport(r),
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [attempt]);
 
-  if (failed) return <p className="error-line" role="alert">Could not load the benchmark report. Reload the page to try again.</p>;
+  if (failed) {
+    return (
+      <p className="error-line" role="alert">
+        Could not load the benchmark report.{" "}
+        <button type="button" className="buy-text" onClick={() => setAttempt((a) => a + 1)}>Retry</button>
+      </p>
+    );
+  }
   if (!report) return <p className="status-line">Loading the benchmark report.</p>;
 
   const all = report.allVersions;

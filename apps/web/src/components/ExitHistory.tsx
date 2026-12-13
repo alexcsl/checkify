@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState, type PointerEvent } from "react";
 import { defaultPolicy } from "@checkify/core";
 import { getHistory, type HistoryPoint } from "../api.ts";
 import { backUsd, signedPct, usd, utcStamp, verdictLabel } from "../format.ts";
+import { useWidth } from "./WalletChart.tsx";
 
 const band = defaultPolicy.exitLossPct1x;
-const W = 640;
 const H = 200;
 const PAD = { top: 12, right: 12, bottom: 26, left: 40 };
 
@@ -25,18 +25,38 @@ function shortTime(iso: string): string {
 
 export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeUsd: number; refreshKey: string }) {
   const [points, setPoints] = useState<HistoryPoint[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
     setPoints(null);
-    getHistory(mint).then((h) => live && setPoints(h?.points ?? []));
+    setFailed(false);
+    getHistory(mint).then(
+      (h) => live && setPoints(h?.points ?? []),
+      () => live && setFailed(true),
+    );
     return () => {
       live = false;
     };
-  }, [mint, refreshKey]);
+  }, [mint, refreshKey, attempt]);
 
   const { size, series } = useMemo(() => pickSeries(points ?? [], sizeUsd), [points, sizeUsd]);
+  const [plotRef, plotWidth] = useWidth<HTMLDivElement>(series.length >= 2);
+  const W = Math.max(plotWidth, 240);
+
+  if (failed) {
+    return (
+      <section className="history" aria-labelledby="history-title">
+        <h2 id="history-title" className="section-title">Exit cost over time</h2>
+        <p className="error-line" role="alert">
+          Could not load the exit history.{" "}
+          <button type="button" className="buy-text" onClick={() => setAttempt((a) => a + 1)}>Retry</button>
+        </p>
+      </section>
+    );
+  }
 
   if (points === null) {
     return (
@@ -94,8 +114,10 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
           Round-trip cost at {usd(size)}, {series.length} checks since {shortTime(first.checkedAt)} UTC. Now {trend} the first check.
         </p>
       </div>
-      <div className="history-plot">
+      <div className="history-plot" ref={plotRef}>
         <svg
+          width={W}
+          height={H}
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-label={`Round-trip cost at ${usd(size)} went from ${first.exitLossPct.toFixed(1)}% to ${last.exitLossPct.toFixed(1)}% over ${series.length} checks.`}
