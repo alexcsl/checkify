@@ -49,7 +49,7 @@ CoinGecko's GT Score, developer holding %, holder distribution buckets, and laun
 
 ## Signals and thresholds
 
-Thresholds come from `packages/core/src/policy.ts` (policy version `2026-12-07`).
+Thresholds come from `packages/core/src/policy.ts` (policy version `2026-12-13`).
 
 | Signal | Data | Pass | Fail |
 |---|---|---|---|
@@ -61,7 +61,7 @@ Thresholds come from `packages/core/src/policy.ts` (policy version `2026-12-07`)
 | Holder concentration | CoinGecko top holders | top 10 <= 50% excluding pool accounts | > 80% |
 | Authorities and extensions | Solana RPC mint account | mint and freeze revoked, no transfer fee or hook | freeze authority active, or permanent delegate, pausable, non-transferable or default-frozen extension |
 | Liquidity and age | CoinGecko pools | reserves >= max($50,000, 20x size) and age >= 24h | reserves < 5x size |
-| Sample sufficiency | CoinGecko pool trades | >= 200 trades, >= 120 minutes span, >= 100 wallets | not a fail: missing sample gives Insufficient data |
+| Sample sufficiency | CoinGecko pool trades | >= 200 trades, >= 120 minutes span (met when a pool hits the 300-trade API cap), >= 100 wallets | not a fail: missing sample gives Insufficient data |
 | Exit test | Jupiter quotes, CoinGecko token info `is_honeypot` | loss <= 5% at 1x and <= 10% at 3x | loss > 15% at 1x or `is_honeypot: true` |
 | Launch bundle (context only, never changes the verdict) | CoinGecko pool trades, pools | <= 10% of early buy volume in same-second, similar-size clusters (pools under 72h) | > 30% (shown as Caution) |
 
@@ -69,6 +69,7 @@ Calibration rules built into the engine:
 
 - Round-trip wallets only counts wallets that trade a single pool, make at least 4 trades after dropping same-second buy and sell pairs, and end within 20% net of flat. It needs 20 trades, otherwise it reports Insufficient. When sampled pools hold at least $250,000 and a 3x round trip loses 1% or less, a share in the 10% to 30% caution band passes as market making, and a share above 30% is capped at caution instead of failing.
 - Trade-size uniformity needs 50 trades of at least $1.
+- Sample sufficiency treats the 120-minute span as met when any sampled pool returned the full 300 trades CoinGecko `/pools/{pool}/trades` allows. Up to three pools are sampled, and the test is per pool, so 300 trades merged from three quieter pools do not count. An active token can trade 300 times in under 20 minutes, so a short span there means heavy trading, not too little data. The trade and wallet minimums still apply. Policy `2026-12-07` and earlier marked those tokens Insufficient data.
 - Pool divergence ignores pump-fun and stonkfun bonding-curve pools, pools under 1% of total reserves or under $1,000, and pools under 1% of 24h volume.
 - Volume concentration and launch bundle are context only. Arbitrage and market-making bots produce high top-5 shares on healthy tokens, and launch bundle stays context only until validated by the benchmark.
 - When CoinGecko `/rwas/list` lists a token (tokenized assets such as xStocks), issuer controls (freeze, permanent delegate, pausable, default frozen) and holder concentration above 80% (custodian and issuer omnibus vaults) give Caution with an explanation instead of Fail. If RPC mint authorities cannot be read for a listed RWA, the tokenized-asset context is kept at Caution and the degraded snapshot is not cached.

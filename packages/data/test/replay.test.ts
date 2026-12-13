@@ -6,6 +6,7 @@ import {
   fetchRoundTrips, fetchSnapshot, isBackedXStock, OWNER_LOOKUP_MAX, parseInsider, resetRwaCache, XSTOCKS_FREEZE_AUTHORITY, XSTOCKS_MINT_AUTHORITY,
 } from "../src/snapshot.ts";
 import { fixtureFetch, ReplayMissError } from "../src/http.ts";
+import { decodeEntities } from "../src/entities.ts";
 import type { DataDeps, Holder } from "@checkify/core";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -31,7 +32,11 @@ describe("replay normalization", () => {
       const expectedHolders = snapshot.topHolders?.map((h: Holder, i: number) =>
         i >= OWNER_LOOKUP_MAX && h.isPool === false ? { ...h, isPool: null } : h,
       );
-      expect({ ...s, fetchedAt: "", roundTrips: s.roundTrips?.map((r) => ({ ...r, quotedAt: "" })) }).toEqual({
+      const { saturatedTradePools, ...rest } = s;
+      const perPool = new Map<string, number>();
+      for (const t of s.trades ?? []) perPool.set(t.pool, (perPool.get(t.pool) ?? 0) + 1);
+      expect([...(saturatedTradePools ?? [])].sort()).toEqual([...perPool].filter(([, n]) => n === 300).map(([p]) => p).sort());
+      expect({ ...rest, fetchedAt: "", roundTrips: s.roundTrips?.map((r) => ({ ...r, quotedAt: "" })) }).toEqual({
         ...snapshot,
         fetchedAt: "",
         topHolders: expectedHolders,
@@ -467,5 +472,30 @@ describe("fixtures hygiene", () => {
       for (const s of secrets) expect(text.includes(s), f).toBe(false);
       expect(/x-cg-pro-api-key|x-api-key|CG-[A-Za-z0-9]{20,}/i.test(text), f).toBe(false);
     }
+  });
+});
+
+describe("html entities in CoinGecko names", () => {
+  it("decodes named and numeric entities once", () => {
+    expect(decodeEntities("Trump Media &amp; Technology Group Corp.")).toBe("Trump Media & Technology Group Corp.");
+    expect(decodeEntities("&lt;b&gt; &quot;Q&quot; &#39;A&#39; &#x263A; &AMP;")).toBe("<b> \"Q\" 'A' \u263a &");
+    expect(decodeEntities("&amp;amp; &bogus; & plain")).toBe("&amp; &bogus; & plain");
+  });
+
+  it("decodes the token name and symbol in a snapshot", async () => {
+    const bonk = mints.find((m) => m.startsWith("DezXAZ"))!;
+    const replay = fixtureFetch("replay", bonk, fsStore(fixtureDir), RPC, fetch);
+    const f: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      const res = await replay(input, init);
+      if (!url.includes(`/tokens/${bonk}/info`)) return res;
+      const json = await res.json() as { data: { attributes: { name: string; symbol: string } } };
+      json.data.attributes.name = "Bonk &amp; Friends";
+      json.data.attributes.symbol = "B&amp;F";
+      return new Response(JSON.stringify(json), { status: 200 });
+    };
+    const s = await fetchSnapshot(bonk, recorded(bonk).sizeUsd, { ...base({ mode: "live" }), fetch: f });
+    expect(s.token?.name).toBe("Bonk & Friends");
+    expect(s.token?.symbol).toBe("B&F");
   });
 });

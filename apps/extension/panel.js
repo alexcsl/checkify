@@ -1,6 +1,8 @@
 (() => {
   const SITE = "https://usecheckify.vercel.app";
   const PASS_LOSS = 5;
+  const NO_ROUTE = "No single sell route at this size";
+  const NO_ROUTE_DETAIL = "Jupiter could not sell the full amount back into the current pool in one swap. Smaller sells still route.";
   const CONTEXT_ONLY = ["volume_concentration", "launch_bundle"];
   const SIZES = [100, 500, 1000, 5000];
   const VERDICT = {
@@ -46,6 +48,9 @@
     .amounts { display:flex; justify-content:space-between; align-items:end; }
     .amounts small { display:block; color:var(--muted); font-size:12px; }
     .amounts b { font-size:24px; letter-spacing:-0.02em; }
+    .amounts b.nr { font-size:15px; letter-spacing:0; color:var(--fail); }
+    .nr-detail { margin:10px 0 0; color:var(--muted); font-size:12.5px; }
+    td.nr { color:var(--fail); }
     .amounts div:last-child { text-align:right; }
     .bar { position:relative; height:8px; margin:12px 0 8px; border-radius:999px; overflow:hidden;
       background:repeating-linear-gradient(-45deg, var(--fail) 0 4px, color-mix(in srgb, var(--fail) 55%, transparent) 4px 8px); }
@@ -101,17 +106,26 @@
       return v < 2880 ? `${(v / 60).toFixed(1)} hours` : `${(v / 1440).toFixed(1)} days`;
     });
 
+  const quoted = (r) => r.lossPct != null && r.outUsd != null;
+
   function safeExit(trips) {
     const pts = [...(trips ?? [])].filter((r) => r.inUsd > 0).sort((a, b) => a.inUsd - b.inUsd);
     if (!pts.length) return null;
-    if (pts[0].lossPct > PASS_LOSS) return `under ${usd(pts[0].inUsd)}`;
-    const last = pts[pts.length - 1];
-    if (last.lossPct <= PASS_LOSS) return `over ${usd(last.inUsd)}`;
+    const first = pts[0];
+    if (!quoted(first) || first.lossPct > PASS_LOSS) {
+      return {
+        none: true,
+        text: first.sellLimit === "exceeds_depth"
+          ? `Even ${usd(first.inUsd)} has no single sell route.`
+          : `Even ${usd(first.inUsd)} loses more than ${PASS_LOSS}%.`,
+      };
+    }
+    if (pts.every((r) => quoted(r) && r.lossPct <= PASS_LOSS)) return { none: false, text: `over ${usd(pts[pts.length - 1].inUsd)}` };
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
-      if (b.lossPct <= PASS_LOSS) continue;
-      const v = a.inUsd + ((PASS_LOSS - a.lossPct) / (b.lossPct - a.lossPct)) * (b.inUsd - a.inUsd);
-      return `about ${usd(Math.floor(v / 10) * 10)}`;
+      if (quoted(b) && b.lossPct <= PASS_LOSS) continue;
+      const v = quoted(b) ? a.inUsd + ((PASS_LOSS - a.lossPct) / (b.lossPct - a.lossPct)) * (b.inUsd - a.inUsd) : a.inUsd;
+      return { none: false, text: `about ${usd(Math.floor(v / 10) * 10)}` };
     }
     return null;
   }
@@ -123,6 +137,11 @@
 
   function quoteCard(main) {
     const inUsd = Number(main.inUsd);
+    if (!quoted(main)) {
+      const limited = main.sellLimit === "exceeds_depth";
+      return `<div class="card"><div class="amounts"><div><small>You put in</small><b>${usd(inUsd)}</b></div><div><small>You get back</small><b class="nr">${limited ? NO_ROUTE : "No quote"}</b></div></div>
+        <p class="nr-detail">${limited ? NO_ROUTE_DETAIL : "Jupiter returned no round-trip quote at this size."}</p></div>`;
+    }
     const outUsd = Number(main.outUsd);
     const kept = Math.min(Math.max(outUsd / inUsd, 0), 1) * 100;
     return `<div class="card"><div class="amounts"><div><small>You put in</small><b>${usd(inUsd)}</b></div><div><small>You get back</small><b class="out">${back(outUsd, inUsd)}</b></div></div>
@@ -151,10 +170,16 @@
       html += `<p class="err">No round-trip quote right now. There may be no route to sell this token.</p>`;
     }
     html += `</div>`;
-    if (safe) html += `<p class="safe">Safe exit size <b>${esc(safe)}</b> with ${PASS_LOSS}% or less lost</p>`;
+    if (safe) {
+      html += safe.none
+        ? `<p class="safe">Safe exit size <b>None.</b> ${esc(safe.text)}</p>`
+        : `<p class="safe">Safe exit size <b>${esc(safe.text)}</b> with ${PASS_LOSS}% or less lost</p>`;
+    }
     if (r.roundTrips?.length > 1) {
       html += `<table><thead><tr><th>Put in</th><th>Get back</th><th>Cost</th></tr></thead><tbody>${r.roundTrips
-        .map((t) => `<tr><td>${usd(t.inUsd)} <span class="mult">${Number(t.multiplier)}x</span></td><td>${back(t.outUsd, t.inUsd)}</td><td class="mono">${pct(t.lossPct)}</td></tr>`)
+        .map((t) => `<tr><td>${usd(t.inUsd)} <span class="mult">${Number(t.multiplier)}x</span></td>${quoted(t)
+          ? `<td>${back(t.outUsd, t.inUsd)}</td><td class="mono">${pct(t.lossPct)}</td>`
+          : `<td colspan="2" class="nr" title="${esc(t.sellLimit === "exceeds_depth" ? NO_ROUTE_DETAIL : "")}">${t.sellLimit === "exceeds_depth" ? NO_ROUTE : "No quote"}</td>`}</tr>`)
         .join("")}</tbody></table><br>`;
     }
     if (flagged.length) {
@@ -215,7 +240,7 @@
         <div class="head"><span class="brand"><i></i>Checkify exit check</span>${onClose ? `<button class="x" aria-label="Close">&times;</button>` : ""}</div>
         <div class="sizes" role="group" aria-label="Trade size">${SIZES.map((s) => `<button data-size="${s}" aria-pressed="${s === current}">$${s.toLocaleString("en-US")}</button>`).join("")}</div>
         ${body}
-        <p class="attr">Data: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a>. Quotes: Jupiter. Not financial advice.</p>
+        <p class="attr">Data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a>. Quotes: Jupiter. Not financial advice.</p>
       </div>`;
       root.querySelector(".x")?.addEventListener("click", onClose);
       root.querySelectorAll(".sizes button").forEach((b) =>

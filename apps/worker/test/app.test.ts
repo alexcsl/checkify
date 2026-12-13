@@ -96,7 +96,7 @@ describe("GET /check", () => {
     expect(repo.checks).toHaveLength(0);
   });
 
-  it("rejects USDC and USDT on GET /check and GET /quote with 422 before upstream calls or DB writes, while allowing wrapped SOL", async () => {
+  it("rejects USDC, USDT and wrapped SOL on GET /check and GET /quote with 422 before upstream calls or DB writes", async () => {
     const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
     const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
     const WSOL = "So11111111111111111111111111111111111111112";
@@ -117,11 +117,12 @@ describe("GET /check", () => {
     });
     const get = (path: string) => app.request(path, { headers: { "cf-connecting-ip": "1.1.1.1" } }, testEnv);
 
-    for (const [mint, symbol] of [[USDC, "USDC"], [USDT, "USDT"]] as const) {
-      const expected = {
-        error: "base_asset",
-        message: `${symbol} is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.`,
-      };
+    const stableMessage = (symbol: string) =>
+      `${symbol} is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.`;
+    const solMessage =
+      "SOL is the base asset most Solana pools trade against, so there is no token exit to test and nothing to buy here. Check the token you want to buy instead.";
+    for (const [mint, symbol, message] of [[USDC, "USDC", stableMessage("USDC")], [USDT, "USDT", stableMessage("USDT")], [WSOL, "SOL", solMessage]] as const) {
+      const expected = { error: "base_asset", message };
       const checkRes = await get(`/check?mint=${mint}&size=500`);
       expect(checkRes.status, `/check ${symbol}`).toBe(422);
       expect(await checkRes.json()).toEqual(expected);
@@ -134,10 +135,6 @@ describe("GET /check", () => {
     expect(repo.checks).toHaveLength(0);
     expect(repo.cache.size).toBe(0);
     expect(repo.hits.size).toBe(0);
-
-    const solRes = await get(`/check?mint=${WSOL}&size=500`);
-    expect(solRes.status).toBe(200);
-    expect(snapshotCalls).toBe(1);
   });
 
   it("returns 502 when the data layer throws", async () => {

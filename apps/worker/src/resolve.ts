@@ -1,3 +1,4 @@
+import { decodeEntities } from "@checkify/data";
 import { MINT_PATTERN, rateLimitKey, sha256Hex } from "./check.ts";
 import type { Env } from "./env.ts";
 import type { Repo } from "./repo.ts";
@@ -126,7 +127,7 @@ export function parseSearch(json: any, query = ""): ResolveMatch[] {
   const tokens = new Map<string, { symbol: string; name: string; listed: boolean }>();
   for (const t of Array.isArray(json?.included) ? json.included : []) {
     const a = t?.attributes;
-    if (a?.address) tokens.set(String(a.address), { symbol: String(a.symbol ?? ""), name: String(a.name ?? ""), listed: Boolean(a.coingecko_coin_id) });
+    if (a?.address) tokens.set(String(a.address), { symbol: decodeEntities(String(a.symbol ?? "")), name: decodeEntities(String(a.name ?? "")), listed: Boolean(a.coingecko_coin_id) });
   }
   const best = new Map<string, ResolveMatch>();
   for (const p of Array.isArray(json?.data) ? json.data : []) {
@@ -136,7 +137,7 @@ export function parseSearch(json: any, query = ""): ResolveMatch[] {
     const prev = best.get(mint);
     if (prev && prev.reserveUsd >= reserveUsd) continue;
     const meta = tokens.get(mint);
-    const [baseName = ""] = String(p?.attributes?.name ?? "").split(" / ");
+    const [baseName = ""] = decodeEntities(String(p?.attributes?.name ?? "")).split(" / ");
     best.set(mint, {
       mint,
       symbol: meta?.symbol || baseName,

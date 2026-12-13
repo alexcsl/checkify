@@ -26,6 +26,7 @@ export const BUNDLE_MIN_WALLETS = 3;
 export const BUNDLE_LAUNCH_GAP_MINUTES = 5;
 export const BUNDLE_WINDOW_MINUTES = 30;
 export const MIN_BUNDLE_BUYS = 5;
+export const TRADE_PAGE_LIMIT = 300;
 
 export function band(value: number, b: Band): Status {
   if (value <= b.pass) return "pass";
@@ -429,22 +430,49 @@ function formatAge(hours: number): string {
   return `${round1(hours)}h`;
 }
 
+function saturatedPools(s: MarketSnapshot): string[] {
+  const counts = new Map<string, number>();
+  for (const t of s.trades ?? []) counts.set(t.pool, (counts.get(t.pool) ?? 0) + 1);
+  const full = new Set(s.saturatedTradePools ?? []);
+  for (const [pool, n] of counts) if (n >= TRADE_PAGE_LIMIT) full.add(pool);
+  return [...full].filter((pool) => counts.has(pool));
+}
+
 export function measureSample(s: MarketSnapshot): Sample {
   const trades = s.trades ?? [];
   const times = trades.map((t) => Date.parse(t.blockTime)).filter((x) => !Number.isNaN(x));
   const spanMinutes = times.length > 1 ? (Math.max(...times) - Math.min(...times)) / 60_000 : 0;
-  return { trades: trades.length, spanMinutes, wallets: new Set(trades.map((t) => t.wallet)).size };
+  return {
+    trades: trades.length,
+    spanMinutes,
+    wallets: new Set(trades.map((t) => t.wallet)).size,
+    saturated: saturatedPools(s).length > 0,
+  };
 }
 
+const listText = (items: string[]): string =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
+
 function sampleSufficiency(s: MarketSnapshot, sample: Sample, p: Policy): Signal {
-  const threshold = `>= ${p.minTrades} trades, >= ${p.minSpanMinutes} min span, >= ${p.minWallets} wallets`;
+  const threshold = `>= ${p.minTrades} trades, >= ${p.minSpanMinutes} min span (met when a pool hits the ${TRADE_PAGE_LIMIT}-trade API cap), >= ${p.minWallets} wallets`;
   if (!s.trades) {
     return make("sample_sufficiency", "insufficient", null, threshold,
       "No trade sample was available.", "coingecko", ENDPOINTS.trades);
   }
-  const ok = sample.trades >= p.minTrades && sample.spanMinutes >= p.minSpanMinutes && sample.wallets >= p.minWallets;
-  return make("sample_sufficiency", ok ? "pass" : "insufficient", sample.trades, threshold,
-    `Sample has ${sample.trades} trades over ${round1(sample.spanMinutes)} minutes from ${sample.wallets} wallets (minimum ${p.minTrades} trades, ${p.minSpanMinutes} minutes, ${p.minWallets} wallets).`,
+  const spanOk = sample.spanMinutes >= p.minSpanMinutes || sample.saturated === true;
+  const missing = [
+    ...(sample.trades < p.minTrades ? [`${p.minTrades} trades`] : []),
+    ...(spanOk ? [] : [`a ${p.minSpanMinutes}-minute span`]),
+    ...(sample.wallets < p.minWallets ? [`${p.minWallets} wallets`] : []),
+  ];
+  const measured = `Sample has ${sample.trades} trades over ${round1(sample.spanMinutes)} minutes from ${sample.wallets} wallets`;
+  const capNote = sample.saturated && sample.spanMinutes < p.minSpanMinutes
+    ? ` CoinGecko returns at most ${TRADE_PAGE_LIMIT} recent trades per pool and a sampled pool hit that cap, so the short window reflects heavy trading and the ${p.minSpanMinutes}-minute span counts as met.`
+    : "";
+  const reason = missing.length
+    ? `${measured}; it needs at least ${listText(missing)}.${capNote}`
+    : `${measured} (minimum ${p.minTrades} trades, ${p.minSpanMinutes} minutes, ${p.minWallets} wallets).${capNote}`;
+  return make("sample_sufficiency", missing.length ? "insufficient" : "pass", sample.trades, threshold, reason,
     "coingecko", ENDPOINTS.trades);
 }
 

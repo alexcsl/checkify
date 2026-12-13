@@ -18,8 +18,7 @@ export function decideConfidence(verdict: Verdict, signals: StatusOnly[], sample
   if (verdict === "insufficient" || insufficient >= 2) return "low";
   if (signals.some((s) => s.status === "insufficient" && GATING.includes(s.id))) return "low";
   const deepSample =
-    sample.trades >= 2 * policy.minTrades &&
-    sample.spanMinutes >= 2 * policy.minSpanMinutes &&
+    (sample.saturated === true || (sample.trades >= 2 * policy.minTrades && sample.spanMinutes >= 2 * policy.minSpanMinutes)) &&
     sample.wallets >= 2 * policy.minWallets;
   if (insufficient === 0 && deepSample) return "high";
   return "medium";

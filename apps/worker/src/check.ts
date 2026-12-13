@@ -7,10 +7,14 @@ export const MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const BASE_CHECK_ASSETS: Readonly<Record<string, string>> = {
   EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC",
   Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT",
+  So11111111111111111111111111111111111111112: "SOL",
 };
 
 export function baseAssetMessage(mint: string): string | null {
   const symbol = BASE_CHECK_ASSETS[mint];
+  if (symbol === "SOL") {
+    return "SOL is the base asset most Solana pools trade against, so there is no token exit to test and nothing to buy here. Check the token you want to buy instead.";
+  }
   return symbol ? `${symbol} is what Checkify prices exits in, so there is no exit to test. Check the token you want to buy instead.` : null;
 }
 export const DEFAULT_SIZE_USD = 500;

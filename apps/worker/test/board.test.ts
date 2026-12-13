@@ -170,6 +170,26 @@ describe("board helpers", () => {
     expect(shortReason("Short one. Second sentence.")).toBe("Short one.");
   });
 
+  it("keeps the issuer control in tokenized asset reasons", () => {
+    expect(shortReason("CoinGecko lists this token as a tokenized stock. Its issuer can freeze accounts, mint new tokens, which is standard for regulated tokenized assets but means the issuer, not the market, has final control.")).toBe(
+      "Tokenized stock; its issuer can freeze accounts, mint new tokens, which is standard for regulated tokenized assets but means the issuer...",
+    );
+    expect(shortReason("CoinGecko lists this token as a tokenized stock. Its on-chain mint authorities could not be read right now, so issuer controls could not be verified.")).toBe(
+      "Tokenized stock; its on-chain mint authorities could not be read right now, so issuer controls could not be verified.",
+    );
+  });
+
+  it("puts the issuer control on the board card for a tokenized stock", () => {
+    const reason = "CoinGecko lists this token as a tokenized stock. Its issuer can freeze accounts, which is standard for regulated tokenized assets but means the issuer, not the market, has final control.";
+    const item = boardItem({
+      id: 1, mint: mintOf(1), sizeUsd: 500, verdict: "caution", confidence: "medium", symbol: "MSFTx", name: "Microsoft xStock",
+      rwaAssetType: null, createdAt: "2026-12-10T00:00:00.000Z", resultJson: JSON.stringify({ signals: [signal("authorities", "caution", reason)] }),
+    });
+    expect(item.reason).toBe("Tokenized stock; its issuer can freeze accounts, which is standard for regulated tokenized assets but means the issuer, not the market...");
+    expect(item.reasonSignal).toBe("authorities");
+    expect(item.rwaAssetType).toBe("stock");
+  });
+
   it("picks deciding reason by priority: exit_test, authorities, then signalOrder", () => {
     const base = {
       id: 1, mint: mintOf(1), sizeUsd: 500, verdict: "fails", confidence: "high",

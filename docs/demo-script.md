@@ -11,7 +11,7 @@ Telegram bot: https://t.me/Checkify_SOL_Bot
 
 ## Before recording
 
-- Load `apps/extension` (v0.4.2) in Chrome and confirm the verdict badge appears on a live pump.fun or DexScreener Solana page.
+- Load `apps/extension` (v0.4.3) in Chrome and confirm the verdict badge appears on a live pump.fun or DexScreener Solana page.
 - Pick live tokens 5 minutes before recording, and re-check right before each take so the "Checked" times are fresh:
   - **Trap token:** a token that looks healthy (trending, real volume, small exit loss) but fails on wash trading, turnover or holders. Use the board's Fails filter and pick one whose card reason is not "exit cost" and whose exit loss is under 15%. Avoid dead tokens with a 99% loss; nobody needs a tool to spot those. Open its DexScreener page first.
   - **Clean token:** a `Market holds` token from the board (BONK at $500 usually holds; confirm it).

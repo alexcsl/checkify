@@ -510,6 +510,38 @@ describe("sample_sufficiency", () => {
     expectStatus(snap({ trades: null }), "sample_sufficiency", "insufficient");
     expect(sig(snap({ trades: trades(2, 1, 1) }), "sample_sufficiency").status).not.toBe("fail");
   });
+  it("passes a short span when a pool hit the 300-trade API cap", () => {
+    const x = sig(snap({ trades: trades(300, 110, 18) }), "sample_sufficiency");
+    expect(x.status).toBe("pass");
+    expect(x.value).toBe(300);
+    expect(x.reason).toBe(
+      "Sample has 300 trades over 18 minutes from 110 wallets (minimum 200 trades, 120 minutes, 100 wallets). CoinGecko returns at most 300 recent trades per pool and a sampled pool hit that cap, so the short window reflects heavy trading and the 120-minute span counts as met.",
+    );
+  });
+  it("is insufficient on a short span below the cap and names the span", () => {
+    const x = sig(snap({ trades: trades(299, 110, 18) }), "sample_sufficiency");
+    expect(x.status).toBe("insufficient");
+    expect(x.reason).toBe("Sample has 299 trades over 18 minutes from 110 wallets; it needs at least a 120-minute span.");
+  });
+  it("does not count 300 trades merged from three unsaturated pools as saturated", () => {
+    const merged = tradesFrom(repeat(300, (i) => ({ wallet: `w${i % 110}`, kind: "buy", volumeUsd: 10 + i, pool: `Pool${i % 3}` })), 18);
+    expect(sig(snap({ trades: merged }), "sample_sufficiency").status).toBe("insufficient");
+  });
+  it("trusts the snapshot's saturated pool list when parsing dropped rows", () => {
+    const x = sig(snap({ trades: trades(298, 110, 18), saturatedTradePools: ["PoolA"] }), "sample_sufficiency");
+    expect(x.status).toBe("pass");
+  });
+  it("is still insufficient on too few wallets when saturated", () => {
+    const x = sig(snap({ trades: trades(300, 90, 18) }), "sample_sufficiency");
+    expect(x.status).toBe("insufficient");
+    expect(x.reason).toBe(
+      "Sample has 300 trades over 18 minutes from 90 wallets; it needs at least 100 wallets. CoinGecko returns at most 300 recent trades per pool and a sampled pool hit that cap, so the short window reflects heavy trading and the 120-minute span counts as met.",
+    );
+  });
+  it("lists every shortfall", () =>
+    expect(sig(snap({ trades: trades(150, 80, 30) }), "sample_sufficiency").reason).toBe(
+      "Sample has 150 trades over 30 minutes from 80 wallets; it needs at least 200 trades, a 120-minute span and 100 wallets.",
+    ));
 });
 
 describe("exit_test", () => {
@@ -563,7 +595,7 @@ describe("exit_test", () => {
 
 describe("policy", () => {
   it("uses the plan thresholds", () => {
-    expect(defaultPolicy.version).toBe("2026-12-07");
+    expect(defaultPolicy.version).toBe("2026-12-13");
     expect(defaultPolicy.volumeConcentrationTop5Pct).toEqual({ pass: 40, fail: 70 });
     expect(defaultPolicy.exitLossPct1x).toEqual({ pass: 5, fail: 15 });
   });

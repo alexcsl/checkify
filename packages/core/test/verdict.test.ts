@@ -58,6 +58,12 @@ describe("decideConfidence", () => {
     expect(decideConfidence("holds", statuses(), deep, defaultPolicy)).toBe("high"));
   it("is medium when the sample is under 2x a minimum", () =>
     expect(decideConfidence("holds", statuses(), shallow, defaultPolicy)).toBe("medium"));
+  it("is high on a saturated sample with 2x the wallet minimum despite a short span", () =>
+    expect(decideConfidence("holds", statuses(), { trades: 300, spanMinutes: 18, wallets: 200, saturated: true }, defaultPolicy)).toBe("high"));
+  it("is medium on the same short sample when it is not saturated", () =>
+    expect(decideConfidence("holds", statuses(), { trades: 300, spanMinutes: 18, wallets: 200, saturated: false }, defaultPolicy)).toBe("medium"));
+  it("is medium on a saturated sample under 2x the wallet minimum", () =>
+    expect(decideConfidence("holds", statuses(), { trades: 300, spanMinutes: 18, wallets: 199, saturated: true }, defaultPolicy)).toBe("medium"));
   it("is medium with one insufficient signal", () =>
     expect(decideConfidence("caution", statuses({ turnover: "insufficient" }), deep, defaultPolicy)).toBe("medium"));
   it("is low with 2 insufficient signals", () =>

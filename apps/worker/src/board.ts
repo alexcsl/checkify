@@ -68,8 +68,12 @@ const reasonRank = (id: SignalId): number => {
 };
 export const DEAD_LOSS_PCT = 95;
 
+const RWA_LEAD = /^CoinGecko lists this token as a tokenized ([^.]+?)\.\s+Its\s/;
+
 export function shortReason(text: string, max = REASON_MAX_CHARS): string {
-  const first = text.split(/(?<=\.)\s/)[0] ?? text;
+  const lead = text.match(RWA_LEAD);
+  const body = lead ? `Tokenized ${lead[1]}; its ${text.slice(lead[0].length)}` : text;
+  const first = body.split(/(?<=\.)\s/)[0] ?? body;
   if (first.length <= max) return first;
   const cut = first.slice(0, max - 3);
   const space = cut.lastIndexOf(" ");

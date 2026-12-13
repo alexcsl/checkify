@@ -87,6 +87,14 @@ describe("parseSearch", () => {
     });
     expect(res.map((m) => [m.mint, m.listed])).toEqual([[BONK, true], [FAKE, false]]);
   });
+
+  it("decodes html entities in token and pool names", () => {
+    const res = parseSearch({
+      data: [pool(BONK, WSOL, "100", "DJT &amp; Co / SOL"), pool(PUMP_MINT, WSOL, "50", "AT&amp;T / SOL")],
+      included: [{ attributes: { address: BONK, symbol: "DJT", name: "Trump Media &amp; Technology Group Corp." } }],
+    });
+    expect(res.map((m) => [m.symbol, m.name])).toEqual([["DJT", "Trump Media & Technology Group Corp."], ["AT&T", "AT&T"]]);
+  });
 });
 
 describe("performResolve", () => {

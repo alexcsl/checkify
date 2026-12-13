@@ -122,6 +122,8 @@ export interface MarketSnapshot {
   topTraders: TraderStat[] | null;
   topHolders: Holder[] | null;
   roundTrips: RoundTrip[] | null;
+  /** Pools whose trades page came back at the API row limit, so their sample was cut by the cap. */
+  saturatedTradePools?: string[];
 }
 
 export interface Signal {
@@ -138,6 +140,8 @@ export interface Sample {
   trades: number;
   spanMinutes: number;
   wallets: number;
+  /** True when at least one pool's trade sample hit the API cap, so a short span means heavy trading. */
+  saturated?: boolean;
 }
 
 export interface CheckResult {

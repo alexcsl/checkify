@@ -1,6 +1,8 @@
 import type {
   DataDeps, RoundTripSet, Holder, MarketSnapshot, Pool, RoundTrip, TokenInfo, Trade, TraderStat,
 } from "@checkify/core";
+import { TRADE_PAGE_LIMIT } from "@checkify/core";
+import { decodeEntities } from "./entities.ts";
 import { ReplayMissError } from "./http.ts";
 
 const CG_BASE = "https://pro-api.coingecko.com/api/v3";
@@ -164,8 +166,8 @@ function parseTokenInfo(mint: string, json: Json | null, rpc: MintInfo | null, p
   const dist = num(a?.holders?.distribution_percentage?.top_10);
   return {
     mint,
-    symbol: a?.symbol ?? "",
-    name: a?.name ?? "",
+    symbol: decodeEntities(a?.symbol ?? ""),
+    name: decodeEntities(a?.name ?? ""),
     decimals: rpc?.decimals ?? num(a?.decimals) ?? 0,
     createdAt: poolsOk ? created : null,
     mintAuthority: rpc ? rpc.mintAuthority : "unknown",
@@ -466,11 +468,19 @@ export async function fetchSnapshot(
     const pools = parsePools(poolsJson) ?? [];
     if (!pools.length) return null;
     const results = await Promise.all(
-      pools.slice(0, MAX_TRADE_POOLS).map(async (p) =>
-        parseTrades(await cg(`${CG_NET}/pools/${p.address}/trades`), p.address)),
+      pools.slice(0, MAX_TRADE_POOLS).map(async (p) => {
+        const json = await cg(`${CG_NET}/pools/${p.address}/trades`);
+        const full = Array.isArray(json?.data) && json.data.length >= TRADE_PAGE_LIMIT;
+        return { pool: p.address, full, trades: parseTrades(json, p.address) };
+      }),
     );
-    const ok = results.filter((r): r is Trade[] => r !== null);
-    return ok.length ? ok.flat().sort((a, b) => b.blockTime.localeCompare(a.blockTime)) : null;
+    const ok = results.filter((r): r is { pool: string; full: boolean; trades: Trade[] } => r.trades !== null);
+    return ok.length
+      ? {
+        trades: ok.flatMap((r) => r.trades).sort((a, b) => b.blockTime.localeCompare(a.blockTime)),
+        saturated: ok.filter((r) => r.full).map((r) => r.pool),
+      }
+      : null;
   });
   const tripsReq = pre.trips ? Promise.resolve(pre.trips) : fetchRoundTrips(mint, sizeUsd, deps);
   const rpcOpts = { fallbackUrl: deps.rpcFallbackUrl, retry: deps.mode === "live" };
@@ -490,7 +500,7 @@ export async function fetchSnapshot(
       return classifyHolders(f, deps.rpcUrl, raw, new Set([...pools.map((p) => p.address), ...trips.ammKeys]), rpcOpts);
     },
   );
-  const [poolsJson, tradersJson, trips, token, topHolders, trades] = await Promise.all([
+  const [poolsJson, tradersJson, trips, token, topHolders, tradeSample] = await Promise.all([
     poolsReq,
     cg(`${CG_NET}/tokens/${mint}/top_traders?traders=50`),
     tripsReq,
@@ -505,9 +515,10 @@ export async function fetchSnapshot(
     fetchedAt: new Date().toISOString(),
     token,
     pools,
-    trades,
+    trades: tradeSample?.trades ?? null,
     topTraders: parseTraders(tradersJson),
     topHolders,
     roundTrips: trips.roundTrips,
+    ...(tradeSample?.saturated.length ? { saturatedTradePools: tradeSample.saturated } : {}),
   };
 }

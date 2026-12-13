@@ -1,3 +1,4 @@
+import { decodeEntities } from "@checkify/data";
 import { isAddress } from "@solana/addresses";
 import { rateLimitKey, sha256Hex } from "./check.ts";
 import type { Env } from "./env.ts";
@@ -217,7 +218,7 @@ async function fetchMeta(ctx: PortfolioContext, mints: string[]): Promise<Map<st
   for (const json of results) {
     for (const t of json?.data ?? []) {
       const a = t.attributes;
-      if (a?.address && a.symbol) meta.set(a.address, { symbol: a.symbol, name: a.name ?? a.symbol });
+      if (a?.address && a.symbol) meta.set(a.address, { symbol: decodeEntities(a.symbol), name: decodeEntities(a.name ?? a.symbol) });
     }
   }
   return meta;
