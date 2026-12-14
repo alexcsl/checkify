@@ -2,53 +2,59 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=block" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=block" rel="stylesheet" />
     <style>
       html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
       body {
         position: relative;
         box-sizing: border-box;
-        padding: 64px 72px;
-        background: #0b1322;
-        color: #e4eaf3;
-        font-family: Archivo, "Arial Narrow", Arial, sans-serif;
+        display: grid;
+        grid-template-columns: 1fr 460px;
+        gap: 56px;
+        align-items: center;
+        padding: 0 72px;
+        background: #07080a;
+        color: #f1f0ec;
+        font-family: Geist, Arial, sans-serif;
       }
-      .band { position: absolute; inset: 0 0 auto; height: 14px; display: flex; }
-      .band span { flex: 1; }
-      .brand { display: flex; align-items: center; gap: 16px; }
-      .brand b { font-size: 40px; font-weight: 800; font-stretch: 125%; }
-      h1 {
-        margin: 56px 0 0;
-        font-size: 104px;
-        line-height: 0.98;
-        font-weight: 800;
-        font-stretch: 75%;
-        letter-spacing: -0.01em;
-      }
-      h1 em { font-style: normal; color: #8fa2ff; }
-      p { margin: 28px 0 0; font-size: 32px; color: #98a4b8; max-width: 940px; }
-      .foot {
-        position: absolute; left: 72px; right: 72px; bottom: 48px;
-        display: flex; justify-content: space-between;
-        padding-top: 22px; border-top: 2px solid #24324a;
-        font-size: 26px; color: #98a4b8;
-      }
-      .foot strong { color: #8fa2ff; }
+      .brand { position: absolute; top: 52px; left: 72px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; letter-spacing: -0.02em; }
+      h1 { margin: 40px 0 0; font-size: 84px; line-height: 1; font-weight: 500; letter-spacing: -0.045em; }
+      p { margin: 28px 0 0; font-size: 27px; line-height: 1.4; color: #8b8d94; max-width: 560px; }
+      .foot { position: absolute; left: 72px; bottom: 48px; font-size: 22px; color: #8b8d94; }
+      .card { padding: 34px; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; background: #0f1013; margin-top: 40px; }
+      .head { display: flex; justify-content: space-between; font-size: 24px; font-weight: 600; }
+      .fail { color: #ff6a5c; }
+      .row { display: flex; justify-content: space-between; margin-top: 30px; color: #8b8d94; font-size: 18px; }
+      .nums { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; font-size: 52px; font-weight: 600; letter-spacing: -0.04em; }
+      .bar { display: flex; height: 12px; margin-top: 26px; border-radius: 3px; overflow: hidden; }
+      .bar .keep { flex: 369; background: #f1f0ec; }
+      .bar .lost { flex: 131; background: repeating-linear-gradient(135deg, #ff6a5c 0 5px, transparent 5px 10px); }
+      .loss { margin-top: 18px; font-size: 22px; color: #8b8d94; }
+      .loss b { color: #ff6a5c; font-weight: 600; }
+      .loss strong { color: #f1f0ec; }
     </style>
   </head>
   <body>
-    <div class="band"><span style="background:#4dc79b"></span><span style="background:#eab54b"></span><span style="background:#ff7a70"></span></div>
     <div class="brand">
-      <svg viewBox="0 0 32 32" width="56" height="56" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true">
         <g transform="rotate(-90 16 16)" fill="none" stroke-width="3.4">
-          <circle cx="16" cy="16" r="10" stroke="#e4eaf3" stroke-dasharray="50.27 12.57" />
-          <circle cx="16" cy="16" r="10" stroke="#8fa2ff" stroke-dasharray="5.65 57.18" stroke-dashoffset="-53.72" />
+          <circle cx="16" cy="16" r="10" stroke="#f1f0ec" stroke-dasharray="50.27 12.57" />
+          <circle cx="16" cy="16" r="10" stroke="#46d39a" stroke-dasharray="5.65 57.18" stroke-dashoffset="-53.72" />
         </g>
       </svg>
-      <b>Checkify</b>
+      Checkify
     </div>
-    <h1>See what you get back<br /><em>before you buy.</em></h1>
-    <p>Paste a Solana token. Checkify quotes buying it and selling straight back at your size, then shows what you would lose.</p>
-    <div class="foot"><strong>Put in $500, see what you get back</strong><span>Data: CoinGecko, quotes: Jupiter</span></div>
+    <div>
+      <h1>See your exit<br />before you buy.</h1>
+      <p>Charts show what the last trade paid. Checkify quotes what you'd get back selling now.</p>
+    </div>
+    <div class="card">
+      <div class="head"><span>AUCTION</span><span class="fail">Market fails</span></div>
+      <div class="row"><span>You put in</span><span>You get back</span></div>
+      <div class="nums"><span>$500</span><span>$369.43</span></div>
+      <div class="bar"><span class="keep"></span><span class="lost"></span></div>
+      <div class="loss"><b>-26.1%</b>, you lose <strong>$130.57</strong></div>
+    </div>
+    <div class="foot">Solana · Data provided by CoinGecko · Quotes from Jupiter</div>
   </body>
 </html>
