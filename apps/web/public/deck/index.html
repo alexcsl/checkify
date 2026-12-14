@@ -75,38 +75,72 @@
     .hint { display: none; }
   }
   .hint { position: fixed; right: 16px; bottom: 12px; font-size: 13px; color: var(--faint); }
+  :root { --accent: #46d39a; --accent-soft: rgba(70,211,154,0.1); --accent-line: rgba(70,211,154,0.35); }
+  .kicker { color: var(--accent); }
+  .accent { color: var(--accent); }
+  .hero { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+  .hero .logo { display: flex; align-items: center; gap: 40px; }
+  .hero .name { font-size: 220px; font-weight: 600; letter-spacing: -0.06em; line-height: 0.9; }
+  .hero .tag { margin: 48px 0 0; font-size: 56px; font-weight: 500; letter-spacing: -0.03em; color: var(--muted); }
+  .glow { position: absolute; inset: auto -200px -420px auto; width: 900px; height: 900px; border-radius: 50%; background: radial-gradient(closest-side, rgba(70,211,154,0.16), transparent); pointer-events: none; }
+  .big-stat { font-size: 260px; font-weight: 600; letter-spacing: -0.06em; line-height: 0.9; color: var(--fail); }
+  .solution { display: grid; grid-template-columns: 560px 1fr; gap: 64px; align-items: center; height: 100%; }
+  .solution .name { font-size: 132px; font-weight: 600; letter-spacing: -0.055em; line-height: 0.95; }
+  .solution .value { margin: 36px 0 0; font-size: 38px; line-height: 1.3; letter-spacing: -0.02em; }
+  .shot { border-radius: 14px; overflow: hidden; border: 1px solid var(--accent-line); box-shadow: 0 0 0 8px var(--accent-soft), 0 40px 120px rgba(0,0,0,0.6); }
+  .shot img { display: block; width: 100%; }
+  table.versus tr.us td { background: var(--accent-soft); font-size: 28px; padding-top: 28px; padding-bottom: 28px; }
+  table.versus tr.us td:first-child { color: var(--accent); font-size: 30px; border-left: 4px solid var(--accent); border-radius: 0; }
+  table.versus tr.dim td { opacity: 0.45; font-size: 21px; }
+  .cta { margin-top: 56px; display: inline-flex; align-items: center; gap: 20px; padding: 26px 40px; border-radius: 14px; background: var(--accent); color: #04130c; font-size: 38px; font-weight: 600; letter-spacing: -0.02em; }
+  aside.notes { display: none; }
+  #notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; padding: 20px 28px; background: #111317; border-top: 1px solid var(--hair); font-size: 18px; line-height: 1.5; color: var(--ink); display: none; z-index: 5; }
+  body.present { overflow: hidden; height: 100vh; }
+  body.present .deck { display: block; padding: 0; }
+  body.present .slide { display: none; position: absolute; left: 50%; top: 50%; margin: 0 !important; transform-origin: center; }
+  body.present .slide.on { display: block; }
+  body.present.show-notes #notes { display: block; }
+  body.present .hint { display: none; }
+  @media print { #notes, aside.notes { display: none !important; } body.present .slide { display: block; position: relative; left: 0; top: 0; } }
 </style>
 </head>
 <body>
 <main class="deck">
 
 <section class="slide" data-n="01">
-  <p class="kicker">Checkify · Consumer Apps · CoinGecko Long Tail</p>
-  <h1>See your exit<br />before you buy.</h1>
-  <p class="lede">A pre-swap check for Solana tokens. Paste a token and your trade size. Checkify quotes a real buy and an instant sell, then checks the market behind the price with CoinGecko onchain data.</p>
-  <div class="brand"><svg viewBox="0 0 32 32" width="28" height="28"><g transform="rotate(-90 16 16)" fill="none" stroke-width="3.4"><circle cx="16" cy="16" r="10" stroke="#f1f0ec" stroke-dasharray="50.27 12.57"/><circle cx="16" cy="16" r="10" stroke="#46d39a" stroke-dasharray="5.65 57.18" stroke-dashoffset="-53.72"/></g></svg>usecheckify.vercel.app</div>
+  <div class="glow"></div>
+  <div class="hero">
+    <div class="logo"><svg viewBox="0 0 32 32" width="190" height="190"><g transform="rotate(-90 16 16)" fill="none" stroke-width="3.4"><circle cx="16" cy="16" r="10" stroke="#f1f0ec" stroke-dasharray="50.27 12.57"/><circle cx="16" cy="16" r="10" stroke="#46d39a" stroke-dasharray="5.65 57.18" stroke-dashoffset="-53.72"/></g></svg><span class="name">Checkify</span></div>
+    <p class="tag">See your <span class="accent">exit</span> before you buy.</p>
+  </div>
+  <aside class="notes">Hi, I'm Alexander, and I built Checkify. Pause one beat on the name. Then: "Let me ask you something first."</aside>
 </section>
 
 <section class="slide" data-n="02">
   <p class="kicker">The problem</p>
-  <h2>Charts show what the last trade paid. Nobody shows what you get back.</h2>
-  <div class="cols">
-    <div>
-      <div class="stat">74%</div>
-      <p class="stat-note">of ordinary Solana memecoin buyers ended with less SOL, about $269M lost across ten launch weeks.</p>
-    </div>
-    <div>
-      <ul class="reasons">
-        <li>Thin pools: the price on the chart is not the price you sell at.</li>
-        <li>Wash trading: a few wallets trade with themselves so volume looks real.</li>
-        <li>Swap screens show price impact one way, on the buy. The cost shows up when you sell.</li>
-      </ul>
-    </div>
+  <h2>You only learn what a token is worth when you try to sell it.</h2>
+  <div class="cols" style="align-items:end">
+    <div class="big-stat">74%</div>
+    <p class="stat-note" style="font-size:32px;max-width:640px;color:var(--ink)">of Solana memecoin buyers end with less SOL than they started.<br /><span style="color:var(--muted)">Charts show the last trade, swap screens show the buy. Nobody shows the way out.</span></p>
   </div>
   <p class="src">Source: Bitquery, "Solana memecoin traders lose money" (Oct 2026), ~2.9M ordinary wallets.</p>
+  <aside class="notes">Raise your hand if you have bought a token that looked liquid, then sold it for a lot less than the chart said. Everyone here has. Three out of four memecoin buyers lose. The chart shows the last trade. The swap screen shows the buy. Nothing shows what you get back.</aside>
 </section>
 
 <section class="slide" data-n="03">
+  <div class="glow"></div>
+  <div class="solution">
+    <div>
+      <p class="kicker">The solution</p>
+      <div class="name">Checkify.</div>
+      <p class="value">Paste any Solana token and your trade size. See the dollars you <span class="accent">get back</span> before you buy.</p>
+    </div>
+    <div class="shot"><img src="home.png" alt="Checkify check page" /></div>
+  </div>
+  <aside class="notes">That is why I built Checkify. Paste a token and your size. Checkify quotes a real buy and an instant sell through Jupiter, so you see your exit in dollars before you sign anything. Then it tells you why, using CoinGecko onchain data.</aside>
+</section>
+
+<section class="slide" data-n="04">
   <p class="kicker">A real check, 14 Dec 2026</p>
   <h2>What a price chart does not show.</h2>
   <div class="cols">
@@ -124,9 +158,10 @@
       <li>Safe exit size: none. Even $250 loses over 5%.</li>
     </ul>
   </div>
+  <aside class="notes">Here is a real one from today. AUCTION. The chart looked fine. Put in $500, get back $369. The pool holds two and a half thousand dollars, and a third of the volume is wallets trading with themselves. You would never see that on a chart.</aside>
 </section>
 
-<section class="slide" data-n="04">
+<section class="slide" data-n="05">
   <p class="kicker">How it works</p>
   <h2>One quote you can act on, and the reason behind it.</h2>
   <div class="steps">
@@ -134,9 +169,10 @@
     <div class="step"><div class="n">02</div><h3>Check the market</h3><p>Pools, trades, top holders, token info and tokenized-asset lists from CoinGecko's onchain API, plus mint settings from Solana RPC. Each check has a written limit and a source.</p></div>
     <div class="step"><div class="n">03</div><h3>Give one verdict</h3><p>Market holds, Caution, Market fails or Not verified. The worst check decides, and missing data never passes. Every reason is shown in plain words.</p></div>
   </div>
+  <aside class="notes">Three steps. Quote the round trip at your size. Check the market behind it. Give one verdict, where the worst check decides and missing data never passes.</aside>
 </section>
 
-<section class="slide" data-n="05">
+<section class="slide" data-n="06">
   <p class="kicker">CoinGecko data at work</p>
   <h2>15 CoinGecko endpoints drive the checks, the board and the track record.</h2>
   <table>
@@ -148,9 +184,10 @@
     <tr><td>Track record</td><td>Hourly OHLCV and pool reserves, to grade each verdict a day later</td></tr>
   </table>
   <p class="src" style="position:static;margin-top:32px">Server side only, cached, rate limited. Checkify shows its own analysis and never resells raw CoinGecko data.</p>
+  <aside class="notes">CoinGecko onchain data powers every check: pools, trades, holders, trending and new pools, and the OHLCV we use to grade ourselves the next day.</aside>
 </section>
 
-<section class="slide" data-n="06">
+<section class="slide" data-n="07">
   <p class="kicker">Where people trade</p>
   <h2>The check meets traders where they already decide.</h2>
   <div class="surfaces">
@@ -161,9 +198,10 @@
     <div><b>Solana Blink</b><span>The check as a shareable Action.</span></div>
     <div><b>Agents</b><span>An MCP tool, and paid checks over x402 at 0.01 USDC.</span></div>
   </div>
+  <aside class="notes">The check lives where traders decide: a button on pump.fun and DexScreener, a Telegram bot, a portfolio view that sells to USDC in one click, and an MCP tool for agents.</aside>
 </section>
 
-<section class="slide" data-n="07">
+<section class="slide" data-n="08">
   <p class="kicker">Keeping score in public</p>
   <h2>Every verdict is graded a day later, next to the base rate.</h2>
   <div class="grid4">
@@ -173,21 +211,23 @@
     <div class="tile"><div class="v">0 <span>of 6</span></div><div class="l">Market holds that went bad. Too few to judge yet.</div></div>
   </div>
   <p class="lede" style="font-size:26px;margin-top:48px">The exit quote itself is the product. The other checks explain it. We show where they add little, and the page says so.</p>
-</section>
-
-<section class="slide" data-n="08">
-  <p class="kicker">Why this, not the tools traders use today</p>
-  <h2>Each tool answers part of the question.</h2>
-  <table>
-    <tr><th>Tool</th><th>What it shows</th><th>What it misses</th></tr>
-    <tr><td>RugCheck</td><td>Contract settings, LP status</td><td>Exit cost at your size, fake volume</td></tr>
-    <tr><td>Jupiter swap screen</td><td>Buy price impact</td><td>What selling back returns</td></tr>
-    <tr><td>DexScreener, Birdeye</td><td>Price, liquidity, volume</td><td>Whether the volume is real</td></tr>
-    <tr class="us"><td>Checkify</td><td>Dollars back at your size, with the reason</td><td>Price direction. It is a snapshot, not a forecast.</td></tr>
-  </table>
+  <aside class="notes">We grade every verdict a day later, in public. 81 percent of sampled tokens went bad. That base rate is the point: most of this market is a trap, and the exit quote is how you see it.</aside>
 </section>
 
 <section class="slide" data-n="09">
+  <p class="kicker">Why this, not the tools traders use today</p>
+  <h2>Others answer part of it. <span class="accent">Checkify answers what you get back.</span></h2>
+  <table class="versus">
+    <tr><th>Tool</th><th>What it shows</th><th>What it misses</th></tr>
+    <tr class="us"><td>Checkify</td><td>Dollars back at your size, and why</td><td>Price direction. It is a snapshot, not a forecast.</td></tr>
+    <tr class="dim"><td>RugCheck</td><td>Contract settings, LP status</td><td>Exit cost at your size, fake volume</td></tr>
+    <tr class="dim"><td>Jupiter swap screen</td><td>Buy price impact</td><td>What selling back returns</td></tr>
+    <tr class="dim"><td>DexScreener, Birdeye</td><td>Price, liquidity, volume</td><td>Whether the volume is real</td></tr>
+  </table>
+  <aside class="notes">RugCheck checks the contract. Jupiter shows the buy. DexScreener shows the chart. None of them tell you what you get back when you sell at your size. Checkify does, and tells you why.</aside>
+</section>
+
+<section class="slide" data-n="10">
   <p class="kicker">Built and live on mainnet</p>
   <h2>Checks are free. Swaps pay a flat 0.3%.</h2>
   <div class="cols">
@@ -204,30 +244,68 @@
       <p class="mono" style="font-size:18px;color:var(--faint);margin:22px 0 0">29xgdp...Gho8uvMw on Solscan</p>
     </div>
   </div>
+  <aside class="notes">Checks are free. Swaps through Checkify pay a flat 0.3 percent, whatever the verdict, so we never profit from calling a token safe. This is live on mainnet: here is a real sell, with the fee landing in our account.</aside>
 </section>
 
-<section class="slide" data-n="10">
-  <h1>See your exit<br />before you buy.</h1>
-  <div class="links">
-    <div><span>App</span>usecheckify.vercel.app</div>
+<section class="slide" data-n="11">
+  <div class="glow"></div>
+  <h1>See your <span class="accent">exit</span><br />before you buy.</h1>
+  <div class="cta">Check your next token at usecheckify.vercel.app</div>
+  <div class="links" style="margin-top:48px;font-size:26px">
     <div><span>Code</span>github.com/alexcsl/checkify</div>
     <div><span>Telegram</span>t.me/Checkify_SOL_Bot</div>
   </div>
   <div class="brand" style="color:var(--muted)"><img src="../coingecko.svg" width="24" height="24" alt="" />Data provided by CoinGecko · Quotes from Jupiter</div>
+  <aside class="notes">Before your next buy, open usecheckify.vercel.app, paste the token, and look at what you get back. It is free and live on mainnet today, with the Chrome extension and Telegram bot if you would rather not leave the chart. Checkify: see your exit before you buy. Thank you.</aside>
 </section>
 
 </main>
-<p class="hint">Print to PDF for a 10 page deck</p>
+<div id="notes"></div>
+<p class="hint">Arrow keys to present, N for notes, Esc for overview</p>
 <script>
+  const slides = [...document.querySelectorAll(".slide")];
+  const notes = document.getElementById("notes");
+  let cur = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1), 10) || 1) - 1));
+  let present = false;
   const fit = () => {
-    const s = Math.min(1, (innerWidth - 32) / 1600);
-    document.querySelectorAll(".slide").forEach((el) => {
-      el.style.transform = `scale(${s})`;
-      el.style.marginBottom = `${(s - 1) * 900}px`;
+    slides.forEach((el) => {
+      if (present) {
+        const s = Math.min(innerWidth / 1600, innerHeight / 900);
+        el.style.transform = `translate(-50%, -50%) scale(${s})`;
+        el.style.marginBottom = "";
+      } else {
+        const s = Math.min(1, (innerWidth - 32) / 1600);
+        el.style.transform = `scale(${s})`;
+        el.style.marginBottom = `${(s - 1) * 900}px`;
+      }
     });
   };
+  const show = (i) => {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((el, k) => el.classList.toggle("on", k === cur));
+    notes.textContent = slides[cur].querySelector("aside.notes")?.textContent ?? "";
+    history.replaceState(null, "", `#${cur + 1}`);
+  };
+  const setPresent = (on) => {
+    present = on;
+    document.body.classList.toggle("present", on);
+    fit();
+    if (on) show(cur); else slides[cur].scrollIntoView({ block: "center" });
+  };
+  addEventListener("keydown", (e) => {
+    const next = ["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key);
+    const prev = ["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key);
+    if (next || prev || e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      if (!present) { setPresent(true); return; }
+      show(e.key === "Home" ? 0 : e.key === "End" ? slides.length - 1 : cur + (next ? 1 : -1));
+    } else if (e.key === "Escape") setPresent(false);
+    else if (e.key.toLowerCase() === "n") document.body.classList.toggle("show-notes");
+    else if (e.key.toLowerCase() === "f") document.documentElement.requestFullscreen?.();
+  });
+  slides.forEach((el, k) => el.addEventListener("click", () => { cur = k; if (!present) setPresent(true); else show(cur + 1); }));
   addEventListener("resize", fit);
-  fit();
+  if (location.hash) setPresent(true); else fit();
 </script>
 </body>
 </html>
