@@ -135,6 +135,11 @@ describe("checkValue", () => {
     expect(checkValue({ id: "sample_sufficiency", status: "pass", value: 900 })).toBe("900 trades");
     expect(checkValue({ id: "turnover", status: "insufficient", value: 3 })).toBeNull();
   });
+  it("never shows a 0% gap when there is nothing to compare", () => {
+    expect(checkValue({ id: "pool_divergence", status: "pass", value: 0, reason: "Only one pool, nothing to compare." })).toBe("Single pool");
+    expect(checkValue({ id: "pool_divergence", status: "pass", value: 0, reason: "No two pools are big and active enough to compare; each needs $1,000 and trades in the last 24h." })).toBe("No pair to compare");
+    expect(checkValue({ id: "pool_divergence", status: "pass", value: 1.2, reason: "Pools agree within 1.2%." })).toBe("1.2% gap");
+  });
 });
 
 describe("marketFacts", () => {

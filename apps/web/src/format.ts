@@ -277,7 +277,10 @@ export function reasonLine(s: Pick<Signal, "id" | "status" | "value" | "reason">
     case "size_uniformity":
       return s.value === null ? plain : withLimit(`${onePct(s.value)} of trades are the same size`);
     case "round_trip_wallets":
-      return s.value === null ? plain : withLimit(`Wallets trading in circles made ${onePct(s.value)} of volume`);
+      if (s.value === null) return plain;
+      return /may be market making/i.test(s.reason)
+        ? withLimit(`One-pool trading, possibly market making, made ${onePct(s.value)} of volume`)
+        : withLimit(`Wallets trading in circles made ${onePct(s.value)} of volume`);
     case "pool_divergence":
       return s.value === null ? plain : withLimit(`One pool is priced ${onePct(s.value)} away from the rest`);
     case "liquidity_age": {
@@ -301,8 +304,10 @@ export function reasonLine(s: Pick<Signal, "id" | "status" | "value" | "reason">
 /** A compact value for a check row: "0.2x pool", "40.4% top 10". Null when the engine gave no number. */
 export function checkValue(s: Pick<Signal, "id" | "status" | "value"> & { reason?: string }): string | null {
   if (s.status === "insufficient") return null;
+  if (s.id === "pool_divergence" && (s.value === null || /nothing to compare|enough to compare/i.test(s.reason ?? ""))) {
+    return !s.reason || /single pool|only one|one pool/i.test(s.reason) ? "Single pool" : "No pair to compare";
+  }
   if (s.value === null) {
-    if (s.id === "pool_divergence") return !s.reason || /single pool|only one|one pool/i.test(s.reason) ? "Single pool" : "No pair to compare";
     if (s.id === "authorities" && s.status === "pass") return "revoked";
     return s.status === "pass" ? "Passed" : null;
   }
