@@ -85,8 +85,8 @@ export function SafetyPage() {
       <section className="pg-section" aria-labelledby="safety-fee">
         <h2 id="safety-fee">Where the fee goes</h2>
         <p className="pg-body">
-          The 0.3% is Jupiter's platform fee, in SOL on buys and USDC on sells. It is shown before you sign. Every payment is
-          public:
+          The 0.3% goes to Checkify, collected through Jupiter's platform fee, in SOL on buys and USDC on sells. It is shown
+          before you sign. Every payment is public:
         </p>
         <ul className="pg-addresses">
           {feeAddresses.map((f) => (
