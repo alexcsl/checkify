@@ -1175,12 +1175,11 @@
     margin: 0 0 2px;
     border-radius: 0;
     background: none !important;
-    font-family: var(--code);
-    font-size: 0.625rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.75rem;
+    font-weight: 500;
   }
 
+  .pg-checks td.is-source { grid-column: 1 / -1; overflow-wrap: anywhere; }
   .pg-checks td.is-pass::before { color: var(--pass); }
   .pg-checks td.is-fail::before { color: var(--fail); }
 
