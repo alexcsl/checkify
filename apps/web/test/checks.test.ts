@@ -131,9 +131,14 @@ describe("reasonLine", () => {
 describe("checkValue", () => {
   it("gives a short value for passing rows", () => {
     expect(checkValue({ id: "turnover", status: "pass", value: 0.9 })).toBe("0.9x the pool");
-    expect(checkValue({ id: "exit_test", status: "pass", value: 0.01 })).toBe("under 0.1% lost at your size");
+    expect(checkValue({ id: "exit_test", status: "pass", value: 0.01 })).toBe("-0.01% at your size");
     expect(checkValue({ id: "sample_sufficiency", status: "pass", value: 900 })).toBe("900 trades");
     expect(checkValue({ id: "turnover", status: "insufficient", value: 3 })).toBeNull();
+  });
+  it("prints the exit loss at the receipt's precision, from the quote", () => {
+    expect(checkValue({ id: "exit_test", status: "pass", value: 0.2 }, [trip(1, 500, 0.16), trip(3, 1500, 0.4)])).toBe("-0.16% at your size");
+    expect(checkValue({ id: "exit_test", status: "pass", value: 0.2 })).toBe("-0.20% at your size");
+    expect(checkValue({ id: "exit_test", status: "caution", value: 3.5 }, [trip(1, 500, 3.46)])).toBe("-3.5% at your size");
   });
   it("never shows a 0% gap when there is nothing to compare", () => {
     expect(checkValue({ id: "pool_divergence", status: "pass", value: 0, reason: "Only one pool, nothing to compare." })).toBe("Single pool");

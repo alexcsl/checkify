@@ -1213,11 +1213,6 @@
     grid-template-columns: 1fr;
   }
 
-  .pg-delta th:last-child,
-  .pg-delta td:last-child {
-    display: none;
-  }
-
   .safety .fact-grid.pg-facts {
     grid-template-columns: 1fr;
   }

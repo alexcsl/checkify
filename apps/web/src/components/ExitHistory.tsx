@@ -38,6 +38,8 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
+  const [showChart, setShowChart] = useState(false);
+  const [showTable, setShowTable] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -53,7 +55,9 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
   }, [mint, refreshKey, attempt]);
 
   const { size, series } = useMemo(() => pickSeries(points ?? [], sizeUsd), [points, sizeUsd]);
-  const [plotRef, plotWidth] = useWidth<HTMLDivElement>(series.length >= 2);
+  const losses = series.map((p) => p.exitLossPct);
+  const flat = series.length >= 2 && Math.max(...losses) - Math.min(...losses) < 0.5;
+  const [plotRef, plotWidth] = useWidth<HTMLDivElement>(series.length >= 2 && (showChart || !flat));
   const W = Math.max(plotWidth, 240);
 
   if (failed) {
@@ -88,7 +92,6 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
 
   const t0 = Date.parse(series[0]!.checkedAt);
   const t1 = Date.parse(series[series.length - 1]!.checkedAt);
-  const losses = series.map((p) => p.exitLossPct);
   const maxLoss = Math.max(...losses);
   const minLoss = Math.min(...losses);
   const yMax = niceMax(Math.max(2 * maxLoss, 6));
@@ -101,7 +104,6 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
   const change = last.exitLossPct - first.exitLossPct;
   const active = hover === null ? null : series[hover]!;
   const showDots = series.length <= 12;
-  const flat = maxLoss - minLoss < 0.5;
 
   function onMove(e: PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -173,16 +175,18 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
           {flat ? `At ${usd(size)}: ${flatLine}` : `At ${usd(size)}: ${trend} since ${shortTime(first.checkedAt)} UTC, over ${series.length} checks.`}
         </p>
       </div>
-      {flat ? (
-        <details className="signal-more">
-          <summary>Show chart</summary>
-          <div className="signal-more-body">{plot}</div>
-        </details>
-      ) : (
-        plot
-      )}
-      <details className="signal-more">
-        <summary>Show as a table</summary>
+      {(!flat || showChart) && plot}
+      <p className="history-toggles">
+        {flat && (
+          <button type="button" className="mini-btn" aria-expanded={showChart} onClick={() => setShowChart((v) => !v)}>
+            {showChart ? "Hide chart" : "Show chart"}
+          </button>
+        )}
+        <button type="button" className="mini-btn" aria-expanded={showTable} onClick={() => setShowTable((v) => !v)}>
+          {showTable ? "Hide table" : "Show as a table"}
+        </button>
+      </p>
+      {showTable && (
         <table className="exit-table history-table">
           <caption className="sr-only">Exit cost checks for this token</caption>
           <thead>
@@ -204,7 +208,7 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
             ))}
           </tbody>
         </table>
-      </details>
+      )}
     </section>
   );
 }

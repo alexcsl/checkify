@@ -24,10 +24,11 @@ function money(n: number): string {
   return n > 0 && n < 0.01 ? "<$0.01" : usd(n);
 }
 
-const SAMPLE_WALLETS: { label: string; note: string; address: string }[] = [
-  { label: "Active trader", note: "mixed bag", address: "Aouh2PN56VzVe1p6HrBHUAyHEVedTgek4nRCSJPJVDn4" },
-  { label: "Stock holder", note: "xStocks and DeFi", address: "5HmfQs7eve8GSECKH7s6KS4PyLWDQZRp1hbnnvP9w822" },
+const SAMPLE_WALLETS: { label: string; address: string }[] = [
+  { label: "Stock holder", address: "5HmfQs7eve8GSECKH7s6KS4PyLWDQZRp1hbnnvP9w822" },
 ];
+
+const ROWS_SHOWN = 10;
 
 function signedUsd(n: number): string {
   const sign = n > 0 ? "+" : n < 0 ? "-" : "";
@@ -151,7 +152,6 @@ export function PortfolioPage() {
               >
                 {w.label}
               </button>
-              <span className="pg-try-note">{w.note}</span>
             </span>
           ))}
         </p>
@@ -242,12 +242,14 @@ type Signer = { wallet: Wallet; account: WalletAccount };
 
 function PortfolioResult({ result, signer, hasWallets }: { result: PortfolioResponse; signer: Signer | null; hasWallets: boolean }) {
   const [sellingMint, setSellingMint] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [sold, setSold] = useState<ReadonlySet<string>>(new Set());
   const [scope, setScope] = useState({ result, signer });
   if (scope.result !== result || scope.signer !== signer) {
     if (scope.result.owner !== result.owner || scope.signer !== signer) setSold(new Set());
     setScope({ result, signer });
     setSellingMint(null);
+    setShowAll(false);
   }
   const selling = sellingMint ? (result.rows.find((r) => r.mint === sellingMint) ?? null) : null;
   function closeSell() {
@@ -257,6 +259,7 @@ function PortfolioResult({ result, signer, hasWallets }: { result: PortfolioResp
   }
   const t = result.totals;
   const flagged = result.rows.filter((r) => r.flag !== null).length;
+  const shown = showAll ? result.rows : result.rows.slice(0, ROWS_SHOWN);
   return (
     <>
       <section className="exit pf-summary" aria-label="Exit summary">
@@ -290,11 +293,16 @@ function PortfolioResult({ result, signer, hasWallets }: { result: PortfolioResp
             </tr>
           </thead>
           <tbody>
-            {result.rows.map((r) => (
+            {shown.map((r) => (
               <Row key={r.mint} row={r} canSell={signer !== null} sold={sold.has(r.mint)} onSell={() => setSellingMint(r.mint)} />
             ))}
           </tbody>
         </table>
+      )}
+      {shown.length < result.rows.length && (
+        <button type="button" className="buy-text pf-show-all" onClick={() => setShowAll(true)}>
+          Show all {result.rows.length}
+        </button>
       )}
       {signer && selling && (
         <SellPanel
@@ -378,23 +386,25 @@ function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boole
     <tr className={tone}>
       <th scope="row" data-label="Token">
         <span className="pf-symbol">
-          {label}
+          <a className="pf-row-link" href={checkHref}>
+            {label}
+          </a>
           {cell.badge && <span className={`pf-kind${cell.badge.tone ? ` is-${cell.badge.tone}` : ""}`}>{cell.badge.text}</span>}
         </span>
         {row.name && <span className="pf-name">{row.name}</span>}
       </th>
-      <td data-label="Balance">{amountText(row.amount)}</td>
-      <td data-label="Value">
+      <td data-label="Balance" className="pf-balance">{amountText(row.amount)}</td>
+      <td data-label="Value" className="pf-value">
         {money(row.valueUsd)}
         <PnlLines row={row} />
       </td>
-      <td data-label="If sold now" className={row.exit.status === "quoted" || row.exit.status === "stable" ? undefined : "pf-muted"}>
+      <td data-label="If sold now" className={row.exit.status === "quoted" || row.exit.status === "stable" ? "pf-out" : "pf-out pf-muted"}>
         {cell.value}
       </td>
-      <td data-label="Change" className={cell.loss === "-" || row.exit.lossPct === null ? "pf-muted" : `is-${lossTone(row.exit.lossPct)}`}>
+      <td data-label="Change" className={cell.loss === "-" || row.exit.lossPct === null ? "pf-change pf-muted" : `pf-change is-${lossTone(row.exit.lossPct)}`}>
         {cell.loss}
       </td>
-      <td data-label="Last check">
+      <td data-label="Last check" className="pf-check">
         {isBaseAsset(row) ? (
           <span className="pf-muted">-</span>
         ) : row.lastCheck ? (
@@ -406,7 +416,7 @@ function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boole
         )}
       </td>
       {canSell && (
-        <td data-label="Exit">
+        <td data-label="Exit" className="pf-exit">
           {sold ? (
             <span className="pf-muted" id={sellButtonId(row.mint)} tabIndex={-1}>
               Sale sent

@@ -78,6 +78,12 @@ export const FEE_BPS = 30;
 export const MIN_SIZE_USD = 10;
 export const MAX_SIZE_USD = 100_000;
 
+/** The typed trade size as a number, or NaN when it is not a plain positive amount ("1e9", "-50", "1.2.3"). Commas may group thousands. */
+export function parseSize(text: string): number {
+  const t = text.trim().replace(/^\$/, "");
+  return /^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(t) ? Number(t.replace(/,/g, "")) : NaN;
+}
+
 /** Null when the trade size is one the API accepts. */
 export function sizeError(sizeUsd: number): string | null {
   return Number.isFinite(sizeUsd) && sizeUsd >= MIN_SIZE_USD && sizeUsd <= MAX_SIZE_USD
@@ -112,11 +118,16 @@ export function usdCompact(n: number): string {
 }
 
 export function signedPct(change: number): string {
-  const abs = Math.abs(change);
+  const sign = Math.abs(change) > 0 && pctText(change) !== "0.0%" ? (change > 0 ? "+" : "-") : "";
+  return `${sign}${pctText(change)}`;
+}
+
+/** A percent without its sign, at the receipt's precision: two decimals under 1%, one above. */
+export function pctText(n: number): string {
+  const abs = Math.abs(n);
   const digits = abs > 0 && abs < 1 ? 2 : 1;
   const shown = abs > 0 && abs < 0.01 ? 0.01 : Number(abs.toFixed(digits));
-  const sign = shown === 0 ? "" : change > 0 ? "+" : "-";
-  return `${sign}${shown.toFixed(digits)}%`;
+  return `${shown.toFixed(digits)}%`;
 }
 
 export function shortAddress(a: string): string {
@@ -264,10 +275,10 @@ export function reasonLine(s: Pick<Signal, "id" | "status" | "value" | "reason">
       const main = trips.find((r) => r.multiplier === 1);
       if (!main) return plain;
       if (!isQuoted(main)) return `No single sell route for ${usd(main.inUsd)}`;
-      if (main.lossPct > defaultPolicy.exitLossPct1x.pass) return `Selling ${usd(main.inUsd)} straight back loses ${onePct(main.lossPct)}`;
+      if (main.lossPct > defaultPolicy.exitLossPct1x.pass) return `Selling ${usd(main.inUsd)} straight back loses ${pctText(main.lossPct)}`;
       const big = trips.find((r) => r.multiplier === 3);
       if (big && !isQuoted(big)) return `No single sell route for ${usd(big.inUsd)}`;
-      if (big && big.lossPct > defaultPolicy.exitLossPct3x) return `At ${usd(big.inUsd)}, selling back loses ${onePct(big.lossPct)}`;
+      if (big && big.lossPct > defaultPolicy.exitLossPct3x) return `At ${usd(big.inUsd)}, selling back loses ${pctText(big.lossPct)}`;
       return plain;
     }
     case "turnover":
@@ -301,8 +312,8 @@ export function reasonLine(s: Pick<Signal, "id" | "status" | "value" | "reason">
   }
 }
 
-/** A compact value for a check row: "0.2x pool", "40.4% top 10". Null when the engine gave no number. */
-export function checkValue(s: Pick<Signal, "id" | "status" | "value"> & { reason?: string }): string | null {
+/** A compact value for a check row: "0.2x pool", "40.4% top 10". Null when the engine gave no number. The exit loss comes from the quote itself, so it matches the receipt. */
+export function checkValue(s: Pick<Signal, "id" | "status" | "value"> & { reason?: string }, roundTrips: RoundTrip[] | null = null): string | null {
   if (s.status === "insufficient") return null;
   if (s.id === "pool_divergence" && (s.value === null || /nothing to compare|enough to compare/i.test(s.reason ?? ""))) {
     return !s.reason || /single pool|only one|one pool/i.test(s.reason) ? "Single pool" : "No pair to compare";
@@ -312,8 +323,10 @@ export function checkValue(s: Pick<Signal, "id" | "status" | "value"> & { reason
     return s.status === "pass" ? "Passed" : null;
   }
   switch (s.id) {
-    case "exit_test":
-      return s.value < 0.05 ? "under 0.1% lost at your size" : `-${onePct(s.value)} at your size`;
+    case "exit_test": {
+      const main = roundTrips?.find((r) => r.multiplier === 1);
+      return `${signedPct(-(main && isQuoted(main) ? main.lossPct : s.value))} at your size`;
+    }
     case "liquidity_age":
       return `${usdCompact(s.value)} in pools`;
     case "pool_divergence":
@@ -336,6 +349,61 @@ export function checkValue(s: Pick<Signal, "id" | "status" | "value"> & { reason
     default:
       return null;
   }
+}
+
+/** "Low confidence, few trades." Null when confidence is high. The reason mirrors how the engine lowers confidence. */
+export function confidenceNote(
+  confidence: string,
+  signals: Pick<Signal, "id" | "status">[],
+  sample: { trades: number; wallets: number; spanMinutes: number; saturated?: boolean },
+): string | null {
+  if (confidence === "high") return null;
+  const level = `${capitalize(confidence)} confidence`;
+  const p = defaultPolicy;
+  const missing = signals.filter((s) => s.status === "insufficient" && !p.contextOnlySignals.includes(s.id));
+  const busy = sample.saturated === true;
+  const why =
+    missing.length === 1
+      ? `no data for ${signalLabel[missing[0]!.id].toLowerCase()}`
+      : missing.length > 1
+        ? `${missing.length} checks had no data`
+        : !busy && sample.trades < 2 * p.minTrades
+          ? "few trades"
+          : !busy && sample.spanMinutes < 2 * p.minSpanMinutes
+            ? "a short trading window"
+            : sample.wallets < 2 * p.minWallets
+              ? "few wallets"
+              : null;
+  return why ? `${level}, ${why}.` : `${level}.`;
+}
+
+/** The clause after a compare headline when the two verdicts differ: ", and DTC fails the market checks". */
+export function compareCaveat(win: { name: string; verdict: Verdict }, lose: { name: string; verdict: Verdict }): string {
+  if (win.verdict === lose.verdict) return "";
+  const side = lose.verdict !== "holds" ? lose : win;
+  switch (side.verdict) {
+    case "fails":
+      return side === lose ? `, and ${side.name} fails the market checks` : `, but ${side.name} fails the market checks`;
+    case "caution":
+      return `, but ${side.name} is a caution`;
+    case "insufficient":
+      return `, but ${side.name} is not verified`;
+    default:
+      return "";
+  }
+}
+
+const CRUDE_PART = /porn|nsfw|hentai|onlyfans|nazi|hitler|fuck|shit|chinga|nigg|fag{1,2}ot|cunt|whore|trump|biden|kamala|obama|putin|melania/;
+const CRUDE_START = /(?:^|[^a-z])(?:sex|rape|slut|pussy|tits)/;
+const CRUDE_WORD = /(?:^|[^a-z])(?:maga|cum|dick|cock|anal|ass)(?:$|[^a-z])/;
+
+/** True when a token's symbol or name is crude, sexual, a slur or political, so it stays out of showcases. */
+export function unshowable(token: { symbol?: string | null; name?: string | null }): boolean {
+  return [token.symbol, token.name].some((raw) => {
+    if (!raw) return false;
+    const t = raw.normalize("NFKC").toLowerCase();
+    return CRUDE_PART.test(t) || CRUDE_START.test(t) || CRUDE_WORD.test(t);
+  });
 }
 
 export interface MarketFacts {

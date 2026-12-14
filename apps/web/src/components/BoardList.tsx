@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent } from "react";
 import type { BoardItem } from "../api.ts";
-import { backUsd, lossTone, noSellRoute, plainReason, shortAddress, signedPct, timeAgo, tokenSymbol, usd, verdictShort } from "../format.ts";
+import { backUsd, lossTone, noSellRoute, plainReason, shortAddress, signedPct, timeAgo, tokenSymbol, unshowable, usd, verdictShort } from "../format.ts";
 
 export function checkHref(mint: string, sizeUsd: number): string {
   return `#/?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
@@ -13,7 +13,7 @@ export function collapseClones(items: BoardItem[]): BoardEntry[] {
   const groups = new Map<string, BoardEntry>();
   const entries: BoardEntry[] = [];
   for (const item of items) {
-    const key = item.symbol ? tokenSymbol(item.symbol, item.mint).toLowerCase() : `mint:${item.mint}`;
+    const key = item.symbol ? tokenSymbol(item.symbol, item.mint).normalize("NFC").toLowerCase() : `mint:${item.mint}`;
     const group = groups.get(key);
     if (!group) {
       const entry = { item, clones: 0 };
@@ -37,8 +37,9 @@ export function BoardList({
   return (
     <ul className={`board-list${compact ? " is-compact" : ""}`}>
       {entries.map(({ item, clones }, i) => {
-        const symbol = tokenSymbol(item.symbol, item.mint);
-        const name = item.name && item.name.toLowerCase() !== symbol.toLowerCase() ? item.name : null;
+        const hidden = unshowable(item);
+        const symbol = hidden ? "Name hidden" : tokenSymbol(item.symbol, item.mint);
+        const name = !hidden && item.name && item.name.toLowerCase() !== symbol.toLowerCase() ? item.name : null;
         const quoted = item.exitLossPct !== null && item.exitOutUsd !== null;
         const tone = quoted ? lossTone(item.exitLossPct!) : null;
         const kept = quoted ? Math.min(Math.max(item.exitOutUsd! / item.sizeUsd, 0), 1) * 100 : 0;
@@ -53,10 +54,10 @@ export function BoardList({
           <li key={item.mint} className={`board-card verdict-${item.verdict}`} style={{ "--i": i } as CSSProperties}>
             <a className="board-link" href={checkHref(item.mint, item.sizeUsd)} onClick={onClick}>
               <span className="board-head">
-                <span className="board-symbol">{symbol}</span>
+                <span className={`board-symbol${hidden ? " is-hidden" : ""}`}>{symbol}</span>
                 {item.rwaAssetType && <span className="board-kind">Tokenized {item.rwaAssetType}</span>}
               </span>
-              {!compact && <span className="board-name">{name ?? shortAddress(item.mint)}</span>}
+              {(!compact || hidden) && <span className="board-name">{name ?? shortAddress(item.mint)}</span>}
               {quoted ? (
                 <span className="board-amounts">
                   <span className="board-in">{usd(item.sizeUsd)}</span>
@@ -81,7 +82,7 @@ export function BoardList({
               </span>
               {clones > 0 && (
                 <span className="board-clones">
-                  +{clones} more with this name. Repeated names are a common copycat sign.
+                  {clones + 1} tokens use this name
                 </span>
               )}
             </a>

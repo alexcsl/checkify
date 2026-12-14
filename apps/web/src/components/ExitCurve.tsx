@@ -17,7 +17,8 @@ export interface CurveReading {
 }
 
 const LIMIT = defaultPolicy.exitLossPct1x.pass;
-const VERDICT_TONE: Record<Verdict, string> = { holds: "pass", caution: "caution", fails: "fail", insufficient: "neutral" };
+/** Below this loss at every size the curve is a flat line, so it gets a short plot. */
+const FLAT_PCT = 1;
 const TWEEN_MS = 320;
 const PAD = { top: 14, right: 16, bottom: 26, left: 42 };
 
@@ -97,7 +98,7 @@ export function ExitCurve({
 
   if (sorted.length === 0) return null;
   const W = Math.max(plotWidth, 220);
-  const H = 156;
+  const H = !blocked && quoted.length > 0 && quoted.every((p) => p.lossPct < FLAT_PCT) ? 88 : 156;
   const min = sorted[0]!.inUsd;
   const max = sorted[sorted.length - 1]!.inUsd;
   const span = Math.max(max - min, 1);
@@ -113,7 +114,7 @@ export function ExitCurve({
   const cliff = lastQuoted >= 0 && lastQuoted < drawn.length - 1 ? { from: drawn[lastQuoted]!, to: drawn[lastQuoted + 1]! } : lastQuoted < 0 ? { from: null, to: drawn[0]! } : null;
 
   const main = lossAt(sorted, sizeUsd);
-  const tone = verdict ? VERDICT_TONE[verdict] : main ? lossTone(main.lossPct) : "fail";
+  const tone = verdict === "insufficient" ? "neutral" : main ? lossTone(main.lossPct) : "fail";
   const safeX = safe?.kind === "estimate" && safe.usd > min && safe.usd < max ? x(safe.usd) : null;
   const limitY = y(100 - LIMIT);
   const showLimit = yMin! < 100 - LIMIT;

@@ -1,4 +1,4 @@
-import { defaultPolicy, type Signal, type Status } from "@checkify/core";
+import { defaultPolicy, type RoundTrip, type Signal, type Status } from "@checkify/core";
 import { checkReason, checkValue, signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
 import { StatusGlyph } from "./StatusGlyph.tsx";
 
@@ -30,8 +30,8 @@ function FlaggedRow({ s }: { s: Signal }) {
   );
 }
 
-function CompactRow({ s }: { s: Signal }) {
-  const value = checkValue(s);
+function CompactRow({ s, roundTrips }: { s: Signal; roundTrips: RoundTrip[] | null }) {
+  const value = checkValue(s, roundTrips);
   return (
     <li className={`check status-${s.status}`}>
       <details>
@@ -50,7 +50,7 @@ function CompactRow({ s }: { s: Signal }) {
   );
 }
 
-export function Signals({ signals }: { signals: Signal[] }) {
+export function Signals({ signals, roundTrips = null }: { signals: Signal[]; roundTrips?: RoundTrip[] | null }) {
   const sorted = [...signals].sort((a, b) => signalOrder.indexOf(a.id) - signalOrder.indexOf(b.id));
   const deciding = sorted.filter((s) => !contextOnly.has(s.id));
   const context = sorted.filter((s) => contextOnly.has(s.id));
@@ -74,7 +74,7 @@ export function Signals({ signals }: { signals: Signal[] }) {
         <>
           <h3 className="check-group">Passed</h3>
           <ul className="check-list is-compact">
-            {passed.map((s) => <CompactRow key={s.id} s={s} />)}
+            {passed.map((s) => <CompactRow key={s.id} s={s} roundTrips={roundTrips} />)}
           </ul>
         </>
       )}
@@ -83,7 +83,7 @@ export function Signals({ signals }: { signals: Signal[] }) {
           <summary>Extra context</summary>
           <p className="section-note">Not reliable enough yet to change the verdict.</p>
           <ul className="check-list is-compact">
-            {context.map((s) => <CompactRow key={s.id} s={s} />)}
+            {context.map((s) => <CompactRow key={s.id} s={s} roundTrips={roundTrips} />)}
           </ul>
         </details>
       )}

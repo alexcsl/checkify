@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { defaultPolicy, safeExitSize, type RoundTrip } from "@checkify/core";
 import type { BoardItem } from "../api.ts";
-import { plainReason, timeAgo, tokenSymbol, verdictShort } from "../format.ts";
+import { plainReason, timeAgo, tokenSymbol, unshowable, verdictShort } from "../format.ts";
 import { checkHref } from "./BoardList.tsx";
 import { ExitCurve, type CurvePoint, type CurveReading } from "./ExitCurve.tsx";
 import { ExitReceipt } from "./ExitReceipt.tsx";
@@ -28,7 +28,7 @@ const isFresh = (i: BoardItem, nowMs: number) => nowMs - Date.parse(i.checkedAt)
 
 /** High-contrast real checks only: up to two traps (worst first, fresh ones preferred) and at most one clean pass between them. Never a near-zero caution. */
 export function pickShowcase(items: BoardItem[], nowMs = Date.now()): Quoted[] {
-  const quoted = quotedOf(items);
+  const quoted = quotedOf(items).filter((i) => !unshowable(i));
   const prefer = (list: Quoted[]) => {
     const fresh = list.filter((i) => isFresh(i, nowMs));
     return fresh.length ? fresh : list;

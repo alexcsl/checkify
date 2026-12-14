@@ -17,7 +17,8 @@ import { CoinGeckoCredit, MarketStrip } from "../components/MarketStrip.tsx";
 import { Term } from "../components/Term.tsx";
 import { useWallets } from "../wallet.ts";
 import { defaultPolicy, safeExitSize, type RoundTrip, type SafeExitSize, type Signal, type Status } from "@checkify/core";
-import { FEE_BPS, MIN_SIZE_USD, duration, feeUsd, isQuoted, marketFacts, reasonLine, roundDownSig, shortAddress, signalOrder, sizeError, terms, timeAgo, tokenSymbol, usd, usdCompact, utcStamp, verdictLabel, verdictNote } from "../format.ts";
+import { FEE_BPS, MIN_SIZE_USD, confidenceNote, duration, feeUsd, isQuoted, marketFacts, parseSize, reasonLine, roundDownSig, shortAddress, signalOrder, sizeError, terms, timeAgo, tokenSymbol, unshowable, usd, usdCompact, utcStamp, verdictLabel, verdictNote } from "../format.ts";
+import { historyAction, resultHash } from "../route.ts";
 
 const DEFAULT_SIZE = 500;
 const SLOW_MS = 8_000;
@@ -59,7 +60,7 @@ const STATIC_TRY: TryToken[] = [
 
 /** A failing token from the live board leads the examples, so one click shows a real trap. */
 function tryTokens(board: BoardItem[]): TryToken[] {
-  const fails = board.filter((b) => b.verdict === "fails").sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt));
+  const fails = board.filter((b) => b.verdict === "fails" && !unshowable(b)).sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt));
   const trap = fails.find((b) => b.reasonSignal === "exit_test" && b.exitLossPct !== null && b.exitLossPct >= 10 && b.exitLossPct <= 80) ?? fails[0];
   const live: TryToken[] = trap
     ? [{ mint: trap.mint, symbol: tokenSymbol(trap.symbol, trap.mint), note: trap.reasonSignal === "exit_test" ? "Failed recently: thin pool" : "Failed recently", size: trap.sizeUsd }]
@@ -79,7 +80,7 @@ export function CheckPage() {
   const [editing, setEditing] = useState(false);
   const heroPicks = boardFailed ? [] : pickShowcase(board);
   const heroMints = new Set(heroPicks.map((p) => p.mint));
-  const recent = board.filter((b) => b.confidence !== "low" && !heroMints.has(b.mint)).slice(0, 3);
+  const recent = board.filter((b) => b.confidence !== "low" && !heroMints.has(b.mint) && !unshowable(b)).slice(0, 3);
   const resultRef = useRef<HTMLDivElement>(null);
   const pickRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
@@ -96,7 +97,7 @@ export function CheckPage() {
     };
   }, []);
 
-  async function run(nextMint: string, nextSize: number, label: string | null = null) {
+  async function run(nextMint: string, nextSize: number, label: string | null = null, userInitiated = true) {
     const id = ++requestId.current;
     abortRef.current?.abort();
     setEditing(false);
@@ -111,7 +112,10 @@ export function CheckPage() {
     setSize(String(nextSize));
     setState({ kind: "loading", mint: nextMint, label, quote: null, startedAt, slow: false });
     window.scrollTo(0, 0);
-    window.history.replaceState(null, "", `#/?mint=${encodeURIComponent(nextMint)}&size=${nextSize}`);
+    const target = resultHash(nextMint, nextSize);
+    const action = historyAction(window.location.hash, target, userInitiated);
+    if (action === "push") window.history.pushState(null, "", target);
+    else if (action === "replace") window.history.replaceState(null, "", target);
     const slowTimer = window.setTimeout(() => {
       if (id === requestId.current) setState((s) => (s.kind === "loading" ? { ...s, slow: true } : s));
     }, SLOW_MS);
@@ -158,7 +162,7 @@ export function CheckPage() {
   }
 
   useEffect(() => {
-    if (initial.mint) void run(initial.mint, initial.size);
+    if (initial.mint) void run(initial.mint, initial.size, null, false);
     const onHash = () => {
       if (!onHomeHash()) return;
       const next = readQuery();
@@ -169,7 +173,7 @@ export function CheckPage() {
       }
       setMint(next.mint);
       setSize(String(next.size));
-      void run(next.mint, next.size);
+      void run(next.mint, next.size, null, false);
     };
     window.addEventListener("hashchange", onHash);
     return () => {
@@ -204,7 +208,7 @@ export function CheckPage() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    void submit(mint, Number(size));
+    void submit(mint, parseSize(size));
   }
 
   async function paste() {
@@ -213,7 +217,7 @@ export function CheckPage() {
       const text = (await navigator.clipboard.readText()).trim();
       if (!text) return field?.focus();
       setMint(text);
-      if (isMint(text) || LINK_PATTERN.test(text)) void submit(text, Number(size) || DEFAULT_SIZE);
+      if (isMint(text) || LINK_PATTERN.test(text)) void submit(text, parseSize(size) || DEFAULT_SIZE);
       else field?.focus();
     } catch {
       field?.focus();
@@ -264,7 +268,7 @@ export function CheckPage() {
                       if (!isMint(pasted) && !LINK_PATTERN.test(pasted)) return;
                       e.preventDefault();
                       setMint(pasted);
-                      void submit(pasted, Number(size) || DEFAULT_SIZE);
+                      void submit(pasted, parseSize(size) || DEFAULT_SIZE);
                     }}
                     placeholder="Address, link or $TICKER"
                     autoComplete="off"
@@ -289,7 +293,7 @@ export function CheckPage() {
                     name="size"
                     inputMode="decimal"
                     value={size}
-                    onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ""))}
+                    onChange={(e) => setSize(e.target.value)}
                     aria-invalid={sizeInvalid || undefined}
                     aria-describedby={sizeInvalid ? "size-unit check-error" : "size-unit"}
                     required
@@ -321,7 +325,7 @@ export function CheckPage() {
                       title={ex.note}
                       onClick={() => {
                         setMint(ex.mint);
-                        void run(ex.mint, ex.size ?? (Number(size) || DEFAULT_SIZE), ex.symbol);
+                        void run(ex.mint, ex.size ?? (parseSize(size) || DEFAULT_SIZE), ex.symbol);
                       }}
                     >
                       {ex.symbol}
@@ -363,7 +367,7 @@ export function CheckPage() {
       )}
 
       <div aria-live="polite">
-        {state.kind === "loading" && <LoadingResult label={state.label ?? shortAddress(state.mint)} quote={state.quote} size={Number(size) || DEFAULT_SIZE} slow={state.slow} onCancel={() => abortRef.current?.abort()} />}
+        {state.kind === "loading" && <LoadingResult label={state.label ?? shortAddress(state.mint)} quote={state.quote} size={parseSize(size) || DEFAULT_SIZE} slow={state.slow} onCancel={() => abortRef.current?.abort()} />}
         {state.kind === "resolving" && <p className="status-line">Finding {state.query.length > 48 ? `${state.query.slice(0, 45)}...` : state.query}.</p>}
         {state.kind === "stalled" && <StalledResult quote={state.quote} size={state.size} onRetry={() => void run(state.mint, state.size)} />}
       </div>
@@ -401,7 +405,7 @@ export function CheckPage() {
           <Result
             result={state.result}
             requestedSize={state.requestedSize}
-            onRecheck={() => void run(state.result.mint, state.requestedSize)}
+            onRecheck={() => void run(state.result.mint, state.requestedSize, null, false)}
             onCheckSize={(next) => void run(state.result.mint, next)}
             onNewCheck={newCheck}
             onEdit={edit}
@@ -446,6 +450,7 @@ function Result({
   const smallest = [...(result.roundTrips ?? [])].sort((a, b) => a.inUsd - b.inUsd)[0];
   const unsellable = reserveUsd === 0 || (smallest !== undefined && isQuoted(smallest) && smallest.outUsd < 0.01);
   const buyClass = result.verdict === "caution" ? "secondary receipt-buy" : "primary receipt-buy";
+  const confidence = confidenceNote(result.confidence, result.signals, result.sample);
 
   useEffect(() => {
     document.documentElement.dataset.verdict = result.verdict;
@@ -531,11 +536,11 @@ function Result({
             )}
           </div>
           <div className="verdict-body">
-            <SafeSize safe={safe} trips={result.roundTrips} requestedSize={requestedSize} onCheckSize={onCheckSize} unsellable={unsellable} quiet={result.verdict === "fails"} />
+            <SafeSize safe={safe} trips={result.roundTrips} requestedSize={requestedSize} onCheckSize={onCheckSize} unsellable={unsellable} actions={result.verdict !== "fails"} />
             <p className="verdict-meta">
               <span>
-                Checked <time dateTime={result.asOf} title={utcStamp(result.asOf)}>{timeAgo(result.asOf)}</time>
-                {result.confidence !== "high" && <>, confidence {result.confidence}</>}
+                Checked <time dateTime={result.asOf} title={utcStamp(result.asOf)}>{timeAgo(result.asOf)}</time>.
+                {confidence && <> {confidence}</>}
               </span>
               <button type="button" className="mini-btn" onClick={onRecheck}>Re-check</button>
               <button type="button" className="mini-btn" onClick={onEdit} aria-controls="check-form">
@@ -600,7 +605,7 @@ function Result({
       <SharePanel share={share} />
 
       <div className="result-panels">
-        <Signals signals={result.signals} />
+        <Signals signals={result.signals} roundTrips={result.roundTrips} />
         <ExitTest roundTrips={result.roundTrips} sizeUsd={result.sizeUsd} />
         {!usingMocks && <ExitHistory mint={result.mint} sizeUsd={result.sizeUsd} refreshKey={result.asOf} />}
         <details className="panel more-details">
@@ -620,12 +625,18 @@ function Result({
           Sample: {result.sample.trades.toLocaleString("en-US")} trades, {result.sample.wallets.toLocaleString("en-US")} wallets,{" "}
           {duration(result.sample.spanMinutes)}
         </span>
-        <span>Rules {result.policyVersion}, engine {result.engineVersion}</span>
+        <span title={`Engine ${result.engineVersion}`}>Rules updated {rulesDate(result.policyVersion)}</span>
         <span>Sources: CoinGecko, Jupiter, Solana RPC</span>
         <a href={`#/compare?a=${encodeURIComponent(result.mint)}&size=${result.sizeUsd}`}>Compare tokens</a>
       </p>
     </>
   );
+}
+
+/** "2026-12-13" as "13 Dec". Other version strings pass through. */
+function rulesDate(version: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(version)) return version;
+  return new Date(`${version}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 function curveOf(trips: RoundTrip[] | null) {
@@ -671,23 +682,19 @@ function TokenIdentity({ token, mint }: { token: CheckResponse["token"]; mint: s
 }
 
 function SafeSize({
-  safe, trips, requestedSize, onCheckSize, unsellable, quiet,
+  safe, trips, requestedSize, onCheckSize, unsellable, actions,
 }: {
   safe: SafeExitSize | null;
   trips: RoundTrip[] | null;
   requestedSize: number;
   onCheckSize: (sizeUsd: number) => void;
   unsellable: boolean;
-  quiet: boolean;
+  actions: boolean;
 }) {
   if (!safe) return null;
   const label = <Term label="Safe exit size" text={terms.safeExit} />;
   const action = (sizeUsd: number, text: string) =>
-    quiet ? (
-      <button type="button" className="buy-text safe-action" onClick={() => onCheckSize(sizeUsd)}>{text}</button>
-    ) : (
-      <button type="button" className="secondary small safe-action" onClick={() => onCheckSize(sizeUsd)}>{text}</button>
-    );
+    actions ? <button type="button" className="buy-text safe-action" onClick={() => onCheckSize(sizeUsd)}>{text}</button> : null;
   if (unsellable) {
     return (
       <div className="safe is-none">

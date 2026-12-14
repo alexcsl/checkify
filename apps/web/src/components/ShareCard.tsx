@@ -296,7 +296,7 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
 
 type State = { kind: "closed" } | { kind: "rendering" } | { kind: "error" } | { kind: "ready"; url: string };
 
-function CopyLink({ href }: { href: string }) {
+function CopyLink({ href, className = "secondary" }: { href: string; className?: string }) {
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   useEffect(() => {
     if (copied === "idle") return;
@@ -313,7 +313,7 @@ function CopyLink({ href }: { href: string }) {
   }
   return (
     <>
-      <button type="button" className="secondary" onClick={() => void copy()}>
+      <button type="button" className={className} onClick={() => void copy()}>
         {copied === "done" ? "Link copied" : "Copy link"}
       </button>
       <span className="sr-only" role="status">
@@ -391,18 +391,18 @@ export function useShareCard(input: ShareInput): ShareController {
 export function ShareTriggers({ share }: { share: ShareController }) {
   return (
     <div className="share-actions">
-      <CopyLink href={share.link} />
+      <CopyLink href={share.link} className="mini-btn" />
       <button
         type="button"
-        className="secondary"
+        className="mini-btn"
         onClick={() => (share.state.kind === "ready" ? share.close() : void share.open())}
         disabled={share.state.kind === "rendering"}
       >
         {share.state.kind === "rendering" ? "Drawing the card" : share.state.kind === "ready" ? "Hide image" : "Share image"}
       </button>
       {share.blink && (
-        <a className="secondary" href={share.blink} target="_blank" rel="noreferrer">
-          Open as Blink
+        <a className="mini-btn" href={share.blink} target="_blank" rel="noreferrer">
+          Blink
           <span className="sr-only"> (opens dial.to in a new tab)</span>
         </a>
       )}

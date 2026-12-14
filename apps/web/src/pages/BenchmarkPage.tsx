@@ -125,7 +125,7 @@ function Report({ report }: { report: BenchmarkReport }) {
           <p className="pg-kpi-label">Tokens graded</p>
           <p className="pg-kpi-value">{n(all.labelled)}</p>
           <p className="pg-kpi-note">
-            Held-out tokens, from {n(report.tokensSampled)} sampled over {n(report.days)} days.
+            From {n(report.tokensSampled)} tokens sampled over {n(report.days)} days.
           </p>
         </div>
       </div>
@@ -147,10 +147,9 @@ function Report({ report }: { report: BenchmarkReport }) {
         {currentGraded > 0 && report.current && (
           <OutcomeTable section={report.current} caption={`Current rules (${shortDate(report.currentPolicyVersion!)}), graded a day later`} />
         )}
-        <OutcomeTable section={all} caption="Share of each verdict that went bad within a day, all rules" />
+        <OutcomeTable section={all} caption="Caution and Not verified tokens that went bad within a day" omit={["holds", "fails"]} />
         {all.decidedBy && <DecidedTable section={all} />}
         {all.bad > 0 && <RuleTable section={all} />}
-        {report.policyVersions.length > 0 && <VersionTable report={report} />}
         {report.expiredUnlabelled > 0 && (
           <p className="pg-note">{n(report.expiredUnlabelled)} sampled tokens could not be graded (missing data) and are left out.</p>
         )}
@@ -170,9 +169,10 @@ function Report({ report }: { report: BenchmarkReport }) {
             second figure above removes it.
           </p>
           <p>
-            Only the held-out half of tokens is graded, picked by a hash of the mint, so limits tuned on the other half are
-            not scored on the tokens they were tuned on.
+            Only half of the sampled tokens are scored, picked by a hash of the mint, so limits tuned on the other half are
+            never scored on the tokens they were tuned on.
           </p>
+          {report.policyVersions.length > 0 && <VersionTable report={report} />}
         </div>
       </details>
 
@@ -201,9 +201,10 @@ function Kpi({
   );
 }
 
-function OutcomeTable({ section, caption }: { section: BenchmarkSection; caption: string }) {
+function OutcomeTable({ section, caption, omit = [] }: { section: BenchmarkSection; caption: string; omit?: (keyof ConfusionMatrix)[] }) {
   const m = section.confusion;
   if (!m) return null;
+  const shown = rows.filter((v) => !omit.includes(v));
   const sum = rows.reduce((acc, v) => ({ good: acc.good + m[v].good, bad: acc.bad + m[v].bad }), { good: 0, bad: 0 });
   return (
     <div className="pg-table-wrap">
@@ -218,7 +219,7 @@ function OutcomeTable({ section, caption }: { section: BenchmarkSection; caption
           </tr>
         </thead>
         <tbody>
-          {rows.map((v) => (
+          {shown.map((v) => (
             <tr key={v}>
               <th scope="row" className={`pg-verdict-${v}`}>{verdictLabel[v]}</th>
               <td>{n(total(m[v]))}</td>
@@ -270,6 +271,14 @@ function DecidedTable({ section }: { section: BenchmarkSection }) {
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">All tokens</th>
+            <td>{n(section.labelled)}</td>
+            <td>{n(section.bad)}</td>
+            <td>{pct(share(section.bad, section.labelled))}</td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   );
@@ -305,13 +314,13 @@ function VersionTable({ report }: { report: BenchmarkReport }) {
   return (
     <div className="pg-table-wrap">
       <table className="pg-table">
-        <caption>Graded tokens by rules update</caption>
+        <caption>Tokens graded after each rules update</caption>
         <thead>
           <tr>
             <th scope="col">Rules updated</th>
             <th scope="col">Graded</th>
-            <th scope="col">Held out</th>
-            <th scope="col">Held-out bad</th>
+            <th scope="col">Scored</th>
+            <th scope="col">Scored bad</th>
           </tr>
         </thead>
         <tbody>
