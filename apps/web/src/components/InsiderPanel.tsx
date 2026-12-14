@@ -20,8 +20,7 @@ function launchpadText(lp: LaunchpadInfo | null): string {
 
 function honeypotText(flag: InsiderInfo["isHoneypot"]): string {
   if (flag === true) return "CoinGecko warns you may not be able to sell.";
-  if (flag === false) return "Not flagged";
-  if (flag === "unknown") return "Unknown to CoinGecko";
+  if (flag === false || flag === "unknown") return "Not flagged";
   return "No data";
 }
 
@@ -85,9 +84,12 @@ export function InsiderPanel({ insider, bundle }: { insider: InsiderInfo | null 
               <dt>Launchpad</dt>
               <dd>{launchpadText(insider.launchpad)}</dd>
             </div>
-            <div className={insider.isHoneypot === true ? "insider-flag" : undefined}>
+            <div className={insider.isHoneypot === true ? "insider-flag" : insider.isHoneypot === false ? undefined : "insider-quiet"}>
               <dt>Honeypot</dt>
-              <dd>{honeypotText(insider.isHoneypot)}</dd>
+              <dd>
+                {honeypotText(insider.isHoneypot)}
+                {insider.isHoneypot === "unknown" && <span className="insider-sub">CoinGecko does not rate this token.</span>}
+              </dd>
             </div>
             <div>
               <dt>GT Score</dt>

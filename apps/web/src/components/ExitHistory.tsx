@@ -18,6 +18,16 @@ function pickSeries(points: HistoryPoint[], sizeUsd: number): { size: number; se
   return { size, series: quoted.filter((p) => p.sizeUsd === size) };
 }
 
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/** A clean top for the y axis: whole points up to 10, then steps of 5, then 10. */
+function niceMax(n: number): number {
+  const step = n <= 10 ? 2 : n <= 50 ? 5 : 10;
+  return Math.min(100, Math.ceil(n / step) * step);
+}
+
 function shortTime(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
@@ -78,17 +88,20 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
 
   const t0 = Date.parse(series[0]!.checkedAt);
   const t1 = Date.parse(series[series.length - 1]!.checkedAt);
-  const maxLoss = Math.max(...series.map((p) => p.exitLossPct));
-  const step = maxLoss > 40 ? 25 : 5;
-  const yMax = Math.min(100, Math.max(band.fail + 5, Math.ceil(maxLoss / step) * step));
+  const losses = series.map((p) => p.exitLossPct);
+  const maxLoss = Math.max(...losses);
+  const minLoss = Math.min(...losses);
+  const yMax = niceMax(Math.max(2 * maxLoss, 6));
   const x = (iso: string) => PAD.left + ((Date.parse(iso) - t0) / Math.max(t1 - t0, 1)) * (W - PAD.left - PAD.right);
   const y = (loss: number) => PAD.top + (1 - Math.min(Math.max(loss, 0), yMax) / yMax) * (H - PAD.top - PAD.bottom);
   const path = series.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.checkedAt).toFixed(1)},${y(p.exitLossPct).toFixed(1)}`).join("");
-  const ticks = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, i) => i * step);
+  const ticks = [0, yMax];
   const first = series[0]!;
   const last = series[series.length - 1]!;
   const change = last.exitLossPct - first.exitLossPct;
   const active = hover === null ? null : series[hover]!;
+  const showDots = series.length <= 12;
+  const flat = maxLoss - minLoss < 0.5;
 
   function onMove(e: PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -102,54 +115,72 @@ export function ExitHistory({ mint, sizeUsd, refreshKey }: { mint: string; sizeU
 
   const trend =
     Math.abs(change) < 0.5 ? "about the same" : change > 0 ? `${change.toFixed(1)} points worse` : `${Math.abs(change).toFixed(1)} points better`;
+  const since = shortDate(first.checkedAt);
+  const flatLine =
+    maxLoss < 0.5
+      ? `Stayed under 0.5% across ${series.length} checks since ${since}.`
+      : `Stayed between ${minLoss.toFixed(1)}% and ${maxLoss.toFixed(1)}% across ${series.length} checks since ${since}.`;
+
+  const plot = (
+    <div className="history-plot" ref={plotRef}>
+      <svg
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Round-trip cost at ${usd(size)} went from ${first.exitLossPct.toFixed(1)}% to ${last.exitLossPct.toFixed(1)}% over ${series.length} checks.`}
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
+      >
+        {ticks.map((t) => (
+          <g key={t} className="history-tick">
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} />
+            <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{`${t}%`}</text>
+          </g>
+        ))}
+        <g className="history-limit">
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(band.pass)} y2={y(band.pass)} />
+          <text x={W - PAD.right} y={y(band.pass) - 5} textAnchor="end">{`${band.pass}% limit`}</text>
+        </g>
+        <text className="history-axis" x={PAD.left} y={H - 6}>{shortTime(first.checkedAt)}</text>
+        <text className="history-axis" x={W - PAD.right} y={H - 6} textAnchor="end">{shortTime(last.checkedAt)}</text>
+        <path className="history-line" d={path} />
+        {series.map((p, i) =>
+          showDots || i === hover ? (
+            <circle key={p.checkedAt} className={`history-dot${i === hover ? " is-active" : ""}`} cx={x(p.checkedAt)} cy={y(p.exitLossPct)} r={i === hover ? 5 : 3.5} />
+          ) : null,
+        )}
+        {active && <line className="history-cross" x1={x(active.checkedAt)} x2={x(active.checkedAt)} y1={PAD.top} y2={H - PAD.bottom} />}
+      </svg>
+      {active && (
+        <div
+          className="history-tip"
+          style={{ left: `${Math.min(Math.max((x(active.checkedAt) / W) * 100, 22), 78)}%`, top: `${(y(active.exitLossPct) / H) * 100}%` }}
+          role="status"
+        >
+          <strong>{signedPct(-active.exitLossPct)}</strong> {usd(active.sizeUsd)} in, {backUsd(active.exitOutUsd, active.sizeUsd)} back
+          <span>{active.verdict ? verdictLabel[active.verdict] : "Exit re-quote"}, {utcStamp(active.checkedAt)}</span>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <section className="panel history" aria-labelledby="history-title">
       <div className="history-head">
         <h2 id="history-title" className="section-title">Exit cost over time</h2>
         <p className="history-sub">
-          At {usd(size)}: {trend} since {shortTime(first.checkedAt)} UTC, over {series.length} checks.
+          {flat ? `At ${usd(size)}: ${flatLine}` : `At ${usd(size)}: ${trend} since ${shortTime(first.checkedAt)} UTC, over ${series.length} checks.`}
         </p>
       </div>
-      <div className="history-plot" ref={plotRef}>
-        <svg
-          width={W}
-          height={H}
-          viewBox={`0 0 ${W} ${H}`}
-          role="img"
-          aria-label={`Round-trip cost at ${usd(size)} went from ${first.exitLossPct.toFixed(1)}% to ${last.exitLossPct.toFixed(1)}% over ${series.length} checks.`}
-          onPointerMove={onMove}
-          onPointerLeave={() => setHover(null)}
-        >
-          <rect className="hz hz-pass" x={PAD.left} width={W - PAD.left - PAD.right} y={y(band.pass)} height={y(0) - y(band.pass)} />
-          <rect className="hz hz-caution" x={PAD.left} width={W - PAD.left - PAD.right} y={y(band.fail)} height={y(band.pass) - y(band.fail)} />
-          <rect className="hz hz-fail" x={PAD.left} width={W - PAD.left - PAD.right} y={y(yMax)} height={y(band.fail) - y(yMax)} />
-          {ticks.map((t) => (
-            <g key={t} className="history-tick">
-              <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} />
-              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end">{`${t}%`}</text>
-            </g>
-          ))}
-          <text className="history-axis" x={PAD.left + 6} y={y(yMax) + 14}>Round-trip cost</text>
-          <text className="history-axis" x={PAD.left} y={H - 6}>{shortTime(first.checkedAt)}</text>
-          <text className="history-axis" x={W - PAD.right} y={H - 6} textAnchor="end">{shortTime(last.checkedAt)}</text>
-          <path className="history-line" d={path} />
-          {series.map((p, i) => (
-            <circle key={p.checkedAt} className={`history-dot${i === hover ? " is-active" : ""}`} cx={x(p.checkedAt)} cy={y(p.exitLossPct)} r={i === hover ? 5 : 3.5} />
-          ))}
-          {active && <line className="history-cross" x1={x(active.checkedAt)} x2={x(active.checkedAt)} y1={PAD.top} y2={H - PAD.bottom} />}
-        </svg>
-        {active && (
-          <div
-            className="history-tip"
-            style={{ left: `${Math.min(Math.max((x(active.checkedAt) / W) * 100, 22), 78)}%`, top: `${(y(active.exitLossPct) / H) * 100}%` }}
-            role="status"
-          >
-            <strong>{signedPct(-active.exitLossPct)}</strong> {usd(active.sizeUsd)} in, {backUsd(active.exitOutUsd, active.sizeUsd)} back
-            <span>{active.verdict ? verdictLabel[active.verdict] : "Exit re-quote"}, {utcStamp(active.checkedAt)}</span>
-          </div>
-        )}
-      </div>
+      {flat ? (
+        <details className="signal-more">
+          <summary>Show chart</summary>
+          <div className="signal-more-body">{plot}</div>
+        </details>
+      ) : (
+        plot
+      )}
       <details className="signal-more">
         <summary>Show as a table</summary>
         <table className="exit-table history-table">

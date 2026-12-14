@@ -27,7 +27,6 @@ export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | nu
             <th scope="col">You put in</th>
             <th scope="col">You get back</th>
             <th scope="col">Change</th>
-            <th scope="col" className="route-col">Route</th>
           </tr>
         </thead>
         <tbody>
@@ -44,7 +43,6 @@ export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | nu
               ) : (
                 <td colSpan={2} className="loss-text-fail" title={noSellRouteDetail}>{noSellRoute}</td>
               )}
-              <td className="route-col">{[...new Set(r.buyRoute)].join(", ")}; {[...new Set(r.sellRoute)].join(", ") || "no sell route"}</td>
             </tr>
           ))}
         </tbody>
@@ -52,6 +50,19 @@ export function ExitTest({ roundTrips, sizeUsd }: { roundTrips: RoundTrip[] | nu
       <p className="panel-foot">
         Jupiter quote at <time dateTime={main.quotedAt}>{utcStamp(main.quotedAt)}</time>. Prices move.
       </p>
+      <details className="signal-more">
+        <summary>Show routes</summary>
+        <ul className="source-list">
+          {rows.map((r) => (
+            <li key={r.multiplier}>
+              <span>{usd(r.inUsd)}</span>
+              <span>
+                Buy via {[...new Set(r.buyRoute)].join(", ") || "no route"}. Sell via {[...new Set(r.sellRoute)].join(", ") || "no route"}.
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }

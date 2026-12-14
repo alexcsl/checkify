@@ -103,7 +103,9 @@ function MoreMenu({ route }: { route: Route }) {
 function NotFound() {
   return (
     <section className="not-found" aria-labelledby="not-found-title">
-      <h1 id="not-found-title">Page not found.</h1>
+      <Mark size={96} hatched />
+      <h1 id="not-found-title">No exit here.</h1>
+      <p className="not-found-lede">That page doesn't exist.</p>
       <p className="not-found-links">
         <a className="primary" href="#/">Check a token</a>
         <a className="secondary" href="#/board">See the board</a>
@@ -145,7 +147,7 @@ export function App() {
 
   return (
     <div className="app">
-      {(route === "check" || route === "notfound") && <Backdrop />}
+      {theme === "dark" && (route === "check" || route === "notfound") && <Backdrop />}
       <a className="skip" href="#main">Skip to content</a>
       <header className="masthead">
         <div className="masthead-inner">

@@ -32,6 +32,38 @@ export function lossUsd(inUsd: number, outUsd: number): string {
   return lost === 0 ? usd(0) : usdCents(Math.ceil(lost * 100 - 1e-6) / 100);
 }
 
+export interface ExitFigures {
+  inText: string;
+  backText: string;
+  lostText: string;
+  lostCents: number;
+  lossPct: number;
+  pctText: string;
+  tone: "pass" | "caution" | "fail";
+}
+
+/** Every dollar figure for one quote, from one place, so the receipt, curve, sticky bar and share card can never disagree by a cent. */
+export function exitFigures(inUsd: number, outUsd: number): ExitFigures {
+  const inCents = Math.round(inUsd * 100);
+  const backCents = outUsd >= inUsd ? Math.round(outUsd * 100) : Math.floor(outUsd * 100 + 1e-6);
+  const lostCents = Math.max(inCents - backCents, 0);
+  const lossPct = inUsd > 0 ? ((inUsd - outUsd) / inUsd) * 100 : 0;
+  return {
+    inText: usd(inUsd),
+    backText: backUsd(outUsd, inUsd),
+    lostText: lostCents === 0 ? usd(0) : usdCents(lostCents / 100),
+    lostCents,
+    lossPct,
+    pctText: signedPct(-lossPct),
+    tone: lossTone(lossPct),
+  };
+}
+
+/** "-30.5%, you lose $152.60" */
+export function lossSentence(f: ExitFigures): string {
+  return f.lostCents > 0 ? `${f.pctText}, you lose ${f.lostText}` : `${f.pctText}, nothing lost`;
+}
+
 /** "$500 → $499.61, -0.08%" */
 export function exitLine(inUsd: number, outUsd: number, lossPct: number): string {
   return `${usd(inUsd)} → ${backUsd(outUsd, inUsd)}, ${signedPct(-lossPct)}`;
@@ -125,6 +157,23 @@ export function duration(minutes: number): string {
   if (minutes < 120) return `${Math.round(minutes)} minutes`;
   if (minutes < 2880) return `${(minutes / 60).toFixed(1)} hours`;
   return `${(minutes / 1440).toFixed(1)} days`;
+}
+
+/** The engine reason for a check, in plain words. The sample check drops API detail and says what is missing. */
+export function checkReason(s: Pick<Signal, "id" | "status" | "reason">): string {
+  if (s.id === "sample_sufficiency") {
+    const m = /Sample has (\d+) trades over ([\d.]+) minutes from (\d+) wallets(?:; it needs at least ([^.]+)\.)?/.exec(s.reason);
+    if (m) {
+      const [, trades, minutes, wallets, needs] = m;
+      if (!needs) return `${Number(trades).toLocaleString("en-US")} trades from ${Number(wallets).toLocaleString("en-US")} wallets over ${duration(Number(minutes))}. Enough to judge.`;
+      const have: string[] = [];
+      if (/wallets/.test(needs)) have.push(`${wallets} wallets`);
+      if (/trades/.test(needs)) have.push(`${trades} trades`);
+      if (/span/.test(needs)) have.push(`${duration(Number(minutes))} of trading`);
+      return `Only ${have.join(", ") || `${trades} trades`} in the sample; we need ${needs.replace(/a (\d+)-minute span/, "$1 minutes")}.`;
+    }
+  }
+  return humanizeReason(s.reason);
 }
 
 /** Rewrites long minute counts in engine reasons ("1111.7 minutes") as hours or days. */
@@ -237,7 +286,7 @@ export function reasonLine(s: Pick<Signal, "id" | "status" | "value" | "reason">
       const parts: string[] = [];
       if (depth && Number(depth[1]!.replace(/\D/g, "")) < Number(depth[2]!.replace(/\D/g, ""))) parts.push(`Pool holds ${depth[1]}, needs ${depth[2]}`);
       if (age && s.status !== "pass" && parts.length === 0) parts.push(`Pool is ${age[1]} old, needs ${age[2]}`);
-      if (s.status === "fail" && s.value !== null && !depth) parts.push(`Pool holds only ${usd(s.value)}`);
+      if (s.status === "fail" && s.value !== null && !depth) parts.push(s.value < 1 ? "The pool holds no money" : `Pool holds only ${usd(s.value)}`);
       return parts.join("; ") || plain;
     }
     case "authorities": {
@@ -250,8 +299,13 @@ export function reasonLine(s: Pick<Signal, "id" | "status" | "value" | "reason">
 }
 
 /** A compact value for a check row: "0.2x pool", "40.4% top 10". Null when the engine gave no number. */
-export function checkValue(s: Pick<Signal, "id" | "status" | "value">): string | null {
-  if (s.value === null || s.status === "insufficient") return null;
+export function checkValue(s: Pick<Signal, "id" | "status" | "value"> & { reason?: string }): string | null {
+  if (s.status === "insufficient") return null;
+  if (s.value === null) {
+    if (s.id === "pool_divergence") return !s.reason || /single pool|only one|one pool/i.test(s.reason) ? "Single pool" : "No pair to compare";
+    if (s.id === "authorities" && s.status === "pass") return "revoked";
+    return s.status === "pass" ? "Passed" : null;
+  }
   switch (s.id) {
     case "exit_test":
       return s.value < 0.05 ? "under 0.1% lost at your size" : `-${onePct(s.value)} at your size`;
@@ -301,7 +355,7 @@ export function marketFacts(signals: Pick<Signal, "id" | "value" | "reason">[], 
   const rwa = /tokenized (\w+)/.exec(find("authorities")?.reason ?? "")?.[1] ?? /tokenized (\w+)/.exec(holders?.reason ?? "")?.[1] ?? null;
   const reserve = liquidity?.value ?? (reserveFromTurnover ? Number(reserveFromTurnover.replace(/,/g, "")) : null);
   return {
-    reserveUsd: reserve !== null && reserve > 0 ? reserve : null,
+    reserveUsd: reserve !== null && reserve >= 0 ? reserve : null,
     volume24hUsd: volume ? Number(volume.replace(/,/g, "")) : null,
     top10Pct: holders?.value ?? null,
     holders: insider?.holderCount ?? null,

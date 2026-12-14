@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { defaultPolicy, safeExitSize, type Verdict } from "@checkify/core";
 import { blinkUrl, type CheckResponse } from "../api.ts";
-import { backUsd, humanizeReason, isQuoted, lossUsd, noSafeSize, noSellRoute, signedPct, usd, verdictLabel } from "../format.ts";
+import { exitFigures, humanizeReason, isQuoted, noSafeSize, noSellRoute, usd, verdictLabel } from "../format.ts";
 
 const W = 1200;
 const H = 675;
@@ -18,6 +18,7 @@ const palette = {
   muted: "#a1a1aa",
   line: "#2a2a2f",
   pass: "#4dc79b",
+  caution: "#eab54b",
   fail: "#ff7a70",
 };
 
@@ -42,7 +43,8 @@ function exitLine(result: CheckResponse): string | null {
   const main = result.roundTrips?.find((r) => r.multiplier === 1);
   if (!main) return null;
   if (!isQuoted(main)) return `Put in ${usd(main.inUsd)}: ${noSellRoute.toLowerCase()}`;
-  return `Put in ${usd(main.inUsd)}, get back ${backUsd(main.outUsd, main.inUsd)} (${signedPct(-main.lossPct)})`;
+  const f = exitFigures(main.inUsd, main.outUsd);
+  return `Put in ${f.inText}, get back ${f.backText} (${f.pctText})`;
 }
 
 function trimTo(text: string, max: number): string {
@@ -57,7 +59,7 @@ export function shareText({ result, reason }: ShareInput): string {
   const head = main && !isQuoted(main)
     ? `${cashtag(result)}: put in ${usd(main.inUsd)}, ${noSellRoute.toLowerCase()}.`
     : main && isQuoted(main)
-    ? `${cashtag(result)}: put in ${usd(main.inUsd)}, get back ${backUsd(main.outUsd, main.inUsd)} (${signedPct(-main.lossPct)}).`
+    ? `${cashtag(result)}: put in ${usd(main.inUsd)}, get back ${exitFigures(main.inUsd, main.outUsd).backText} (${exitFigures(main.inUsd, main.outUsd).pctText}).`
     : `${cashtag(result)}: no round-trip quote right now.`;
   const tail = "Checked with Checkify, data @coingecko_api";
   const verdict = verdictLabel[result.verdict];
@@ -192,12 +194,13 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
     ctx.textAlign = "right";
     ctx.fillText("You get back", W - PAD, 218);
 
-    const inText = usd(main.inUsd);
-    const outText = backUsd(main.outUsd, main.inUsd);
+    const figures = exitFigures(main.inUsd, main.outUsd);
+    const inText = figures.inText;
+    const outText = figures.backText;
     setFont(ctx, 700, 108);
     const inW = ctx.measureText(inText).width;
     const outW = ctx.measureText(outText).width;
-    ctx.fillStyle = color;
+    ctx.fillStyle = palette.ink;
     ctx.fillText(outText, W - PAD, 318);
     ctx.textAlign = "left";
     ctx.fillStyle = palette.ink;
@@ -230,18 +233,20 @@ export async function renderShareCard(canvas: HTMLCanvasElement, input: ShareInp
     ctx.fillRect(PAD, barY, barW * kept, 20);
     ctx.restore();
 
+    setFont(ctx, 600, 26);
+    ctx.fillStyle = figures.tone === "pass" ? palette.muted : palette[figures.tone];
+    ctx.fillText(figures.pctText, PAD, 418);
+    const pctW = ctx.measureText(figures.pctText).width;
     setFont(ctx, 400, 26);
     ctx.fillStyle = palette.muted;
-    ctx.fillText("Round-trip cost ", PAD, 418);
-    const costX = PAD + ctx.measureText("Round-trip cost ").width;
-    setFont(ctx, 600, 26);
-    ctx.fillStyle = palette.ink;
-    ctx.fillText(lossUsd(main.inUsd, main.outUsd), costX, 418);
-    ctx.textAlign = "right";
-    setFont(ctx, 600, 26, true);
-    ctx.fillStyle = color;
-    ctx.fillText(signedPct(-main.lossPct), W - PAD, 418);
-    ctx.textAlign = "left";
+    const lostLead = figures.lostCents > 0 ? ", you lose " : ", nothing lost";
+    ctx.fillText(lostLead, PAD + pctW, 418);
+    if (figures.lostCents > 0) {
+      const leadW = ctx.measureText(lostLead).width;
+      setFont(ctx, 600, 26);
+      ctx.fillStyle = palette.ink;
+      ctx.fillText(figures.lostText, PAD + pctW + leadW, 418);
+    }
 
     const safe = safeExitSize(result.roundTrips, defaultPolicy.exitLossPct1x.pass);
     let nextY = 462;
@@ -395,17 +400,30 @@ export function ShareTriggers({ share }: { share: ShareController }) {
       >
         {share.state.kind === "rendering" ? "Drawing the card" : share.state.kind === "ready" ? "Hide image" : "Share image"}
       </button>
+      {share.blink && (
+        <a className="secondary" href={share.blink} target="_blank" rel="noreferrer">
+          Open as Blink
+          <span className="sr-only"> (opens dial.to in a new tab)</span>
+        </a>
+      )}
     </div>
   );
 }
 
 export function SharePanel({ share }: { share: ShareController }) {
+  const panelRef = useRef<HTMLElement>(null);
+  const ready = share.state.kind === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panelRef.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  }, [ready]);
   return (
     <>
       <canvas ref={share.canvasRef} hidden width={W} height={H} />
       {share.state.kind === "error" && <p className="error-line" role="alert">Could not draw the share image in this browser.</p>}
       {share.state.kind === "ready" && (
-        <section className="share share-full" aria-label="Share this check">
+        <section ref={panelRef} className="share share-full" aria-label="Share this check">
           <div className="share-panel">
             <img
               src={share.state.url}
@@ -417,12 +435,6 @@ export function SharePanel({ share }: { share: ShareController }) {
               <CopyLink href={share.link} />
               <a className="primary" href={share.state.url} download={share.fileName}>Download image</a>
               <a className="secondary" href={share.intent} target="_blank" rel="noreferrer">Post on X</a>
-              {share.blink && (
-                <a className="secondary" href={share.blink} target="_blank" rel="noreferrer">
-                  Open as Blink
-                  <span className="sr-only"> (opens dial.to in a new tab)</span>
-                </a>
-              )}
               <button type="button" className="buy-text" onClick={share.close}>Close</button>
             </div>
             <p className="share-note">X does not attach images from a link. Download the image, then add it to the post.</p>

@@ -12,31 +12,34 @@ type Quoted = BoardItem & { exitOutUsd: number; exitLossPct: number };
 
 const FRESH_MS = 2 * 60 * 60 * 1000;
 
-function isShowcaseEligible(i: BoardItem): boolean {
-  if (i.confidence !== "low") return true;
-  return i.verdict === "fails" && i.exitLossPct !== null && i.exitLossPct >= 10 && i.exitLossPct <= 90;
+/** A failing check worth showing: it loses at least 10% at 1x, or failed on exit cost. Drained pools (over 95%) read as dead, not as a trap. */
+function isTrap(i: Quoted): boolean {
+  return i.verdict === "fails" && i.exitLossPct <= 95 && (i.exitLossPct >= 10 || (i.reasonSignal === "exit_test" && i.exitLossPct > 5));
 }
 
-/** Confident, quoted board items (plus real failing traps with 10-90% exit loss), preferring the last two hours. */
-export function showcaseItems(items: BoardItem[], nowMs = Date.now()): BoardItem[] {
-  const eligible = items.filter(isShowcaseEligible);
-  const fresh = eligible.filter((i) => nowMs - Date.parse(i.checkedAt) <= FRESH_MS);
-  return fresh.length ? fresh : eligible;
+/** A clean pass to contrast with: holds and loses under 1%. */
+function isClean(i: Quoted): boolean {
+  return i.verdict === "holds" && i.exitLossPct < 1;
 }
 
-/** Up to three real checks that tell the story by contrast: the worst exit, a clean one, and one in between. */
-export function pickShowcase(items: BoardItem[]): Quoted[] {
-  const allQuoted = items.filter(isShowcaseEligible).filter((i): i is Quoted => i.exitLossPct !== null && i.exitOutUsd !== null);
-  const quoted = showcaseItems(items).filter((i): i is Quoted => i.exitLossPct !== null && i.exitOutUsd !== null);
-  const pickFail = (list: Quoted[]) => {
-    const fails = list.filter((i) => i.verdict === "fails").sort((a, b) => b.exitLossPct - a.exitLossPct);
-    return fails.find((i) => i.exitLossPct >= 10 && i.exitLossPct <= 90) ?? fails.find((i) => i.exitLossPct < 90) ?? fails[0];
+const quotedOf = (items: BoardItem[]) => items.filter((i): i is Quoted => i.exitLossPct !== null && i.exitOutUsd !== null);
+
+const isFresh = (i: BoardItem, nowMs: number) => nowMs - Date.parse(i.checkedAt) <= FRESH_MS;
+
+/** High-contrast real checks only: up to two traps (worst first, fresh ones preferred) and at most one clean pass between them. Never a near-zero caution. */
+export function pickShowcase(items: BoardItem[], nowMs = Date.now()): Quoted[] {
+  const quoted = quotedOf(items);
+  const prefer = (list: Quoted[]) => {
+    const fresh = list.filter((i) => isFresh(i, nowMs));
+    return fresh.length ? fresh : list;
   };
-  const worst = pickFail(quoted) ?? pickFail(allQuoted);
-  const clean = [...quoted].filter((i) => i.verdict === "holds").sort((a, b) => a.exitLossPct - b.exitLossPct)[0];
-  const middle = quoted.find((i) => i.verdict === "caution");
-  const picks = [worst, clean, middle].filter((p): p is Quoted => Boolean(p));
-  return picks.length ? picks : [...quoted].sort((a, b) => b.exitLossPct - a.exitLossPct).slice(0, 1);
+  const seen = new Set<string>();
+  const traps = prefer(quoted.filter(isTrap))
+    .sort((a, b) => b.exitLossPct - a.exitLossPct)
+    .filter((i) => !seen.has(i.mint) && Boolean(seen.add(i.mint)))
+    .slice(0, 2);
+  const clean = prefer(quoted.filter((i) => isClean(i) && i.confidence !== "low")).sort((a, b) => a.exitLossPct - b.exitLossPct)[0];
+  return [traps[0], clean, traps[1]].filter((p): p is Quoted => Boolean(p));
 }
 
 function reducedMotion(): boolean {
@@ -83,7 +86,7 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
           approx={reading !== null && !reading.quoted}
           verdict={item.verdict}
           title={symbol}
-          chart={<ExitCurve points={points} sizeUsd={item.sizeUsd} safe={safe} label={`${symbol} trade size`} onScrub={setReading} />}
+          chart={<ExitCurve points={points} sizeUsd={item.sizeUsd} safe={safe} label={`${symbol} trade size`} onScrub={setReading} verdict={item.verdict} />}
         >
           <p className={`receipt-reason verdict-${item.verdict}`}>{reason[0]!.toUpperCase() + reason.slice(1)}.</p>
           <p className="receipt-meta">
@@ -98,12 +101,11 @@ export function LiveReceipt({ items }: { items: Quoted[] }) {
             <button
               key={it.mint}
               type="button"
-              className={`live-tab verdict-${it.verdict}`}
+              className="live-tab"
               aria-pressed={i === index % items.length}
               onClick={() => setIndex(i)}
             >
-              <span className="live-tab-symbol">{tokenSymbol(it.symbol, it.mint)}</span>
-              <span className="live-tab-verdict">{verdictShort[it.verdict]}</span>
+              {tokenSymbol(it.symbol, it.mint)} <span className="live-tab-verdict">{verdictShort[it.verdict]}</span>
             </button>
           ))}
           {!reducedMotion() && (

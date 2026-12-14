@@ -1,5 +1,5 @@
 import { defaultPolicy, type Signal, type Status } from "@checkify/core";
-import { checkValue, humanizeReason, signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
+import { checkReason, checkValue, signalLabel, signalOrder, sourceText, statusLabel } from "../format.ts";
 import { StatusGlyph } from "./StatusGlyph.tsx";
 
 const contextOnly = new Set(defaultPolicy.contextOnlySignals);
@@ -24,7 +24,7 @@ function FlaggedRow({ s }: { s: Signal }) {
         </span>
         <span className="check-name">{signalLabel[s.id]}</span>
       </p>
-      <p className="check-reason">{humanizeReason(s.reason)}</p>
+      <p className="check-reason">{checkReason(s)}</p>
       <Meta s={s} />
     </li>
   );
@@ -42,7 +42,7 @@ function CompactRow({ s }: { s: Signal }) {
           {value && <span className="check-value">{value}</span>}
         </summary>
         <div className="check-body">
-          <p className="check-reason">{humanizeReason(s.reason)}</p>
+          <p className="check-reason">{checkReason(s)}</p>
           <Meta s={s} />
         </div>
       </details>

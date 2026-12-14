@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { defaultPolicy, type SafeExitSize } from "@checkify/core";
-import { lossTone, roundDownSig, signedPct, usd } from "../format.ts";
+import { defaultPolicy, type SafeExitSize, type Verdict } from "@checkify/core";
+import { exitFigures, lossTone, roundDownSig, usd } from "../format.ts";
 import { useWidth } from "./WalletChart.tsx";
 
 export interface CurvePoint {
@@ -17,6 +17,7 @@ export interface CurveReading {
 }
 
 const LIMIT = defaultPolicy.exitLossPct1x.pass;
+const VERDICT_TONE: Record<Verdict, string> = { holds: "pass", caution: "caution", fails: "fail", insufficient: "neutral" };
 const TWEEN_MS = 320;
 const PAD = { top: 14, right: 16, bottom: 26, left: 42 };
 
@@ -73,12 +74,12 @@ function stepFor(range: number): number {
 }
 
 export function ExitCurve({
-  points, sizeUsd, safe, readout = false, onScrub, label = "Trade size",
+  points, sizeUsd, safe, onScrub, label = "Trade size", verdict,
 }: {
+  verdict?: Verdict;
   points: CurvePoint[];
   sizeUsd: number;
   safe: SafeExitSize | null;
-  readout?: boolean;
   onScrub?: (reading: CurveReading | null) => void;
   label?: string;
 }) {
@@ -112,7 +113,7 @@ export function ExitCurve({
   const cliff = lastQuoted >= 0 && lastQuoted < drawn.length - 1 ? { from: drawn[lastQuoted]!, to: drawn[lastQuoted + 1]! } : lastQuoted < 0 ? { from: null, to: drawn[0]! } : null;
 
   const main = lossAt(sorted, sizeUsd);
-  const tone = main ? lossTone(main.lossPct) : "fail";
+  const tone = verdict ? VERDICT_TONE[verdict] : main ? lossTone(main.lossPct) : "fail";
   const safeX = safe?.kind === "estimate" && safe.usd > min && safe.usd < max ? x(safe.usd) : null;
   const limitY = y(100 - LIMIT);
   const showLimit = yMin! < 100 - LIMIT;
@@ -153,10 +154,11 @@ export function ExitCurve({
   };
 
   const cursor = scrub ?? sizeUsd;
-  const cursorAt = scrub !== null ? scrubbed : main;
   const valueText = (inUsd: number) => {
     const r = reading(inUsd);
-    return r ? `${usd(inUsd)} in, about ${usd(r.outUsd)} back (${signedPct(-r.lossPct)})` : `${usd(inUsd)} in, no single sell route`;
+    if (!r) return `${usd(inUsd)} in, no single sell route`;
+    const f = exitFigures(inUsd, r.outUsd);
+    return `${f.inText} in, ${r.quoted ? "" : "about "}${f.backText} back (${f.pctText})`;
   };
   const summary = `What comes back after buying and selling straight away: ${sorted
     .map((p) => `${usd(p.inUsd)} ${p.lossPct === null ? "has no single sell route" : `returns ${(100 - Math.max(p.lossPct, 0)).toFixed(1)}%`}`)
@@ -164,22 +166,6 @@ export function ExitCurve({
 
   return (
     <figure className={`curve tone-${tone}`}>
-      {readout && (
-        <figcaption className="curve-head" aria-hidden="true">
-          <span>What comes back</span>
-          <span className="curve-readout">
-            {cursorAt ? (
-              <>
-                {usd(cursor)} <span className="curve-arrow">→</span> {cursorAt.quoted ? "" : "≈"}
-                {usd(cursorAt.outUsd ?? cursor * (1 - Math.max(cursorAt.lossPct, 0) / 100))}{" "}
-                <span className={`loss-text-${lossTone(cursorAt.lossPct)}`}>{signedPct(-cursorAt.lossPct)}</span>
-              </>
-            ) : (
-              <>{usd(cursor)} <span className="curve-arrow">→</span> no route</>
-            )}
-          </span>
-        </figcaption>
-      )}
       <div
         className="curve-plot"
         ref={plotRef}
@@ -210,7 +196,7 @@ export function ExitCurve({
           {showLimit && (
             <g className="curve-limit">
               <line x1={PAD.left} x2={W - PAD.right} y1={limitY} y2={limitY} />
-              <text x={W - PAD.right} y={limitY - 5} textAnchor="end">{`${LIMIT}% loss limit`}</text>
+              <text x={W - PAD.right} y={limitY - PAD.top < 16 ? limitY + 14 : limitY - 5} textAnchor="end">{`${LIMIT}% loss limit`}</text>
             </g>
           )}
           {safeX !== null && (
