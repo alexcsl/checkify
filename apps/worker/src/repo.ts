@@ -253,11 +253,14 @@ export function d1Repo(db: D1Database): Repo {
     async listUnlabelled(olderThanIso, newerThanIso, limit) {
       const res = await db
         .prepare(
-          "SELECT c.id, c.mint, c.size_usd, c.price_usd, c.top_pool_address, c.top_pool_reserve_usd, c.created_at " +
-            "FROM checks c WHERE c.id IN (" +
-            "SELECT MIN(id) FROM checks WHERE source = 'cohort' AND created_at <= ? AND created_at > ? GROUP BY mint) " +
-            "AND NOT EXISTS (SELECT 1 FROM outcome_labels l JOIN checks c2 ON c2.id = l.check_id WHERE c2.mint = c.mint) " +
-            "ORDER BY RANDOM() LIMIT ?",
+          "WITH candidates AS (" +
+            "SELECT MIN(id) AS id FROM checks WHERE source = 'cohort' AND created_at <= ? AND created_at > ? GROUP BY mint" +
+            "), labelled_mints AS (" +
+            "SELECT DISTINCT c.mint FROM outcome_labels l JOIN checks c ON c.id = l.check_id" +
+            ") SELECT c.id, c.mint, c.size_usd, c.price_usd, c.top_pool_address, c.top_pool_reserve_usd, c.created_at " +
+            "FROM candidates cand JOIN checks c ON c.id = cand.id " +
+            "LEFT JOIN labelled_mints lm ON lm.mint = c.mint " +
+            "WHERE lm.mint IS NULL ORDER BY RANDOM() LIMIT ?",
         )
         .bind(olderThanIso, newerThanIso, limit)
         .all<{
@@ -288,10 +291,10 @@ export function d1Repo(db: D1Database): Repo {
     async listFirstLabelPerMint() {
       const res = await db
         .prepare(
-          "SELECT c.mint AS mint, c.verdict AS verdict, l.label AS label FROM checks c " +
-            "JOIN outcome_labels l ON l.check_id = c.id " +
-            "WHERE c.source = 'cohort' AND c.id = (SELECT MIN(c2.id) FROM checks c2 JOIN outcome_labels l2 ON l2.check_id = c2.id " +
-            "WHERE c2.mint = c.mint AND c2.source = 'cohort')",
+          "WITH first_labelled AS (" +
+            "SELECT MIN(c.id) AS id FROM checks c JOIN outcome_labels l ON l.check_id = c.id WHERE c.source = 'cohort' GROUP BY c.mint" +
+            ") SELECT c.mint AS mint, c.verdict AS verdict, l.label AS label " +
+            "FROM first_labelled fl JOIN checks c ON c.id = fl.id JOIN outcome_labels l ON l.check_id = c.id",
         )
         .all<LabelledCheck>();
       return res.results;
@@ -300,12 +303,15 @@ export function d1Repo(db: D1Database): Repo {
     async listLabelDue(olderThanIso, newerThanIso, retryBeforeIso, limit) {
       const res = await db
         .prepare(
-          "SELECT c.id, c.mint, c.size_usd, c.price_usd, c.top_pool_address, c.top_pool_reserve_usd, c.created_at " +
-            "FROM checks c WHERE c.id IN (" +
-            "SELECT MIN(id) FROM checks WHERE source = 'cohort' AND created_at <= ? AND created_at > ? GROUP BY mint) " +
-            "AND NOT EXISTS (SELECT 1 FROM outcome_labels l JOIN checks c2 ON c2.id = l.check_id WHERE c2.mint = c.mint) " +
-            "AND NOT EXISTS (SELECT 1 FROM label_attempts a WHERE a.check_id = c.id AND a.last_attempt_at > ?) " +
-            "ORDER BY RANDOM() LIMIT ?",
+          "WITH candidates AS (" +
+            "SELECT MIN(id) AS id FROM checks WHERE source = 'cohort' AND created_at <= ? AND created_at > ? GROUP BY mint" +
+            "), labelled_mints AS (" +
+            "SELECT DISTINCT c.mint FROM outcome_labels l JOIN checks c ON c.id = l.check_id" +
+            ") SELECT c.id, c.mint, c.size_usd, c.price_usd, c.top_pool_address, c.top_pool_reserve_usd, c.created_at " +
+            "FROM candidates cand JOIN checks c ON c.id = cand.id " +
+            "LEFT JOIN labelled_mints lm ON lm.mint = c.mint " +
+            "LEFT JOIN label_attempts a ON a.check_id = c.id AND a.last_attempt_at > ? " +
+            "WHERE lm.mint IS NULL AND a.check_id IS NULL ORDER BY RANDOM() LIMIT ?",
         )
         .bind(olderThanIso, newerThanIso, retryBeforeIso, limit)
         .all<{
@@ -336,13 +342,13 @@ export function d1Repo(db: D1Database): Repo {
     async listBenchmarkRows() {
       const res = await db
         .prepare(
-          "SELECT c.mint AS mint, c.verdict AS verdict, l.label AS label, c.policy_version AS policyVersion, " +
+          "WITH first_labelled AS (" +
+            "SELECT MIN(c.id) AS id FROM checks c JOIN outcome_labels l ON l.check_id = c.id WHERE c.source = 'cohort' GROUP BY c.mint" +
+            ") SELECT c.mint AS mint, c.verdict AS verdict, l.label AS label, c.policy_version AS policyVersion, " +
             "l.details_json AS detailsJson, CASE WHEN json_valid(c.result_json) THEN (" +
             "SELECT group_concat(json_extract(s.value, '$.id') || ':' || json_extract(s.value, '$.status')) " +
             "FROM json_each(c.result_json, '$.signals') s) END AS statuses " +
-            "FROM checks c JOIN outcome_labels l ON l.check_id = c.id " +
-            "WHERE c.source = 'cohort' AND c.id = (SELECT MIN(c2.id) FROM checks c2 JOIN outcome_labels l2 ON l2.check_id = c2.id " +
-            "WHERE c2.mint = c.mint AND c2.source = 'cohort')",
+            "FROM first_labelled fl JOIN checks c ON c.id = fl.id JOIN outcome_labels l ON l.check_id = c.id",
         )
         .all<BenchmarkRow>();
       return res.results;
@@ -351,8 +357,11 @@ export function d1Repo(db: D1Database): Repo {
     async countExpiredUnlabelled(olderThanIso) {
       const row = await db
         .prepare(
-          "SELECT COUNT(*) AS n FROM (SELECT mint FROM checks WHERE source = 'cohort' GROUP BY mint HAVING MAX(created_at) <= ?) m " +
-            "WHERE NOT EXISTS (SELECT 1 FROM outcome_labels l JOIN checks c2 ON c2.id = l.check_id WHERE c2.mint = m.mint)",
+          "WITH expired AS (" +
+            "SELECT mint FROM checks WHERE source = 'cohort' GROUP BY mint HAVING MAX(created_at) <= ?" +
+            "), labelled_mints AS (" +
+            "SELECT DISTINCT c.mint FROM outcome_labels l JOIN checks c ON c.id = l.check_id" +
+            ") SELECT COUNT(*) AS n FROM expired e LEFT JOIN labelled_mints lm ON lm.mint = e.mint WHERE lm.mint IS NULL",
         )
         .bind(olderThanIso)
         .first<{ n: number }>();

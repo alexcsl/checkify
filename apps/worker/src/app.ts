@@ -5,6 +5,8 @@ import { cors } from "hono/cors";
 import { registerActions } from "./actions.ts";
 import { loadBenchmark } from "./benchmark.ts";
 import { performBoard, performStats } from "./board.ts";
+import { edgeCache } from "./edgeCache.ts";
+import type { EdgeCacheStore } from "./edgeCache.ts";
 import { performHistory } from "./history.ts";
 import { MINT_PATTERN, parseSize, performCheck, performQuote } from "./check.ts";
 import type { CheckContext } from "./check.ts";
@@ -28,6 +30,7 @@ export interface AppOptions {
   fetchRoundTrips?: CheckContext["fetchRoundTrips"] | null;
   fetch?: typeof fetch;
   now?: () => number;
+  edgeCacheStore?: () => EdgeCacheStore | null;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -59,6 +62,13 @@ export function createApp(options: AppOptions = {}) {
   app.use("/stats", publicCors);
   app.use("/resolve", publicCors);
   app.use("/swap/build", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], allowHeaders: ["content-type"] }));
+
+  const cache = (sec: number) => edgeCache(sec, options.edgeCacheStore);
+  app.use("/benchmark", cache(300));
+  app.use("/board", cache(60));
+  app.use("/stats", cache(60));
+  app.use("/history", cache(120));
+  app.use("/quote", cache(60));
 
   app.get("/health", (c) => c.json({ ok: true }));
 
