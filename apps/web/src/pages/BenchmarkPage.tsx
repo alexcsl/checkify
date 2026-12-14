@@ -94,22 +94,24 @@ function Report({ report }: { report: BenchmarkReport }) {
   return (
     <>
       <div className="pg-kpis">
-        <Kpi
-          label="Market fails that went bad"
-          value={pct(failsPrecision)}
-          detail={`${n(fails.bad)} of ${n(total(fails))}`}
-          ratio={failsPrecision}
-          base={base}
-        />
         {noRt && failsNoRt !== null && (
           <Kpi
-            label="Without the exit-cost rule"
+            label="Market fails that went bad"
             value={pct(failsNoRt)}
             detail={`${n(noRt.fails.bad)} of ${n(total(noRt.fails))}`}
             ratio={failsNoRt}
             base={noRtBase}
+            note="Graded without the exit-cost rule, so the check and the grade are independent."
           />
         )}
+        <Kpi
+          label="Counting the exit-cost rule"
+          value={pct(failsPrecision)}
+          detail={`${n(fails.bad)} of ${n(total(fails))}`}
+          ratio={failsPrecision}
+          base={base}
+          note="Partly true by definition: the same quote decides the check and one grading rule."
+        />
         <div className="pg-kpi">
           <p className="pg-kpi-label">Market holds that went bad</p>
           <p className="pg-kpi-value">
@@ -166,7 +168,7 @@ function Report({ report }: { report: BenchmarkReport }) {
           </p>
           <p>
             The exit-cost rule is also one of the checks, so Market fails and bad partly agree by design. That is why the
-            second figure above removes it.
+            first figure above removes it.
           </p>
           <p>
             Only half of the sampled tokens are scored, picked by a hash of the mint, so limits tuned on the other half are
@@ -182,8 +184,8 @@ function Report({ report }: { report: BenchmarkReport }) {
 }
 
 function Kpi({
-  label, value, detail, ratio, base,
-}: { label: string; value: string; detail: string; ratio: number | null; base: number | null }) {
+  label, value, detail, ratio, base, note,
+}: { label: string; value: string; detail: string; ratio: number | null; base: number | null; note?: string }) {
   return (
     <div className="pg-kpi">
       <p className="pg-kpi-label">{label}</p>
@@ -191,6 +193,7 @@ function Kpi({
         {value}
         <span> {detail}</span>
       </p>
+      {note && <p className="pg-kpi-note">{note}</p>}
       <dl className="pg-compare-bars">
         <dt>Market fails</dt>
         <dd className="pg-bar is-main" aria-hidden="true"><span style={{ width: `${(ratio ?? 0) * 100}%` }} /></dd>
@@ -244,10 +247,10 @@ function OutcomeTable({ section, caption, omit = [] }: { section: BenchmarkSecti
 function DecidedTable({ section }: { section: BenchmarkSection }) {
   const d = section.decidedBy!;
   const lines: { label: string; o: Outcome }[] = [
-    { label: "Market fails, exit cost", o: d.fails.exitCost },
     { label: "Market fails, other checks", o: d.fails.otherSignals },
-    { label: "Caution, exit cost", o: d.caution.exitCost },
     { label: "Caution, other checks", o: d.caution.otherSignals },
+    { label: "Market fails, exit cost *", o: d.fails.exitCost },
+    { label: "Caution, exit cost *", o: d.caution.exitCost },
   ];
   return (
     <div className="pg-table-wrap">
@@ -280,6 +283,7 @@ function DecidedTable({ section }: { section: BenchmarkSection }) {
           </tr>
         </tfoot>
       </table>
+      <p className="pg-note">* The exit-cost check and one grading rule use the same quote, so these rows agree by design. They describe, they do not test.</p>
     </div>
   );
 }
