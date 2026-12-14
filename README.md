@@ -7,7 +7,7 @@ API: https://checkify.checkify-worker.workers.dev
 
 Built for the CoinGecko API x Superteam Earn "Long Tail" hackathon. Primary track: Consumer Apps.
 
-Powered by CoinGecko: https://www.coingecko.com/en/api
+Data provided by CoinGecko: https://www.coingecko.com
 
 ## The problem
 
@@ -85,7 +85,22 @@ The benchmark is a forward test. It does not backtest.
 - The report is split by policy version (`current` is the live scoring policy, `allVersions` everything since 3 Dec). For each verdict it shows good and bad outcomes, split into checks decided by exit cost and checks decided by other signals. This matters because the 15% round-trip label rule matches the exit test's fail line: a fail decided by exit cost going bad is close to circular, so the useful evidence is the other-signals column and the holds row.
 - It also shows the base rate (share of all labelled held-out tokens that went bad), the same confusion matrix rescored without the round-trip rule, which bad-rule fired, the count of false holds (verdict Market holds, label bad), and a 95% one-sided Clopper-Pearson upper bound on the false-hold rate. With no labelled holds the false-hold figures are reported as not measurable rather than 0.
 
-Current state (live `GET /benchmark`, 5 Dec 2026): 158 tokens sampled over 3 days, 76 labelled, 30 of them in the held-out half. 27 of those 30 went bad within 24 hours (90% base rate), because the sampled universe is mostly young memecoins. Held-out Market fails: 17 of 17 bad, 12 of them decided by exit cost. Market holds: 2 labelled, both good, so the false-hold rate is not measurable yet. The round-trip bad rule is the same measure as the exit test, so the report also rescores every verdict with that rule removed. Under that view 63% of held-out tokens went bad and Market fails went bad 9 of 17 times. So far the exit verdict measures what leaving costs today. It does not yet show that it predicts a later price or liquidity collapse better than the base rate. Scoring policy `2026-12-05` started on 5 Dec, so the `current` section starts empty and fills as its checks pass 24 hours. Live page, which is the source of truth for these numbers: https://usecheckify.vercel.app/#/benchmark. `bench/REPORT.md` is an older offline run of cohort 1 (3 Dec) under the first labeller and is kept for reference only.
+Current state (live `GET /benchmark`, 14 Dec 2026): 628 tokens sampled over 12 days, 500 labelled, 247 of them in the held-out half. 200 of those 247 went bad within 24 hours, an 81% base rate, because the sampled universe is mostly young memecoins. Read every rate below against that base rate.
+
+| Held-out verdict | Graded | Went bad | Without the round-trip rule |
+|---|---|---|---|
+| Market fails | 140 | 129 (92%) | 100 (71%) |
+| Caution | 79 | 53 (67%) | 53 (67%) |
+| Not verified | 22 | 18 (82%) | 18 (82%) |
+| Market holds | 6 | 0 | 0 |
+| All tokens | 247 | 200 (81%) | 171 (69%) |
+
+- Market fails decided by exit cost went bad 77 of 77 times. That is close to circular, since the 15% round-trip label rule matches the exit test's fail line. Market fails decided by other checks went bad 52 of 63 times (83%), about the 81% base rate.
+- With the round-trip rule removed, Market fails went bad 71% of the time against a 69% base rate. So far the verdict measures what leaving costs today. It does not yet show that it predicts a later price or liquidity collapse better than the base rate.
+- Market holds: 6 graded, none bad. That is too few to judge: the 95% upper bound on the false-hold rate is 39%.
+- 70 sampled tokens could not be graded (missing data) and are left out.
+
+The current scoring policy `2026-12-13` started on 13 Dec, so its own section is empty until its first checks are 24 hours old; the figures above cover policies `2026-12-03`, `2026-12-05` and `2026-12-07`. The live page is the source of truth for these numbers: https://usecheckify.vercel.app/#/benchmark. `bench/REPORT.md` is an older offline run of cohort 1 (3 Dec) under the first labeller and is kept for reference only.
 
 ## How Coingecko API is used
 
@@ -122,7 +137,7 @@ Caching and limits:
 - The user's browser never sees the CoinGecko key. All calls go through the Worker.
 - Pool trades are capped at 300 per call, so the sample covers the most recent trades only.
 
-Attribution: every screen in the web app shows "Powered by CoinGecko" linking to https://www.coingecko.com/en/api. Every `/check` response carries an `attribution` field. The MCP tool output ends with the same attribution. The app shows derived verdicts and a trade sample for the wallet chart, not full raw datasets, and the MCP tool returns verdicts and reasons only.
+Attribution: every screen in the web app says "Data provided by CoinGecko" and links to https://www.coingecko.com. Every `/check` response carries an `attribution` field. The MCP tool output ends with the same attribution. The app shows derived verdicts and a trade sample for the wallet chart, not full raw datasets, and the MCP tool returns verdicts and reasons only.
 
 ## How Solana is used
 
@@ -306,7 +321,7 @@ curl "https://checkify.checkify-worker.workers.dev/check?mint=DezXAZ8z7PnrnRJjz3
 
 ## Browser extension
 
-`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages that shows the exit analysis in a panel on the page. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. Install it unpacked, or download `checkify-extension-0.4.2.zip` from the GitHub release `extension-v0.4.2` (`.github/workflows/extension-release.yml` builds it when a tag `extension-v<manifest version>` is pushed); see [apps/extension/README.md](apps/extension/README.md).
+`apps/extension` adds a **Check exit** button to pump.fun coin pages and DexScreener Solana pages that shows the exit analysis in a panel on the page. It reads only the page URL and asks the public DexScreener API which token a pair belongs to. The source manifest is version 0.4.3. The latest published download is [checkify-extension-0.4.2.zip](https://github.com/alexcsl/checkify/releases/tag/extension-v0.4.2); see [apps/extension/README.md](apps/extension/README.md).
 
 ## Run locally
 
@@ -401,7 +416,7 @@ pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 
 - A verdict describes the market at the time of the check. It is not a prediction and not financial advice.
 - Exit-test quotes are quotes, not a guarantee. Jupiter re-quotes at swap time and the price may differ.
-- The benchmark is young. On 5 Dec it had two labelled held-out Market holds, so the false-hold rate and its upper bound are not measurable yet. With the circular round-trip rule removed, Market fails tokens went bad at about the base rate (9 of 17 against 63%), so there is no evidence yet that the verdict predicts later collapses. The 10% and 30% round-trip bands stay open until more held-out labels arrive.
+- The 14 Dec benchmark covers 12 days and 628 sampled tokens. It has 500 labels, 70 expired unlabelled tokens and an 81% bad-token base rate. Six held-out Market holds had no bad outcomes, but the 95% upper bound is still 39%. Current rules, policy 2026-12-13, have no 24-hour grades yet. Without the round-trip rule, 69% of tokens went bad; read the verdict results against the 81% base rate.
 - The label rule (50% drawdown, 15% round-trip loss, 70% liquidity drop) is a choice, and a different rule would change the numbers.
 - Pool trades are capped at 300 per call with no pagination. Busy tokens are judged on the most recent trades only.
 - Holder concentration excludes pool accounts: known pool addresses, Jupiter route accounts, the Raydium v4 and CPMM authorities, and accounts owned by a program. Tokens held in the Streamflow and Jupiter Lock programs count as holders, since locked team supply is still concentration. Other lockers or escrow programs are treated as pools and can hide concentration. If the RPC owner lookup fails the signal is Insufficient data instead of a guess.
@@ -415,6 +430,6 @@ pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 
 ## Attribution
 
-Market data: Powered by CoinGecko, https://www.coingecko.com/en/api
+Market data: [Data provided by CoinGecko](https://www.coingecko.com)
 
 Quotes: Jupiter. Chain data: Solana RPC.

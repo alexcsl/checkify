@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { CheckError, getPortfolio, isBaseAsset, portfolioAvailable, type PortfolioResponse, type PortfolioRow } from "../api.ts";
 import { SellPanel } from "../components/SellPanel.tsx";
-import { backUsd, signedPct, shortAddress, usd, utcStamp, verdictLabel } from "../format.ts";
+import { backUsd, lossTone, signedPct, shortAddress, usd, utcStamp, verdictLabel } from "../format.ts";
 import { classifyFailure, connectWallet, useWallets } from "../wallet.ts";
-import { ArrowIcon } from "./CheckPage.tsx";
 
 type State =
   | { kind: "idle" }
@@ -27,7 +26,7 @@ function money(n: number): string {
 
 const SAMPLE_WALLETS: { label: string; note: string; address: string }[] = [
   { label: "Active trader", note: "mixed bag", address: "Aouh2PN56VzVe1p6HrBHUAyHEVedTgek4nRCSJPJVDn4" },
-  { label: "xStock holder", note: "tokenized stock", address: "5ygdNYyzTujVT4XZ3Lqwb8PQSN77nh89msTxyW5LxVjy" },
+  { label: "Stock holder", note: "xStocks and DeFi", address: "5HmfQs7eve8GSECKH7s6KS4PyLWDQZRp1hbnnvP9w822" },
 ];
 
 function signedUsd(n: number): string {
@@ -131,33 +130,31 @@ export function PortfolioPage() {
           </div>
           <button type="submit" className="primary has-icon" disabled={busy}>
             {busy ? "Checking" : "Check wallet"}
-            <ArrowIcon />
           </button>
         </form>
       </div>
 
       {portfolioAvailable && (
-        <div className="examples pg-examples">
-          <span id="pf-examples-label">Try</span>
-          <ul aria-labelledby="pf-examples-label">
-            {SAMPLE_WALLETS.map((w) => (
-              <li key={w.address}>
-                <button
-                  type="button"
-                  className="example-link pg-example"
-                  disabled={busy}
-                  onClick={() => {
-                    setOwner(w.address);
-                    void run(w.address);
-                  }}
-                >
-                  {w.label}
-                  <span className="pg-example-note">{w.note}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <p className="pg-try">
+          Try{" "}
+          {SAMPLE_WALLETS.map((w, i) => (
+            <span className="pg-try-item" key={w.address}>
+              {i > 0 && ", "}
+              <button
+                type="button"
+                className="pg-try-link"
+                disabled={busy}
+                onClick={() => {
+                  setOwner(w.address);
+                  void run(w.address);
+                }}
+              >
+                {w.label}
+              </button>
+              <span className="pg-try-note">{w.note}</span>
+            </span>
+          ))}
+        </p>
       )}
 
       <div aria-live="polite">
@@ -179,7 +176,7 @@ export function PortfolioPage() {
 
       {state.kind === "done" && (
         <div className="result" ref={resultRef} tabIndex={-1} aria-label="Portfolio result">
-          <PortfolioResult result={state.result} signer={connected && connected.account.address === state.result.owner ? connected : null} />
+          <PortfolioResult result={state.result} signer={connected && connected.account.address === state.result.owner ? connected : null} hasWallets={hasWallets} />
         </div>
       )}
     </div>
@@ -197,28 +194,53 @@ function TableSkeleton() {
   );
 }
 
+/** Stablecoins and other base assets need no sale, so they count at face value on both sides. */
+const atFaceValue = (r: PortfolioRow) => isBaseAsset(r) || r.exit.status === "stable";
+
 function Headline({ result }: { result: PortfolioResponse }) {
   const t = result.totals;
   if (result.rows.length === 0) {
-    return <p className="exit-headline exit-empty">No priced tokens in this wallet.</p>;
+    return <p className="pf-empty">No priced tokens in this wallet.</p>;
   }
-  if (t.quotedValueUsd <= 0) {
-    return <p className="exit-headline exit-empty">No holding could be quoted right now. Retry in a minute.</p>;
+  const base = result.rows.filter(atFaceValue).reduce((sum, r) => sum + r.valueUsd, 0);
+  const worth = t.quotedValueUsd + base;
+  if (worth <= 0) {
+    return <p className="pf-empty">No holding could be quoted right now. Retry in a minute.</p>;
   }
-  const lossPct = t.lossPct ?? Math.round((1 - t.exitUsd / t.quotedValueUsd) * 1000) / 10;
-  const zone = lossPct > 15 ? "fail" : lossPct > 5 ? "caution" : "pass";
-  const change = signedPct(-lossPct);
+  const sellsFor = t.exitUsd + base;
+  const lossPct = Math.max(0, (1 - sellsFor / worth) * 100);
+  const excluded: string[] = [];
+  if (result.sol?.valueUsd) excluded.push(`${amountText(result.sol.amount)} SOL (${usd(result.sol.valueUsd)})`);
+  if (t.notQuotedCount > 0) excluded.push(`${plural(t.notQuotedCount, "unquoted holding", "unquoted holdings")} (${money(t.notQuotedValueUsd)})`);
+  if (result.unpriced.count > 0) excluded.push(`${plural(result.unpriced.count, "token", "tokens")} with no CoinGecko price`);
   return (
-    <p className={`exit-headline zone-${zone}`}>
-      Worth <strong>{usd(t.quotedValueUsd)}</strong>. Sell now: <strong>{backUsd(t.exitUsd, t.quotedValueUsd)}</strong>{" "}
-      <span className="exit-change">({change})</span>.
-    </p>
+    <>
+      <dl className="pf-figures">
+        <div>
+          <dt>Worth</dt>
+          <dd>{usd(worth)}</dd>
+        </div>
+        <div>
+          <dt>Sells for</dt>
+          <dd>
+            {backUsd(sellsFor, worth)}
+            <span className={`pf-figure-pct is-${lossTone(lossPct)}`}>{signedPct(-lossPct)}</span>
+          </dd>
+        </div>
+      </dl>
+      <p className="pf-scope">
+        {base > 0 ? `Worth includes the ${QUOTED_MAX} largest quoted tokens and stablecoins at face value.` : `Worth includes the ${QUOTED_MAX} largest quoted tokens.`}
+        {excluded.length > 0 ? ` Not counted: ${excluded.join(", ")}.` : ""}
+      </p>
+    </>
   );
 }
 
+const QUOTED_MAX = 15;
+
 type Signer = { wallet: Wallet; account: WalletAccount };
 
-function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer: Signer | null }) {
+function PortfolioResult({ result, signer, hasWallets }: { result: PortfolioResponse; signer: Signer | null; hasWallets: boolean }) {
   const [sellingMint, setSellingMint] = useState<string | null>(null);
   const [sold, setSold] = useState<ReadonlySet<string>>(new Set());
   const [scope, setScope] = useState({ result, signer });
@@ -244,43 +266,9 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
         </p>
         <Headline result={result} />
         <ul className="pf-notes">
-          {result.pnl && (result.pnl.realizedUsd !== null || result.pnl.unrealizedUsd !== null) && (
-            <li>
-              CoinGecko wallet PnL:
-              {result.pnl.realizedUsd !== null ? ` ${signedUsd(result.pnl.realizedUsd)} realized` : ""}
-              {result.pnl.realizedUsd !== null && result.pnl.unrealizedUsd !== null ? "," : ""}
-              {result.pnl.unrealizedUsd !== null ? ` ${signedUsd(result.pnl.unrealizedUsd)} unrealized` : ""}
-              {result.pnl.unrealizedUsd !== null && t.quotedValueUsd > 0
-                ? ` (${signedUsd(result.pnl.unrealizedUsd - (t.quotedValueUsd - t.exitUsd))} after current exit loss)`
-                : ""}
-              {result.pnl.totalTokens !== null && result.pnl.totalTokens > 0
-                ? ` across ${plural(result.pnl.totalTokens, "token", "tokens")}`
-                : ""}
-              .
-            </li>
-          )}
           {flagged > 0 && (
-            <li className="zone-text-fail">
+            <li className="pf-flagged">
               {plural(flagged, "holding loses", "holdings lose")} over 15% on exit or cannot be sold.
-            </li>
-          )}
-          {t.notQuotedCount > 0 && (
-            <li>
-              {plural(t.notQuotedCount, "smaller holding", "smaller holdings")} worth {money(t.notQuotedValueUsd)} not quoted. We
-              quote the 15 largest.
-            </li>
-          )}
-          {result.sol && (
-            <li>
-              {amountText(result.sol.amount)} SOL{result.sol.valueUsd !== null ? ` (${usd(result.sol.valueUsd)})` : ""} not counted.
-              SOL needs no sale.
-            </li>
-          )}
-          {result.unpriced.count > 0 && (
-            <li>
-              {result.unpriced.count === 1
-                ? "1 token has no CoinGecko price and is not counted."
-                : `${result.unpriced.count.toLocaleString("en-US")} tokens have no CoinGecko price and are not counted.`}
             </li>
           )}
           {result.dustCount > 0 && <li>{plural(result.dustCount, "token is", "tokens are")} worth less than one cent.</li>}
@@ -318,7 +306,7 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
           onSent={() => setSold((prev) => new Set(prev).add(selling.mint))}
         />
       )}
-      {!signer && result.rows.some((r) => r.flag === "loss") && (
+      {!signer && hasWallets && result.rows.some((r) => r.flag === "loss") && (
         <p className="quote-note">Connect this wallet to sell. We never hold funds.</p>
       )}
       {result.others.count > 0 && (
@@ -335,8 +323,8 @@ function PortfolioResult({ result, signer }: { result: PortfolioResponse; signer
 type Badge = { text: string; tone?: "fail" };
 
 function exitCell(r: PortfolioRow): { value: string; loss: string; badge: Badge | null } {
-  if (isBaseAsset(r)) return { value: money(r.exit.returnUsd ?? r.valueUsd), loss: "-", badge: { text: "Base asset" } };
-  if (isFrozen(r)) return { value: "$0", loss: "-", badge: { text: "Frozen", tone: "fail" } };
+  if (isBaseAsset(r)) return { value: money(r.valueUsd), loss: "-", badge: { text: "no sale needed" } };
+  if (isFrozen(r)) return { value: "$0", loss: "-", badge: { text: "frozen", tone: "fail" } };
   switch (r.exit.status) {
     case "quoted":
       return {
@@ -345,22 +333,30 @@ function exitCell(r: PortfolioRow): { value: string; loss: string; badge: Badge 
         badge: null,
       };
     case "stable":
-      return { value: money(r.exit.returnUsd ?? 0), loss: "-", badge: { text: "Stablecoin" } };
+      return { value: money(r.valueUsd), loss: "-", badge: { text: "stablecoin" } };
     case "no_route":
-      return { value: "$0", loss: "-", badge: { text: "Can't sell", tone: "fail" } };
+      return { value: "$0", loss: "-", badge: { text: "can't sell", tone: "fail" } };
     case "quote_failed":
-      return { value: "-", loss: "-", badge: { text: "Quote failed" } };
+      return { value: "-", loss: "-", badge: { text: "quote failed" } };
     default:
-      return { value: "-", loss: "-", badge: { text: "Not quoted" } };
+      return { value: "-", loss: "-", badge: { text: "not quoted" } };
   }
 }
 
-function PnlLines({ pnl }: { pnl: PortfolioRow["pnl"] }) {
+function PnlLines({ row }: { row: PortfolioRow }) {
+  const pnl = row.pnl;
   if (!pnl || (pnl.realizedUsd === null && pnl.unrealizedUsd === null)) return null;
+  if (isBaseAsset(row)) return null;
+  const plausible = (value: number | null) => value !== null && value !== 0 && Math.abs(value) <= Math.max(row.valueUsd * 2, 50);
+  if (!plausible(pnl.realizedUsd) && !plausible(pnl.unrealizedUsd)) return null;
   return (
     <span className="pg-pnl" title="CoinGecko wallet PnL for this token">
-      {pnl.realizedUsd !== null && <span>{signedUsd(pnl.realizedUsd)} realized</span>}
-      {pnl.unrealizedUsd !== null && <span>{signedUsd(pnl.unrealizedUsd)} unrealized</span>}
+      {[
+        plausible(pnl.realizedUsd) ? `${signedUsd(pnl.realizedUsd!)} realized` : null,
+        plausible(pnl.unrealizedUsd) ? `${signedUsd(pnl.unrealizedUsd!)} unrealized` : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}
     </span>
   );
 }
@@ -383,19 +379,19 @@ function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boole
       <th scope="row" data-label="Token">
         <span className="pf-symbol">
           {label}
-          {cell.badge && <span className={`pg-badge${cell.badge.tone ? ` is-${cell.badge.tone}` : ""}`}>{cell.badge.text}</span>}
+          {cell.badge && <span className={`pf-kind${cell.badge.tone ? ` is-${cell.badge.tone}` : ""}`}>{cell.badge.text}</span>}
         </span>
         {row.name && <span className="pf-name">{row.name}</span>}
       </th>
       <td data-label="Balance">{amountText(row.amount)}</td>
       <td data-label="Value">
         {money(row.valueUsd)}
-        <PnlLines pnl={row.pnl} />
+        <PnlLines row={row} />
       </td>
       <td data-label="If sold now" className={row.exit.status === "quoted" || row.exit.status === "stable" ? undefined : "pf-muted"}>
         {cell.value}
       </td>
-      <td data-label="Change" className={row.flag && cell.loss !== "-" ? "zone-text-fail pf-strong" : cell.loss === "-" ? "pf-muted" : undefined}>
+      <td data-label="Change" className={cell.loss === "-" || row.exit.lossPct === null ? "pf-muted" : `is-${lossTone(row.exit.lossPct)}`}>
         {cell.loss}
       </td>
       <td data-label="Last check">

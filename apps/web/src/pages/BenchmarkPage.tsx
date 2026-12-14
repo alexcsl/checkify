@@ -18,6 +18,11 @@ function longDate(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
+/** "2026-12-13" as "13 Dec". */
+function shortDate(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 const n = (v: number) => v.toLocaleString("en-US");
 const total = (o: Outcome) => o.good + o.bad;
 const share = (bad: number, all: number): number | null => (all > 0 ? bad / all : null);
@@ -84,6 +89,7 @@ function Report({ report }: { report: BenchmarkReport }) {
   const failsPrecision = share(fails.bad, total(fails));
   const failsNoRt = noRt ? share(noRt.fails.bad, total(noRt.fails)) : null;
   const tooFewHolds = all.holdsLabelled < MIN_HOLDS_TO_JUDGE;
+  const currentGraded = report.current?.confusion ? report.current.labelled : 0;
 
   return (
     <>
@@ -94,7 +100,6 @@ function Report({ report }: { report: BenchmarkReport }) {
           detail={`${n(fails.bad)} of ${n(total(fails))}`}
           ratio={failsPrecision}
           base={base}
-          baseLabel="All graded tokens"
         />
         {noRt && failsNoRt !== null && (
           <Kpi
@@ -103,7 +108,6 @@ function Report({ report }: { report: BenchmarkReport }) {
             detail={`${n(noRt.fails.bad)} of ${n(total(noRt.fails))}`}
             ratio={failsNoRt}
             base={noRtBase}
-            baseLabel="All graded tokens"
           />
         )}
         <div className="pg-kpi">
@@ -126,23 +130,24 @@ function Report({ report }: { report: BenchmarkReport }) {
         </div>
       </div>
 
-      <Reading section={all} />
-
-      <section className="pg-section" aria-labelledby="bench-current">
-        <h2 id="bench-current">Current version{report.currentPolicyVersion ? ` ${report.currentPolicyVersion}` : ""}</h2>
-        {report.current && report.current.labelled > 0 && report.current.confusion ? (
-          <OutcomeTable section={report.current} caption="Current version, graded a day later" />
-        ) : (
-          <p className="pg-state is-pending">
-            <span className="pg-pulse" aria-hidden="true" />
-            First results for this version arrive about 24h after it went live. The figures above cover earlier versions.
-          </p>
-        )}
-      </section>
+      {base !== null && (
+        <p className="pg-reading">{pct(base)} of sampled tokens go bad within a day, so read every rate against that.</p>
+      )}
 
       <section className="pg-section" aria-labelledby="bench-all">
-        <h2 id="bench-all">All versions</h2>
-        <OutcomeTable section={all} caption="Share of each verdict that went bad within a day" />
+        <h2 id="bench-all">Every graded verdict</h2>
+        {report.currentPolicyVersion && (
+          <p className="pg-note pg-current">
+            Current rules ({shortDate(report.currentPolicyVersion)}):{" "}
+            {currentGraded > 0
+              ? `${n(currentGraded)} ${currentGraded === 1 ? "token" : "tokens"} graded so far, in the first table.`
+              : "first grades arrive about 24h after release."}
+          </p>
+        )}
+        {currentGraded > 0 && report.current && (
+          <OutcomeTable section={report.current} caption={`Current rules (${shortDate(report.currentPolicyVersion!)}), graded a day later`} />
+        )}
+        <OutcomeTable section={all} caption="Share of each verdict that went bad within a day, all rules" />
         {all.decidedBy && <DecidedTable section={all} />}
         {all.bad > 0 && <RuleTable section={all} />}
         {report.policyVersions.length > 0 && <VersionTable report={report} />}
@@ -177,8 +182,8 @@ function Report({ report }: { report: BenchmarkReport }) {
 }
 
 function Kpi({
-  label, value, detail, ratio, base, baseLabel,
-}: { label: string; value: string; detail: string; ratio: number | null; base: number | null; baseLabel: string }) {
+  label, value, detail, ratio, base,
+}: { label: string; value: string; detail: string; ratio: number | null; base: number | null }) {
   return (
     <div className="pg-kpi">
       <p className="pg-kpi-label">{label}</p>
@@ -186,46 +191,20 @@ function Kpi({
         {value}
         <span> {detail}</span>
       </p>
-      <div className="pg-compare-bars" aria-hidden="true">
-        <span className="pg-bar is-main"><span style={{ width: `${(ratio ?? 0) * 100}%` }} /></span>
-        <span className="pg-bar"><span style={{ width: `${(base ?? 0) * 100}%` }} /></span>
-      </div>
-      <p className="pg-kpi-note">vs {pct(base)} for {baseLabel.toLowerCase()}</p>
+      <dl className="pg-compare-bars">
+        <dt>Market fails</dt>
+        <dd className="pg-bar is-main" aria-hidden="true"><span style={{ width: `${(ratio ?? 0) * 100}%` }} /></dd>
+        <dt>All tokens {pct(base)}</dt>
+        <dd className="pg-bar" aria-hidden="true"><span style={{ width: `${(base ?? 0) * 100}%` }} /></dd>
+      </dl>
     </div>
   );
 }
 
-/** One plain reading of the numbers, worded from the data so it never claims more lift than there is. */
-function Reading({ section }: { section: BenchmarkSection }) {
-  const m = section.confusion!;
-  const noRt = section.withoutRoundTrip?.confusion ?? null;
-  const base = section.baseRate;
-  const noRtBase = section.withoutRoundTrip?.baseRate ?? null;
-  const p = share(m.fails.bad, total(m.fails));
-  const pNoRt = noRt ? share(noRt.fails.bad, total(noRt.fails)) : null;
-  if (p === null || base === null) return null;
-  const lift = Math.round((p - base) * 100);
-  const liftNoRt = pNoRt !== null && noRtBase !== null ? Math.round((pNoRt - noRtBase) * 100) : null;
-  const sentences = [
-    `Market fails went bad ${pct(p)} of the time, ${lift > 0 ? `${lift} points above` : "no better than"} the ${pct(base)} rate for all graded tokens.`,
-  ];
-  if (liftNoRt !== null) {
-    sentences.push(
-      liftNoRt >= 5
-        ? `Without the exit-cost rule it is ${pct(pNoRt)} against ${pct(noRtBase)}, still ${liftNoRt} points ahead.`
-        : `Without the exit-cost rule it is ${pct(pNoRt)} against ${pct(noRtBase)}, so the other checks add little over the base rate yet.`,
-    );
-  }
-  sentences.push("Most sampled tokens go bad within a day, so a high share alone proves little.");
-  return <p className="pg-reading">{sentences.join(" ")}</p>;
-}
-
 function OutcomeTable({ section, caption }: { section: BenchmarkSection; caption: string }) {
   const m = section.confusion;
-  const noRt = section.withoutRoundTrip?.confusion ?? null;
   if (!m) return null;
   const sum = rows.reduce((acc, v) => ({ good: acc.good + m[v].good, bad: acc.bad + m[v].bad }), { good: 0, bad: 0 });
-  const sumNoRt = noRt ? rows.reduce((acc, v) => acc + noRt[v].bad, 0) : null;
   return (
     <div className="pg-table-wrap">
       <table className="pg-table">
@@ -236,17 +215,15 @@ function OutcomeTable({ section, caption }: { section: BenchmarkSection; caption
             <th scope="col">Graded</th>
             <th scope="col">Bad</th>
             <th scope="col">Bad %</th>
-            {noRt && <th scope="col" title="Bad without the exit-cost rule">Bad % *</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((v) => (
-            <tr key={v} className={`tone-${v}`}>
-              <th scope="row"><span className="pg-dot" aria-hidden="true" />{verdictLabel[v]}</th>
+            <tr key={v}>
+              <th scope="row" className={`pg-verdict-${v}`}>{verdictLabel[v]}</th>
               <td>{n(total(m[v]))}</td>
               <td>{n(m[v].bad)}</td>
               <td>{pct(share(m[v].bad, total(m[v])))}</td>
-              {noRt && <td>{pct(share(noRt[v].bad, total(noRt[v])))}</td>}
             </tr>
           ))}
         </tbody>
@@ -256,11 +233,9 @@ function OutcomeTable({ section, caption }: { section: BenchmarkSection; caption
             <td>{n(total(sum))}</td>
             <td>{n(sum.bad)}</td>
             <td>{pct(share(sum.bad, total(sum)))}</td>
-            {noRt && sumNoRt !== null && <td>{pct(share(sumNoRt, total(sum)))}</td>}
           </tr>
         </tfoot>
       </table>
-      {noRt && <p className="pg-table-note">* Bad judged without the exit-cost rule: only price drop, liquidity loss and dead pools.</p>}
     </div>
   );
 }
@@ -330,10 +305,10 @@ function VersionTable({ report }: { report: BenchmarkReport }) {
   return (
     <div className="pg-table-wrap">
       <table className="pg-table">
-        <caption>Graded tokens by policy version</caption>
+        <caption>Graded tokens by rules update</caption>
         <thead>
           <tr>
-            <th scope="col">Version</th>
+            <th scope="col">Rules updated</th>
             <th scope="col">Graded</th>
             <th scope="col">Held out</th>
             <th scope="col">Held-out bad</th>
@@ -342,7 +317,7 @@ function VersionTable({ report }: { report: BenchmarkReport }) {
         <tbody>
           {report.policyVersions.map((v) => (
             <tr key={v.version}>
-              <th scope="row" className="pg-nowrap">{v.version}</th>
+              <th scope="row" className="pg-nowrap">{shortDate(v.version)}</th>
               <td>{n(v.labelled)}</td>
               <td>{n(v.heldOutLabelled)}</td>
               <td>{n(v.heldOutBad)}</td>

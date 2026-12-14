@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckError, getBoard, usingMocks, type BoardFilter, type BoardResponse } from "../api.ts";
-import { BoardList } from "../components/BoardList.tsx";
+import { BoardList, collapseClones } from "../components/BoardList.tsx";
 
 const filters: { id: BoardFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -14,7 +14,9 @@ const filters: { id: BoardFilter; label: string }[] = [
 type Slot = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; board: BoardResponse };
 type Slots = Record<BoardFilter, Slot>;
 
-const LIMIT = 40;
+/** The API caps a board request at 100 checks; same-name copies are grouped on the client. */
+const LIMIT = 100;
+const PAGE = 40;
 const loadingSlots = (): Slots =>
   Object.fromEntries(filters.map((f) => [f.id, { kind: "loading" }])) as Slots;
 
@@ -26,6 +28,7 @@ export function BoardPage() {
   const [filter, setFilter] = useState<BoardFilter>("all");
   const [slots, setSlots] = useState<Slots>(loadingSlots);
   const [attempt, setAttempt] = useState(0);
+  const [visible, setVisible] = useState(PAGE);
 
   useEffect(() => {
     let live = true;
@@ -61,9 +64,12 @@ export function BoardPage() {
               <button
                 key={f.id}
                 type="button"
-                className={`pg-tab${f.id === "all" ? "" : ` tone-${f.id}`}`}
+                className="pg-tab"
                 aria-pressed={filter === f.id}
-                onClick={() => setFilter(f.id)}
+                onClick={() => {
+                  setFilter(f.id);
+                  setVisible(PAGE);
+                }}
               >
                 <span>{f.label}</span>
                 <span className="pg-tab-count">{count === null ? "" : count}</span>
@@ -101,17 +107,31 @@ export function BoardPage() {
         )}
       </div>
       {slot.kind === "done" && slot.board.items.length > 0 && (
-        <>
-          <BoardList items={slot.board.items} />
-          {slot.board.total > slot.board.items.length && (
-            <p className="pg-note pg-note-end">
-              Showing {slot.board.items.length} of {slot.board.total}.
-            </p>
-          )}
-        </>
+        <BoardResults board={slot.board} visible={visible} onMore={() => setVisible((v) => v + PAGE)} />
       )}
 
       <p className="pg-source">Sampled every 30 minutes from CoinGecko pools. Quotes: Jupiter.</p>
     </section>
+  );
+}
+
+function BoardResults({ board, visible, onMore }: { board: BoardResponse; visible: number; onMore: () => void }) {
+  const groups = collapseClones(board.items).length;
+  const shown = Math.min(visible, groups);
+  const unlisted = board.total - board.items.length;
+  return (
+    <>
+      <BoardList items={board.items} limit={visible} />
+      <div className="pg-more">
+        <span>
+          Showing {shown} of {groups} {groups === 1 ? "token" : "tokens"}
+          {groups < board.items.length ? ", same-name copies grouped" : ""}.
+          {unlisted > 0 ? ` ${unlisted} more ${unlisted === 1 ? "check is" : "checks are"} not listed.` : ""}
+        </span>
+        {shown < groups && (
+          <button type="button" className="pg-text-btn" onClick={onMore}>Show more</button>
+        )}
+      </div>
+    </>
   );
 }

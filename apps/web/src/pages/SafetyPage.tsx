@@ -3,6 +3,42 @@ import { shortAddress } from "../format.ts";
 
 const REPO = "https://github.com/alexcsl/checkify";
 const EXTENSION_RELEASE = `${REPO}/releases/tag/extension-v0.4.2`;
+const API = "https://checkify.checkify-worker.workers.dev";
+const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const BLINK = `https://dial.to/?action=${encodeURIComponent(`solana-action:${API}/actions/check?mint=${BONK}&size=500`)}`;
+
+const channels: { name: string; body: string; link: string; href: string }[] = [
+  {
+    name: "Chrome extension",
+    body: "A Check exit button on pump.fun and DexScreener. Reads only the page URL.",
+    link: "Download v0.4.2",
+    href: EXTENSION_RELEASE,
+  },
+  {
+    name: "Telegram bot",
+    body: "Check a token in chat. Get an alert when its exit gets worse.",
+    link: "@Checkify_SOL_Bot",
+    href: "https://t.me/Checkify_SOL_Bot",
+  },
+  {
+    name: "Solana Blink",
+    body: "The verdict and exit line as a Blink, with buy buttons only when the market holds or is Caution.",
+    link: "Open the BONK Blink",
+    href: BLINK,
+  },
+  {
+    name: "MCP",
+    body: `check_token and resolve_token for agents, at ${API}/mcp.`,
+    link: "Setup",
+    href: `${REPO}#mcp-usage`,
+  },
+  {
+    name: "x402",
+    body: "Paid checks for agents, 0.01 USDC per call on Solana, no rate limit.",
+    link: "How to pay",
+    href: `${REPO}#paid-checks-for-agents-x402`,
+  },
+];
 
 const feeAddresses: { label: string; address: string }[] = [
   { label: "Fee wallet", address: "3HbFQLDhsQDBXVw6ZuwMvTM9cDkmcj5zLkKFBjSNHrbs" },
@@ -39,8 +75,9 @@ export function SafetyPage() {
       <section className="pg-section" aria-labelledby="safety-swap">
         <h2 id="safety-swap">When you buy or sell</h2>
         <p className="pg-body">
-          Buys use SOL and sells return USDC, both through Jupiter. Your wallet shows the amounts before anything is sent. The
-          transaction grants us no later access. Close the prompt and nothing happens.
+          A buy signed here spends SOL; a sell returns USDC. Both use Jupiter and your wallet shows the amounts before anything
+          is sent. Without a connected wallet, the buy link opens Jupiter with USDC. Transactions grant us no later access.
+          Close the wallet prompt and nothing happens.
         </p>
         <p className="pg-body pg-warn">Never share your seed phrase or private key. We never ask.</p>
       </section>
@@ -75,33 +112,19 @@ export function SafetyPage() {
         <p className="pg-note">A pass today can fail tomorrow. Not financial advice.</p>
       </section>
 
-      <section className="pg-section" aria-labelledby="safety-more">
-        <h2 id="safety-more">Other ways to use it</h2>
+      <section className="pg-section" aria-labelledby="safety-use">
+        <h2 id="safety-use">Use it elsewhere</h2>
         <ul className="pg-channels">
-          <li>
-            <strong>Telegram</strong>
-            <span>Check a token in chat. Get an alert when its exit gets worse.</span>
-            <a className="pg-link" href="https://t.me/Checkify_SOL_Bot" target="_blank" rel="noreferrer">@Checkify_SOL_Bot</a>
-          </li>
-          <li>
-            <strong>Browser extension</strong>
-            <span>A Check exit button on pump.fun and DexScreener. Reads only the page URL.</span>
-            <a className="pg-link" href={EXTENSION_RELEASE} target="_blank" rel="noreferrer">Download v0.4.2</a>
-          </li>
-          <li>
-            <strong>AI agents</strong>
-            <span>
-              An MCP <code>check_token</code> tool, and pay per check at 0.01 USDC over x402.
-            </span>
-            <a className="pg-link" href={REPO} target="_blank" rel="noreferrer">Docs on GitHub</a>
-          </li>
+          {channels.map((c) => (
+            <li key={c.name}>
+              <strong>{c.name}</strong>
+              <span>{c.body}</span>
+              <a className="pg-link" href={c.href} target="_blank" rel="noreferrer">{c.link}</a>
+            </li>
+          ))}
         </ul>
       </section>
 
-      <p className="pg-cta">
-        <a className="secondary" href="#/">Check a token</a>
-        <a className="pg-link" href={REPO} target="_blank" rel="noreferrer">Source code</a>
-      </p>
     </article>
   );
 }
