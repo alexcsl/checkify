@@ -27,6 +27,7 @@
       "holderCount": 70935,
       "coingeckoId": "spacex-xstocks",
       "rwaAssetType": "stock",
+      "rwaSource": "coingecko",
       "developerAddress": "9FeTuEUtvTaoBZQek8FnYQa7cJ7nmj7U3bDtKDBiwZWZ",
       "developerHoldingPct": 0,
       "holderDistribution": [

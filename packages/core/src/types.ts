@@ -31,6 +31,8 @@ export interface TokenInfo {
   holderCount: number | null;
   coingeckoId?: string | null;
   rwaAssetType?: string | null;
+  /** Where the tokenized-asset type came from: CoinGecko's RWA list, or the known issuer authorities read over RPC. */
+  rwaSource?: "coingecko" | "solana_rpc";
   developerAddress?: string | null;
   developerHoldingPct?: number | null;
   holderDistribution?: HolderBucket[] | null;

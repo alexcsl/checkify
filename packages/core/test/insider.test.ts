@@ -34,8 +34,8 @@ describe("launch_bundle", () => {
     const s = bundleOf(young([...cluster, ...organic(10, 1)]));
     const organicUsd = organic(10, 1).reduce((sum, t) => sum + t.volumeUsd, 0);
     expect(s.value).toBeCloseTo(Math.round((3140 * 1000) / (3140 + organicUsd)) / 10, 1);
-    expect(s.reason).toMatch(/^1 cluster of 3 or more wallets/);
-    expect(s.reason).toContain("only recent trades");
+    expect(s.reason).toMatch(/^1 group of 3 or more wallets bought about the same amount in the same second, making [\d.]+% of the \$[\d,]+ bought in the first 30 minutes \(limit 10%\)\./);
+    expect(s.threshold).toContain("only recent trades");
     expect(s.status).toBe("caution");
     expect(s.reason).toContain("not yet validated by the benchmark");
   });
@@ -46,14 +46,14 @@ describe("launch_bundle", () => {
       buy("c1", 200, at(0.3)), buy("c2", 205, at(0.3)), buy("c3", 210, at(0.3)), buy("c4", 215, at(0.3)),
       ...organic(5, 2),
     ];
-    expect(bundleOf(young(trades)).reason).toMatch(/^2 clusters/);
+    expect(bundleOf(young(trades)).reason).toMatch(/^2 groups of 3 or more wallets/);
   });
 
   it("passes when early buys are spread out", () => {
     const s = bundleOf(young(organic(12, 0.1)));
     expect(s.status).toBe("pass");
     expect(s.value).toBe(0);
-    expect(s.reason).toMatch(/^0 clusters/);
+    expect(s.reason).toMatch(/^0 groups of 3 or more wallets/);
   });
 
   describe("near misses are not clusters", () => {
@@ -94,8 +94,7 @@ describe("launch_bundle", () => {
   it("is insufficient when the pool is older than 72h", () => {
     const s = bundleOf(young(organic(10, 0.1), 73 * 60));
     expect(s.status).toBe("insufficient");
-    expect(s.reason).toContain("old (limit 72h)");
-    expect(s.reason).toContain("only recent pool trades");
+    expect(s.reason).toBe("The first pool is 3 days old (limit 72h), so its launch trades are no longer in the sample.");
   });
 
   it("is insufficient when the earliest sampled trade is not near pool creation", () => {

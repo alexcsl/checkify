@@ -21,9 +21,14 @@ const DAY_MS = 86_400_000;
 export const COHORT_SLOT_MS = 30 * 60_000;
 export const ESTABLISHED_MIN_RESERVE_USD = 50_000;
 export const ESTABLISHED_MIN_AGE_HOURS = 24;
+export const LIQUID_MIN_RESERVE_USD = 250_000;
+export const LIQUID_MIN_AGE_HOURS = 168;
+export const LIQUID_PAGES = 6;
 const FEEDS = 4;
-export const ESTABLISHED_CACHE_KEY = "cohort:established:v1";
+export const ESTABLISHED_CACHE_KEY = "cohort:established:v2";
 export const ESTABLISHED_CACHE_MS = FEEDS * COHORT_SLOT_MS;
+
+const cycleOf = (nowMs: number): number => Math.floor(nowMs / (FEEDS * COHORT_SLOT_MS));
 
 export function secondaryFeed(nowMs: number): { url: string; source: string } {
   const slot = ((Math.floor(nowMs / COHORT_SLOT_MS) % FEEDS) + FEEDS) % FEEDS;
@@ -35,10 +40,11 @@ export function secondaryFeed(nowMs: number): { url: string; source: string } {
     };
   }
   if (slot === 2) return { url: `${CG_ONCHAIN}/search/pools?query=xStock&network=solana&page=1`, source: "rwa_xstocks" };
+  const page = (((cycleOf(nowMs) % LIQUID_PAGES) + LIQUID_PAGES) % LIQUID_PAGES) + 1;
   return {
     url:
-      `${CG_ONCHAIN}/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&reserve_in_usd_min=${ESTABLISHED_MIN_RESERVE_USD}` +
-      `&pool_created_hour_min=${ESTABLISHED_MIN_AGE_HOURS}&page=1`,
+      `${CG_ONCHAIN}/pools/megafilter?networks=solana&sort=h24_tx_count_desc&reserve_in_usd_min=${LIQUID_MIN_RESERVE_USD}` +
+      `&pool_created_hour_min=${LIQUID_MIN_AGE_HOURS}&page=${page}`,
     source: "established",
   };
 }
@@ -110,7 +116,7 @@ export async function runCohort(ctx: CohortContext): Promise<CohortRun> {
   run.subrequests++;
   if (secondary.source === "established") {
     const established = second.filter(isEstablished);
-    lead = selectCandidates([established], taken, size);
+    lead = selectCandidates([[...established, ...trending.filter(isEstablished)]], taken, size);
     if (established.length) {
       await ctx.repo.putCachedResponse(ESTABLISHED_CACHE_KEY, JSON.stringify(established), nowMs + ESTABLISHED_CACHE_MS);
     }
@@ -120,11 +126,12 @@ export async function runCohort(ctx: CohortContext): Promise<CohortRun> {
       const hit = await ctx.repo.getCachedResponse(ESTABLISHED_CACHE_KEY, nowMs);
       cached = hit ? (JSON.parse(hit) as Candidate[]).filter(isEstablished) : [];
     } catch {}
-    lead = selectCandidates([cached], taken, Math.min(1, size));
+    lead = selectCandidates([[...cached, ...trending.filter(isEstablished)]], taken, Math.min(size, 1));
   }
+  const risky = cycleOf(nowMs) % 2 === 0 ? [trending, second] : [second, trending];
   const picked = [
     ...lead,
-    ...selectCandidates([trending, second], new Set([...taken, ...lead.map((c) => c.mint)]), size - lead.length),
+    ...selectCandidates(risky, new Set([...taken, ...lead.map((c) => c.mint)]), size - lead.length),
   ];
   run.picked = picked.length;
 

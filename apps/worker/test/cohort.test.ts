@@ -3,8 +3,8 @@ import type { MarketSnapshot } from "@checkify/core";
 import { createApp } from "../src/app.ts";
 import { GLOBAL_LIMIT_PER_DAY } from "../src/check.ts";
 import {
-  CANDIDATE_CALLS, CHECK_CALLS, CHECK_CALLS_WORST, COHORT_CRON, COHORT_SLOT_MS, ESTABLISHED_MIN_AGE_HOURS,
-  ESTABLISHED_MIN_RESERVE_USD, RUN_OVERHEAD_CALLS, SUBREQUEST_BUDGET, SUBREQUEST_LIMIT, batchSize, runCohort, secondaryFeed,
+  CANDIDATE_CALLS, CHECK_CALLS, CHECK_CALLS_WORST, COHORT_CRON, COHORT_SLOT_MS, LIQUID_MIN_AGE_HOURS,
+  LIQUID_MIN_RESERVE_USD, LIQUID_PAGES, RUN_OVERHEAD_CALLS, SUBREQUEST_BUDGET, SUBREQUEST_LIMIT, batchSize, runCohort, secondaryFeed,
   selectCandidates,
 } from "../src/cohort.ts";
 import { runScheduled } from "../src/scheduled.ts";
@@ -130,15 +130,18 @@ describe("runCohort", () => {
 });
 
 describe("established feed", () => {
-  it("fills the fourth slot from mature, deep Solana pools", async () => {
+  it("fills the fourth slot from liquid, busy, week-old Solana pools", async () => {
     const slot = NOW + 3 * COHORT_SLOT_MS;
     const feed = secondaryFeed(slot);
     expect(feed.source).toBe("established");
     const q = new URL(feed.url).searchParams;
     expect(feed.url).toContain("/onchain/pools/megafilter?");
     expect(q.get("networks")).toBe("solana");
-    expect(Number(q.get("reserve_in_usd_min"))).toBe(ESTABLISHED_MIN_RESERVE_USD);
-    expect(Number(q.get("pool_created_hour_min"))).toBe(ESTABLISHED_MIN_AGE_HOURS);
+    expect(q.get("sort")).toBe("h24_tx_count_desc");
+    expect(Number(q.get("reserve_in_usd_min"))).toBe(250_000);
+    expect(LIQUID_MIN_RESERVE_USD).toBe(250_000);
+    expect(Number(q.get("pool_created_hour_min"))).toBe(168);
+    expect(LIQUID_MIN_AGE_HOURS).toBe(168);
     expect(secondaryFeed(slot + COHORT_SLOT_MS).source).toBe("new_pools");
 
     const urls: string[] = [];
@@ -178,12 +181,27 @@ describe("established feed", () => {
 });
 
 describe("established lead every run", () => {
+  it("samples a mature liquid trending pool first and keeps the new-pool feed as fallback", async () => {
+    const repo = memoryRepo();
+    const established = pool(mint(60), "MATURE / SOL", {
+      reserve_in_usd: "50000",
+      pool_created_at: "2026-11-01T00:00:00Z",
+    });
+    const risky = pool(mint(61), "FRESH / SOL", {
+      reserve_in_usd: "5000",
+      pool_created_at: "2026-12-10T11:00:00Z",
+    });
+    const run = await runCohort(makeCtx(repo, listFetch([established], [risky])));
+    expect(run.sampled).toBe(2);
+    expect(repo.checks.map((c) => c.mint)).toEqual([mint(60), mint(61)]);
+  });
+
   it("puts one established token at the front of each later run from the cached feed without extra upstream calls", async () => {
     const slot = NOW + 3 * COHORT_SLOT_MS;
     const repo = memoryRepo();
     const old = { pool_created_at: "2026-11-01T00:00:00Z", reserve_in_usd: "400000" };
     const established = [mint(30), mint(31), mint(32), mint(33), mint(34)].map((m, i) => pool(m, `OLD${i} / SOL`, old));
-    const hot = Array.from({ length: 6 }, (_, i) => pool(mint(40 + i), `HOT${i} / SOL`));
+    const hot = Array.from({ length: 6 }, (_, i) => pool(mint(40 + i), `HOT${i} / SOL`, { reserve_in_usd: "10000" }));
     const urls: string[] = [];
     const ctx = makeCtx(repo, async (input) => {
       const url = typeof input === "string" ? input : (input as Request).url;
@@ -206,6 +224,36 @@ describe("established lead every run", () => {
       leads.push(repo.checks[before]!.mint);
     }
     expect(leads).toEqual([mint(32), mint(33), mint(34)]);
+  });
+
+  it("pages through the liquid feed one page per two-hour cycle and wraps after the last page", () => {
+    const slot = NOW + 3 * COHORT_SLOT_MS;
+    const cycle = 4 * COHORT_SLOT_MS;
+    const pages = Array.from({ length: LIQUID_PAGES + 1 }, (_, k) => new URL(secondaryFeed(slot + k * cycle).url).searchParams.get("page"));
+    expect(LIQUID_PAGES).toBe(6);
+    expect(new Set(pages.slice(0, 6)).size).toBe(6);
+    expect(pages[6]).toBe(pages[0]);
+  });
+
+  it("samples one liquid token and one risky token in each non-liquid run, alternating the risky feed", async () => {
+    const slot = NOW + 3 * COHORT_SLOT_MS;
+    const repo = memoryRepo();
+    const old = { pool_created_at: "2026-11-01T00:00:00Z", reserve_in_usd: "400000" };
+    const liquid = [mint(30), mint(31), mint(32), mint(33), mint(34), mint(35), mint(36), mint(37)].map((m, i) => pool(m, `OLD${i} / SOL`, old));
+    const thin = { reserve_in_usd: "10000" };
+    const trending = Array.from({ length: 4 }, (_, i) => pool(mint(50 + i), `TR${i} / SOL`, thin));
+    const fresh = Array.from({ length: 4 }, (_, i) => pool(mint(60 + i), `NEW${i} / SOL`, thin));
+    const ctx = makeCtx(repo, async (input) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.includes("h24_tx_count_desc")) return new Response(JSON.stringify({ data: liquid }));
+      if (url.includes("/trending_pools")) return new Response(JSON.stringify({ data: trending }));
+      if (url.includes("/new_pools")) return new Response(JSON.stringify({ data: fresh }));
+      return new Response(JSON.stringify({ data: [] }));
+    });
+    for (const k of [0, 1, 4, 5]) await runCohort({ ...ctx, now: () => slot + k * COHORT_SLOT_MS });
+    const picked = repo.checks.map((c) => c.mint);
+    expect(picked.filter((_, i) => i !== 3 && i !== 7)).toEqual([mint(30), mint(31), mint(32), mint(33), mint(34), mint(35)]);
+    expect([picked[3], picked[7]].sort()).toEqual([mint(50), mint(60)]);
   });
 
   it("adds no established lead when the established feed has no candidates", async () => {

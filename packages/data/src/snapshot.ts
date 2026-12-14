@@ -488,7 +488,11 @@ export async function fetchSnapshot(
     async ([infoJson, poolsJson, rpcMint]) => {
       const parsed = parsePools(poolsJson);
       const token = parseTokenInfo(mint, infoJson, rpcMint, parsed ?? [], parsed !== null);
-      if (token) token.rwaAssetType = (await rwaAssetType(f, cg, token.coingeckoId ?? null)) ?? (isBackedXStock(rpcMint) ? "stock" : null);
+      if (token) {
+        const listed = await rwaAssetType(f, cg, token.coingeckoId ?? null);
+        token.rwaAssetType = listed ?? (isBackedXStock(rpcMint) ? "stock" : null);
+        if (token.rwaAssetType) token.rwaSource = listed ? "coingecko" : "solana_rpc";
+      }
       return token;
     },
   );

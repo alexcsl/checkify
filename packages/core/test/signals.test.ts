@@ -87,6 +87,26 @@ describe("round_trip_wallets", () => {
     expect(s.status).toBe("pass");
     expect(s.value).toBe(20);
     expect(s.reason).toContain("market making");
+    expect(s.reason).not.toContain("circles");
+  });
+  it("describes plain round trips in plain words", () => {
+    const s = sig(snap({ trades: trades(200, 800) }), "round_trip_wallets");
+    expect(s.status).toBe("caution");
+    expect(s.reason).toBe("1 wallet bought and sold about the same amount in one pool, making 20% of sampled volume (limit 10%).");
+  });
+  it("reads deep-pool round trips as concentrated trading that may be market making", () => {
+    const deepPools = [pool("PoolA", { reserveUsd: 2_900_000 })];
+    const s = sig(snap({ trades: trades(784, 216), pools: deepPools, roundTrips: roundTrips(0.03, 0.06, 0.1) }), "round_trip_wallets");
+    expect(s.status).toBe("caution");
+    expect(s.value).toBe(78.4);
+    expect(s.reason).toBe(
+      "Trading is concentrated in one pool: 1 wallet buying and selling about the same amount made 78.4% of sampled volume (limit 10%). The pools hold $2,900,000 and selling 3x your size back loses only 0.1%, so this may be market making; capped at Caution.",
+    );
+  });
+  it("says how many trades it needs when the sample is small", () => {
+    const s = sig(snap({ trades: tradesFrom(washer("rt", [5, 5, 5])) }), "round_trip_wallets");
+    expect(s.status).toBe("insufficient");
+    expect(s.reason).toBe("Only 3 trades in the sample; we need 20.");
   });
   it("keeps caution when the 3x round trip is costly even with deep pools", () => {
     const deepPools = healthyA().pools.map((p) => ({ ...p, reserveUsd: 300_000 }));
@@ -170,10 +190,12 @@ describe("size_uniformity", () => {
     const t = tradesFrom([...at(100, 0.5, "dust"), ...at(25, 100, "c"), ...spread(25)]);
     const s = sig(snap({ trades: t }), "size_uniformity");
     expect(s.value).toBe(50);
-    expect(s.reason).toContain("of 50 sampled trades");
+    expect(s.reason).toBe("25 of 50 sampled trades (50%) are almost the same size, about $100 (limit 25%).");
   });
   it("is insufficient under 50 trades of at least $1", () => {
-    expectStatus(snap({ trades: tradesFrom([...at(100, 0.5, "dust"), ...spread(49)]) }), "size_uniformity", "insufficient");
+    const few = sig(snap({ trades: tradesFrom([...at(100, 0.5, "dust"), ...spread(49)]) }), "size_uniformity");
+    expect(few.status).toBe("insufficient");
+    expect(few.reason).toBe("Only 49 trades of $1 or more in the sample; we need 50.");
     expectStatus(snap({ trades: tradesFrom([...at(100, 0.5, "dust"), ...spread(50)]) }), "size_uniformity", "pass");
   });
   it("is insufficient when trades are null or all dust", () => {
@@ -241,17 +263,34 @@ describe("pool_divergence", () => {
     expect(s.value).toBe(20);
     expect(s.status).toBe("fail");
   });
-  it("passes with null value for a single pool over $1,000", () => {
+  it("passes with an explicit value when only one pool is big enough to compare", () => {
     const s = sig(snap({ pools: pools(150, 999) }), "pool_divergence");
     expect(s.status).toBe("pass");
-    expect(s.value).toBeNull();
-    expect(s.reason).toContain("single pool");
+    expect(s.value).toBe(0);
+    expect(s.reason).toBe("No two pools are big and active enough to compare; each needs $1,000 and trades in the last 24h.");
+  });
+  it("names a single pool plainly and leaves the verdict alone", () => {
+    const one = snap({ pools: [healthyA().pools[0]!] });
+    const s = sig(one, "pool_divergence");
+    expect(s).toMatchObject({ status: "pass", value: 0, reason: "Only one pool, nothing to compare." });
+    expect(score(one, 1000).verdict).toBe(score(snap({}), 1000).verdict);
+  });
+  it("never passes drained or missing pools", () => {
+    const drained = sig(snap({ pools: [pool("PoolA", { reserveUsd: 0, volume24hUsd: 5000 })] }), "pool_divergence");
+    expect(drained).toMatchObject({ status: "insufficient", value: null, reason: "The pools hold no money, so there are no prices to compare." });
+    const none = sig(snap({ pools: [] }), "pool_divergence");
+    expect(none).toMatchObject({ status: "insufficient", value: null, reason: "No pools were found, so there are no prices to compare." });
+  });
+  it("words a price gap plainly", () => {
+    expect(sig(snap({ pools: pools(104) }), "pool_divergence").reason).toBe(
+      "The biggest price gap is 4%: pool PoolB on raydium against the typical price across 2 pools (limit 3%).",
+    );
   });
   it("ignores a pool with under 1% of 24h volume", () => {
     const inactive = [pool("PoolA", { priceUsd: 100, reserveUsd: 10_000, volume24hUsd: 1_000_000 }), pool("PoolB", { priceUsd: 150, reserveUsd: 5000, volume24hUsd: 10_000 })];
     const s = sig(snap({ pools: inactive }), "pool_divergence");
     expect(s.status).toBe("pass");
-    expect(s.value).toBeNull();
+    expect(s.value).toBe(0);
     const active = [inactive[0]!, { ...inactive[1]!, volume24hUsd: 20_000 }];
     expectStatus(snap({ pools: active }), "pool_divergence", "fail");
   });
@@ -259,7 +298,7 @@ describe("pool_divergence", () => {
     for (const dex of ["stonkfun", "pump-fun"]) {
       const s = sig(snap({ pools: [pool("PoolA", { priceUsd: 100, reserveUsd: 10_000 }), pool("PoolB", { dex, priceUsd: 150, reserveUsd: 5000 })] }), "pool_divergence");
       expect(s.status).toBe("pass");
-      expect(s.value).toBeNull();
+      expect(s.value).toBe(0);
     }
   });
   it("caps at caution when only a small, low-volume pool diverges", () => {
@@ -289,6 +328,8 @@ describe("holder_concentration", () => {
     const s = sig(snap({ topHolders: holders(5) }), "holder_concentration");
     expect(s.status).toBe("pass");
     expect(s.value).toBe(50);
+    expect(s.source).toBe("coingecko");
+    expect(s.endpoint).toBe("/onchain/networks/solana/tokens/{token_address}/top_holders; solana rpc getMultipleAccounts");
   });
   it("passes just below 50%", () => expectStatus(snap({ topHolders: holders(5, 4.9) }), "holder_concentration", "pass"));
   it("cautions just above 50%", () => expectStatus(snap({ topHolders: holders(5, 5.1) }), "holder_concentration", "caution"));
@@ -313,9 +354,24 @@ describe("holder_concentration", () => {
     const s = sig(snap({ topHolders: holders(9.5), token: token({ rwaAssetType: "stock" }) }), "holder_concentration");
     expect(s.status).toBe("caution");
     expect(s.value).toBe(95);
-    expect(s.reason).toContain("tokenized stock");
+    expect(s.reason).toBe(
+      "Top 10 wallets hold 95% of supply, not counting pools (limit 50%). CoinGecko lists this as a tokenized stock. Issuer and custodian accounts can hold a large share of the supply, so this is capped at Caution.",
+    );
     const fb = sig(snap({ topHolders: null, token: token({ top10HolderPct: 92, rwaAssetType: "stock" }) }), "holder_concentration");
     expect(fb.status).toBe("insufficient");
+  });
+  it("explains custodian holdings for any tokenized asset and drops the developer wallet note", () => {
+    const s = sig(snap({ topHolders: holders(7.51), token: token({ rwaAssetType: "stock", developerHoldingPct: 0 }) }), "holder_concentration");
+    expect(s.status).toBe("caution");
+    expect(s.reason).toBe(
+      "Top 10 wallets hold 75.1% of supply, not counting pools (limit 50%). CoinGecko lists this as a tokenized stock. Issuer and custodian accounts can hold a large share of the supply.",
+    );
+    const rpc = sig(snap({ topHolders: holders(4), token: token({ rwaAssetType: "stock", rwaSource: "solana_rpc" }) }), "holder_concentration");
+    expect(rpc.reason).toBe(
+      "Top 10 wallets hold 40% of supply, not counting pools (limit 50%). This is a tokenized stock. Issuer and custodian accounts can hold a large share of the supply.",
+    );
+    const plain = sig(snap({ topHolders: holders(4), token: token({ developerHoldingPct: 12.5 }) }), "holder_concentration");
+    expect(plain.reason).toBe("Top 10 wallets hold 40% of supply, not counting pools (limit 50%). The developer wallet holds 12.5% of supply; this does not change the result.");
   });
   it("treats unlooked-up holders in top 10 as unread and ignores unlooked-up tail past top 10", () => {
     const unreadInTop10: Holder[] = [
@@ -339,13 +395,13 @@ describe("holder_concentration", () => {
     const unread = holders(8, 8.1).map((h) => (h.isPool ? h : { ...h, isPool: null }));
     const s = sig(snap({ topHolders: unread, token: token({ top10HolderPct: 95 }) }), "holder_concentration");
     expect(s.status).toBe("insufficient");
-    expect(s.reason).toContain("could not be read");
+    expect(s.reason).toBe("Top 10 wallets hold 80.1% of supply, but some may be pools we could not identify (limit 50%).");
   });
   it("still passes when unread owners counted as holders stay under the pass line", () => {
     const unread = holders(4, 2).map((h) => (h.isPool ? h : { ...h, isPool: null }));
     const s = sig(snap({ topHolders: unread }), "holder_concentration");
     expect(s.status).toBe("pass");
-    expect(s.reason).toContain("could not be read is counted as a holder");
+    expect(s.reason).toBe("Top 10 wallets hold 38% of supply, even counting accounts we could not identify (limit 50%).");
   });
   it("is insufficient with no holder data", () => {
     expectStatus(snap({ topHolders: null, token: token({ top10HolderPct: null }) }), "holder_concentration", "insufficient");
@@ -397,8 +453,8 @@ describe("authorities", () => {
     it("cautions on issuer controls when CoinGecko lists it as an RWA", () => {
       const s = sig(snap({ token: xStock("stock") }), "authorities");
       expect(s.status).toBe("caution");
-      expect(s.source).toBe("coingecko");
-      expect(s.endpoint).toBe("/rwas/list");
+      expect(s.source).toBe("solana_rpc");
+      expect(s.endpoint).toBe("solana rpc getAccountInfo; coingecko /rwas/list");
       expect(s.value).toBe(4);
       expect(s.reason).toContain("tokenized stock");
     });
@@ -411,8 +467,17 @@ describe("authorities", () => {
       ]) {
         const s = sig(snap({ token: xStock("stock", overrides) }), "authorities");
         expect(s.status).toBe("caution");
-        expect(s.endpoint).toBe("/rwas/list");
+        expect(s.endpoint).toBe("solana rpc getAccountInfo; coingecko /rwas/list");
       }
+    });
+    it("credits Solana RPC alone when the issuer authorities, not CoinGecko, identify the asset", () => {
+      const s = sig(snap({ token: xStock("stock", { rwaSource: "solana_rpc" }) }), "authorities");
+      expect(s.status).toBe("caution");
+      expect(s.source).toBe("solana_rpc");
+      expect(s.endpoint).toBe("solana rpc getAccountInfo");
+      expect(s.reason).toBe(
+        "Its on-chain issuer authorities mark this token as a tokenized stock. Its issuer can freeze accounts, move or burn holder tokens, pause transfers, start new accounts frozen, which is standard for regulated tokenized assets but means the issuer, not the market, has final control.",
+      );
     });
     it("fails the same token without rwaAssetType", () => {
       expectStatus(snap({ token: xStock(null) }), "authorities", "fail");
@@ -423,8 +488,8 @@ describe("authorities", () => {
         token: xStock("stock", { mintAuthority: "unknown", freezeAuthority: "unknown", extensions: [] }),
       }), "authorities");
       expect(s.status).toBe("caution");
-      expect(s.source).toBe("coingecko");
-      expect(s.endpoint).toBe("/rwas/list");
+      expect(s.source).toBe("solana_rpc");
+      expect(s.endpoint).toBe("solana rpc getAccountInfo; coingecko /rwas/list");
       expect(s.reason).toContain("tokenized stock");
       expect(s.reason).toContain("could not be read");
     });
@@ -439,8 +504,8 @@ describe("authorities", () => {
         token: xStock("stock", { extensions: ["permanentDelegate", "transferFeeConfig", "transferHook", "someFutureExt"] }),
       }), "authorities");
       expect(s.status).toBe("caution");
-      expect(s.source).toBe("coingecko");
-      expect(s.endpoint).toBe("/rwas/list");
+      expect(s.source).toBe("solana_rpc");
+      expect(s.endpoint).toBe("solana rpc getAccountInfo; coingecko /rwas/list");
       expect(s.reason).toContain("tokenized stock");
       expect(s.reason).toContain("transfer fee");
       expect(s.reason).toContain("transfer hook");
@@ -488,6 +553,10 @@ describe("liquidity_age", () => {
   });
   it("is insufficient with no age", () => expectStatus(s(100_000, null), "liquidity_age", "insufficient"));
   it("fails on thin reserve even with no age", () => expectStatus(s(100, null), "liquidity_age", "fail"));
+  it("fails a drained $0 pool", () => {
+    const x = sig(s(0, 30), "liquidity_age", 500);
+    expect(x).toMatchObject({ status: "fail", value: 0, reason: "Pools hold $0 in reserves, under 5x the $500 trade size ($2,500)." });
+  });
   it("is insufficient with no pools", () => expectStatus(snap({ pools: [] }), "liquidity_age", "insufficient"));
 });
 
@@ -514,14 +583,12 @@ describe("sample_sufficiency", () => {
     const x = sig(snap({ trades: trades(300, 110, 18) }), "sample_sufficiency");
     expect(x.status).toBe("pass");
     expect(x.value).toBe(300);
-    expect(x.reason).toBe(
-      "Sample has 300 trades over 18 minutes from 110 wallets (minimum 200 trades, 120 minutes, 100 wallets). CoinGecko returns at most 300 recent trades per pool and a sampled pool hit that cap, so the short window reflects heavy trading and the 120-minute span counts as met.",
-    );
+    expect(x.reason).toBe("300 trades from 110 wallets over 18 minutes. Trading is heavy, so a shorter window is enough.");
   });
   it("is insufficient on a short span below the cap and names the span", () => {
     const x = sig(snap({ trades: trades(299, 110, 18) }), "sample_sufficiency");
     expect(x.status).toBe("insufficient");
-    expect(x.reason).toBe("Sample has 299 trades over 18 minutes from 110 wallets; it needs at least a 120-minute span.");
+    expect(x.reason).toBe("Only 18 minutes of trading in the sample; we need 120 minutes.");
   });
   it("does not count 300 trades merged from three unsaturated pools as saturated", () => {
     const merged = tradesFrom(repeat(300, (i) => ({ wallet: `w${i % 110}`, kind: "buy", volumeUsd: 10 + i, pool: `Pool${i % 3}` })), 18);
@@ -534,22 +601,27 @@ describe("sample_sufficiency", () => {
   it("is still insufficient on too few wallets when saturated", () => {
     const x = sig(snap({ trades: trades(300, 90, 18) }), "sample_sufficiency");
     expect(x.status).toBe("insufficient");
-    expect(x.reason).toBe(
-      "Sample has 300 trades over 18 minutes from 90 wallets; it needs at least 100 wallets. CoinGecko returns at most 300 recent trades per pool and a sampled pool hit that cap, so the short window reflects heavy trading and the 120-minute span counts as met.",
-    );
+    expect(x.reason).toBe("Only 90 wallets in the sample; we need 100 wallets.");
   });
   it("lists every shortfall", () =>
     expect(sig(snap({ trades: trades(150, 80, 30) }), "sample_sufficiency").reason).toBe(
-      "Sample has 150 trades over 30 minutes from 80 wallets; it needs at least 200 trades, a 120-minute span and 100 wallets.",
+      "Only 150 trades, 30 minutes of trading and 80 wallets in the sample; we need 200 trades, 120 minutes and 100 wallets.",
     ));
 });
 
 describe("exit_test", () => {
   const rt = (l1: number, l3: number) => snap({ roundTrips: roundTrips(l1 / 2, l1, l3) });
 
+  it("attributes a CoinGecko honeypot flag and a quoted exit to both sources", () => {
+    const x = sig(snap({ token: token({ isHoneypot: true }), roundTrips: roundTrips(1, 2, 3) }), "exit_test");
+    expect(x.source).toBe("coingecko");
+    expect(x.endpoint).toBe("/onchain/networks/solana/tokens/{token_address}/info; jupiter quote");
+  });
+
   it("passes at exactly 5% and 10%", () => {
     const x = sig(rt(5, 10), "exit_test");
     expect(x.status).toBe("pass");
+    expect(x.reason).toBe("Buying and selling $1,000 right back loses 5%; $3,000 loses 10% (limits 5% and 10%).");
     expect(x.value).toBe(5);
     expect(x.source).toBe("jupiter");
   });
@@ -587,7 +659,7 @@ describe("exit_test", () => {
     const x = sig(snap({ roundTrips: rts }), "exit_test", 10);
     expect(x.status).toBe("caution");
     expect(x.value).toBe(2);
-    expect(x.reason).toContain("exceeds pool depth at 3x");
+    expect(x.reason).toBe("Buying and selling $10 right back loses 2%; $30 cannot be sold back in one swap (limits 5% and 10%).");
     expect(x.reason).not.toContain("NaN");
   });
   it("is insufficient with no quotes", () => expectStatus(snap({ roundTrips: null }), "exit_test", "insufficient"));
