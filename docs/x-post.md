@@ -1,21 +1,43 @@
 # X post
 
-Fill every `<...>` from a live check made right before posting. Do not post a made-up number.
+Post from your own account. Attach docs/screenshots/02-result-fails.png to post 1 and the demo video to post 2. Tag @coingecko and @CoinGeckoAPI.
 
-## Main post (under 280 characters)
+## Post 1
 
-Trending on DexScreener right now: <TOKEN>. Put in $500, get back $<OUT> if you sell straight away. Checkify shows that before you buy, with the reason. Built on @coingecko_api for @superteam Long Tail. https://usecheckify.vercel.app
+Most Solana tokens look fine on a chart until you try to sell.
 
-Attach: the Exit Receipt PNG from the Share button on that check (Share image, then Download).
+I built Checkify for the CoinGecko Long Tail hackathon. Paste a token and it tells you what you'd get back if you sold right after buying, at your size.
 
-## Thread
+$500 into AUCTION sold back for $369. The chart didn't show that.
 
-1/ Charts show what the last trade paid. They do not show what you get back when you leave. Checkify quotes a Jupiter buy and an instant sell at your size and shows the dollars that come back. Paste a mint, a pump.fun or DexScreener link, or a ticker.
+## Post 2
 
-2/ Why <TOKEN> fails: <one plain reason from the check, e.g. "61% of volume came from 4 wallets trading back and forth">. Every reason links to the CoinGecko onchain data behind it: trades, pools, top holders, top traders and the token's mint account.
+How it works:
 
-3/ It works where you trade. The Chrome extension shows a floating exit-verdict button on pump.fun and DexScreener pages. Portfolio shows what your bags return if you sell now and sells one to USDC in a click. The Telegram bot alerts you when a token's exit cost jumps.
+It asks Jupiter for a real buy quote, then a real sell quote for the tokens you'd receive. The gap is your exit cost.
 
-4/ It keeps score in public. Every sampled token is re-priced 24 hours later on a held-out half: <N> labelled so far, <X>% went bad overall, Market holds went bad <a> of <b> times. https://usecheckify.vercel.app/#/benchmark
+CoinGecko data explains the gap: pool depth, who's trading, whether the volume is real, how concentrated the holders are.
 
-5/ Checks are free. Swaps are non-custodial with a flat 0.3% fee whatever the verdict, so there is no reason to call a token safe. Real mainnet swap: <solscan link>. Code: https://github.com/alexcsl/checkify. Powered by CoinGecko.
+## Post 3
+
+I wanted to know if the verdicts were any good, so every one gets graded a day later.
+
+Over 638 sampled tokens, 81% went bad within a day. That's the base rate, and it's ugly. Tokens marked "Market fails" went bad 71% of the time against 69% for everything else, once you remove the rule that grades itself.
+
+So the edge is small. The exit quote is what matters. The track record page shows all of this, including where the checks add little.
+
+## Post 4
+
+Checks are free. If you swap through Checkify there's a flat 0.3% fee, the same whatever the verdict.
+
+Here's a real mainnet sell built by Checkify, with the fee landing in its account:
+https://solscan.io/tx/29xgdpZtwcWA3rUhRJT5MRuqTg6L4BxR8qMbeCefcZ5oMrQes7n6NEWCSDEj18oHD8DYN5W2HPjr7VruGho8uvMw
+
+## Post 5
+
+Try it:
+https://usecheckify.vercel.app
+
+There's also a Chrome extension for pump.fun and DexScreener, a Telegram bot (t.me/Checkify_SOL_Bot), and an MCP tool for agents.
+
+Code: https://github.com/alexcsl/checkify
