@@ -4,6 +4,7 @@ Checkify tells you what it costs to get out of a Solana token before you buy, an
 
 Live app: https://usecheckify.vercel.app
 API: https://checkify.checkify-worker.workers.dev
+Mainnet proof: a sell built by Checkify, routed through Jupiter, with the 0.3% fee paid to Checkify ([Solscan](https://solscan.io/tx/29xgdpZtwcWA3rUhRJT5MRuqTg6L4BxR8qMbeCefcZ5oMrQes7n6NEWCSDEj18oHD8DYN5W2HPjr7VruGho8uvMw))
 
 Built for the CoinGecko API x Superteam Earn "Long Tail" hackathon. Primary track: Consumer Apps.
 
@@ -432,7 +433,7 @@ pnpm exec wrangler deploy --config ../web/wrangler.jsonc
 - CoinGecko holder data is empty for very new tokens. New tokens under 1 hour old get Insufficient data.
 - Exit-test quotes use Jupiter's v1 quote endpoint on `lite-api.jup.ag` first, then `api.jup.ag` with a key. Jupiter documents v1 as superseded by Swap API v2, and the keyless endpoint can change or be rate limited.
 - Rate limits protect the CoinGecko credit budget (see above). Heavy use returns 429.
-- The platform fee was verified by a mainnet simulation, not yet by an executed swap. `apps/worker/scripts/simulate-swap-fee.mjs` builds a $10 BONK swap for a funded public wallet through a local Worker with `FEE_WALLET` set, simulates it without signatures, and reads the fee account before and after. On 3 Dec 2026 the simulation succeeded and the fee account received 475,421 of 158,473,695 input lamports, exactly 30.00 bps. Usage: `node apps/worker/scripts/simulate-swap-fee.mjs <api> <taker> <mint> <sizeUsd> <feeWsolAccount>`.
+- The platform fee is verified by an executed mainnet swap. On 14 Dec 2026 a portfolio sell built by Checkify swapped 260,973 BONK to 0.4958 USDC through Jupiter, and the Checkify USDC fee account received 0.001487 USDC, exactly 30 bps: [Solscan](https://solscan.io/tx/29xgdpZtwcWA3rUhRJT5MRuqTg6L4BxR8qMbeCefcZ5oMrQes7n6NEWCSDEj18oHD8DYN5W2HPjr7VruGho8uvMw). An earlier mainnet simulation (3 Dec) matched: `apps/worker/scripts/simulate-swap-fee.mjs` builds a $10 BONK swap through a local Worker with `FEE_WALLET` set and reads the fee account before and after (475,421 of 158,473,695 input lamports, 30.00 bps).
 - The public `api.mainnet-beta.solana.com` RPC returns 403 to Cloudflare Workers, both deployed and under `wrangler dev`. The example config uses PublicNode's free endpoint; a keyed provider (Helius, Triton) is better under load.
 - CoinGecko API terms for the MCP tool and the swap fee were sent to CoinGecko support on 3 Dec 2026. A reply is pending.
 - Checkify does not support chains other than Solana.

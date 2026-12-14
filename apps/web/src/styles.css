@@ -3773,15 +3773,9 @@ main [id] {
     margin-top: 8px;
   }
 
-  .pf-table .pf-exit .chip {
-    position: relative;
-    z-index: 1;
-  }
-
-  .pf-row-link::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  .pf-table .pf-exit .pf-sell-btn {
+    width: 100%;
+    height: 44px;
   }
 
   .pf-name {

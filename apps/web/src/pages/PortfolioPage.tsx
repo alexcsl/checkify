@@ -425,7 +425,7 @@ function Row({ row, canSell, sold, onSell }: { row: PortfolioRow; canSell: boole
             <button
               type="button"
               id={sellButtonId(row.mint)}
-              className={row.flag ? "chip pf-sell-flagged" : "chip"}
+              className={row.flag ? "secondary small pf-sell-btn pf-sell-flagged" : "secondary small pf-sell-btn"}
               aria-label={`Sell ${label} to USDC`}
               onClick={onSell}
             >
