@@ -9,6 +9,15 @@ Built for the CoinGecko API x Superteam Earn "Long Tail" hackathon. Primary trac
 
 Data provided by CoinGecko: https://www.coingecko.com
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Home: paste a token, see what a $500 buy and instant sell returns](docs/screenshots/01-home.png) | ![A failing token: $500 in, $369.43 back, with the checks that decided it](docs/screenshots/02-result-fails.png) |
+| Home. Paste a token and see what comes back from a buy and an instant sell. | A failing market. Every reason, the safe exit size and the CoinGecko market data behind it. |
+| ![Board: Solana tokens from the last 48 hours, each tested with $500](docs/screenshots/03-board.png) | ![Track record: every verdict graded a day later, against the base rate](docs/screenshots/04-track-record.png) |
+| Board. Recent Solana tokens, each tested with a $500 buy and sell. | Track record. Every verdict graded a day later, always next to the base rate. |
+
 ## The problem
 
 Long-tail Solana tokens often look tradable when they are not. A few wallets wash the volume, liquidity is too thin for the size you want to trade, prices differ across pools, and holders are concentrated. Rug checkers read contract settings. Jupiter shows a one-way price impact. Nobody gives a reproducible, explained answer to "is this market real, and what will it cost me if it is not?".
