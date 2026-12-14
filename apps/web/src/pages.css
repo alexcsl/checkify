@@ -811,10 +811,8 @@
 }
 
 .pg-trip-label {
-  font-family: var(--code);
-  font-size: 0.6875rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--muted);
 }
 
@@ -870,10 +868,8 @@
 }
 
 .pg-trip-key {
-  font-family: var(--code);
-  font-size: 0.6875rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--muted);
 }
 
