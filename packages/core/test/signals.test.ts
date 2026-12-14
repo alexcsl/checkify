@@ -263,16 +263,16 @@ describe("pool_divergence", () => {
     expect(s.value).toBe(20);
     expect(s.status).toBe("fail");
   });
-  it("passes with an explicit value when only one pool is big enough to compare", () => {
+  it("passes without a measured value when only one pool is big enough to compare", () => {
     const s = sig(snap({ pools: pools(150, 999) }), "pool_divergence");
     expect(s.status).toBe("pass");
-    expect(s.value).toBe(0);
+    expect(s.value).toBeNull();
     expect(s.reason).toBe("No two pools are big and active enough to compare; each needs $1,000 and trades in the last 24h.");
   });
   it("names a single pool plainly and leaves the verdict alone", () => {
     const one = snap({ pools: [healthyA().pools[0]!] });
     const s = sig(one, "pool_divergence");
-    expect(s).toMatchObject({ status: "pass", value: 0, reason: "Only one pool, nothing to compare." });
+    expect(s).toMatchObject({ status: "pass", value: null, reason: "Only one pool, nothing to compare." });
     expect(score(one, 1000).verdict).toBe(score(snap({}), 1000).verdict);
   });
   it("never passes drained or missing pools", () => {
@@ -290,7 +290,7 @@ describe("pool_divergence", () => {
     const inactive = [pool("PoolA", { priceUsd: 100, reserveUsd: 10_000, volume24hUsd: 1_000_000 }), pool("PoolB", { priceUsd: 150, reserveUsd: 5000, volume24hUsd: 10_000 })];
     const s = sig(snap({ pools: inactive }), "pool_divergence");
     expect(s.status).toBe("pass");
-    expect(s.value).toBe(0);
+    expect(s.value).toBeNull();
     const active = [inactive[0]!, { ...inactive[1]!, volume24hUsd: 20_000 }];
     expectStatus(snap({ pools: active }), "pool_divergence", "fail");
   });
@@ -298,7 +298,7 @@ describe("pool_divergence", () => {
     for (const dex of ["stonkfun", "pump-fun"]) {
       const s = sig(snap({ pools: [pool("PoolA", { priceUsd: 100, reserveUsd: 10_000 }), pool("PoolB", { dex, priceUsd: 150, reserveUsd: 5000 })] }), "pool_divergence");
       expect(s.status).toBe("pass");
-      expect(s.value).toBe(0);
+      expect(s.value).toBeNull();
     }
   });
   it("caps at caution when only a small, low-volume pool diverges", () => {

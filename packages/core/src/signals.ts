@@ -223,7 +223,7 @@ function poolDivergence(s: MarketSnapshot, p: Policy): Signal {
     .filter((pl) => pl.reserveUsd >= minReserve && pl.volume24hUsd >= totalVolume * MIN_POOL_VOLUME_SHARE && pl.volume24hUsd > 0 && pl.priceUsd > 0 && !p.divergenceExcludedDexes.includes(pl.dex))
     .sort((x, y) => x.priceUsd - y.priceUsd || (x.address < y.address ? -1 : x.address > y.address ? 1 : 0));
   if (pools.length < 2) {
-    return make("pool_divergence", "pass", 0, threshold,
+    return make("pool_divergence", "pass", null, threshold,
       s.pools.length < 2
         ? SINGLE_POOL_REASON
         : `No two pools are big and active enough to compare; each needs ${usd(minReserve)} and trades in the last 24h.`,
